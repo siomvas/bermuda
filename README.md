@@ -121,8 +121,14 @@ split until every page is complete.
 ## Caveats
 
 - **Google Flights scraping, not an official API.** The page format can change and break the
-  parser. If that happens, `--debug-dir` saves the raw pages. If Google rate-limits (captcha
-  page), the tool backs off and then stops. Wait a while and re-run.
+  parser. Any page that can't be read is saved to `~/.cache/triangle-fares/unreadable/`
+  (or `--debug-dir`), named by what went wrong: `verification`, `no-data`, `unparseable` or
+  `httpNNN`. Only the newest 50 are kept. If Google rate-limits (captcha page), the tool backs
+  off and then stops. Wait a while and re-run.
+- **"Verifying…" bot check.** Google sometimes answers a heavy query, such as the one-ticket
+  search from all six London airports through 130 hubs, with a bot-check page instead of
+  results, while lighter queries still work. The tool retries such a query once after a short
+  pause, then splits it into smaller queries, the same way it handles the 100-result cap.
 - **Prices are what Google shows** for the cheapest fare: typically hand luggage only on
   low-cost airlines, with checked bags extra. Always confirm on the airline's site before booking.
 - **1 ticket** means Google lists the trip as a single result with one connection. That is

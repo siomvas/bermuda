@@ -22,6 +22,11 @@ def default_cache_path() -> Path:
     return Path(base) / "triangle-fares" / "cache.sqlite3"
 
 
+def default_dump_dir() -> Path:
+    """Where Google pages that could not be read are kept, labelled by what went wrong."""
+    return default_cache_path().parent / "unreadable"
+
+
 class PageCache:
     def __init__(self, path: Path, ttl_seconds: float):
         path.parent.mkdir(parents=True, exist_ok=True)

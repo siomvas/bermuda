@@ -194,6 +194,21 @@ class Cancelled(Exception):
     """The search was stopped (Ctrl-C or another query failed)."""
 
 
+class VerificationRequired(Exception):
+    """Google answered a query with its "Verifying…" bot check instead of results.
+
+    Seen on heavy queries (all six London airports, one stop, 130 allowed hubs) while lighter
+    queries from the same connection still work, so the caller should split the query.
+    """
+
+
+def is_verification_page(final_url: str, text: str) -> bool:
+    """Google's JavaScript bot check: a redirect to /sgsync serving a page titled "Verifying…"."""
+    return "/sgsync" in final_url or "sgsync-verification" in text
+
+
+_DUMP_NAME = re.compile(r"^\d{8}-\d{6}-\d{6}-")  # our own dump files, the only ones pruned
+
 _IMPERSONATE = ("chrome_146", "chrome_145", "chrome")
 # Answer Google's cookie banner with "reject all" so EU/UK users get results, not a consent page.
 _COOKIES = {"SOCS": "CAI"}
@@ -209,7 +224,9 @@ class GoogleFlights:
     min_interval: float = 0.7  # seconds between request starts, across all threads
     max_retries: int = 5
     timeout: float = 30.0
-    debug_dir: Path | None = None
+    verify_pause: float = 8.0  # seconds to wait before retrying a query that got the bot check
+    debug_dir: Path | None = None  # unreadable pages are saved here, labelled by what went wrong
+    max_dumps: int = 50  # keep only the newest saved pages
     on_wait: Callable[[str], None] | None = None
     requests_made: int = 0
 
@@ -248,7 +265,11 @@ class GoogleFlights:
         tfs = encode_query(day, origins, destinations, max_stops=max_stops, connecting=connecting, adults=self.adults)
         link = search_url(tfs, self.currency, self.language)
         html = self._fetch(tfs)
-        return parse_payload(extract_payload(html), link)
+        try:
+            return parse_payload(extract_payload(html), link)
+        except ParseError as exc:
+            saved = self._dump(tfs, html, "unparseable", link, 200)
+            raise ParseError(_with_saved(str(exc), saved)) from exc
 
     # -- internals
 
@@ -300,7 +321,9 @@ class GoogleFlights:
 
     def _fetch(self, tfs: str) -> str:
         params = {"tfs": tfs, "hl": self.language, "curr": self.currency}
+        link = search_url(tfs, self.currency, self.language)
         pages_without_data = 0
+        verification_pages = 0
         for attempt in range(self.max_retries):
             if self._stop.is_set():
                 raise Cancelled()
@@ -322,16 +345,25 @@ class GoogleFlights:
             if response.status_code == 429 or "/sorry/" in final_url:
                 self._back_off(attempt, "Google is rate-limiting (429)")
                 continue
+            if is_verification_page(final_url, text):
+                # HTTP 200 but a bot check aimed at this query: one retry after a pause, then let the
+                # caller split it into lighter queries (other queries keep going meanwhile).
+                saved = self._dump(tfs, text, "verification", link, response.status_code)
+                verification_pages += 1
+                if verification_pages >= 2:
+                    raise VerificationRequired(_with_saved('Google showed its "Verifying…" bot check', saved))
+                self._sleep(self.verify_pause * random.uniform(0.8, 1.3))
+                continue
             if response.status_code != 200:
-                self._dump(tfs, text)
+                self._dump(tfs, text, f"http{response.status_code}", link, response.status_code)
                 self._back_off(attempt, f"unexpected response (HTTP {response.status_code})")
                 continue
             if 'class="ds:1"' not in text:
                 # A normal page without flight data: retry once, then give up on this query only.
-                self._dump(tfs, text)
+                saved = self._dump(tfs, text, "no-data", link, response.status_code)
                 pages_without_data += 1
                 if pages_without_data >= 2:
-                    raise ParseError("page had no flight data (Google layout change?)")
+                    raise ParseError(_with_saved("page had no flight data", saved))
                 continue
             return text
         raise RateLimited(
@@ -339,9 +371,22 @@ class GoogleFlights:
             "wait a while and re-run (or lower --workers / raise --interval)."
         )
 
-    def _dump(self, tfs: str, text: str) -> None:
+    def _dump(self, tfs: str, text: str, kind: str, url: str, status: int) -> Path | None:
+        """Save an unreadable page as ``<time>-<kind>-<query>.html``; return its path (None if not saved)."""
         if self.debug_dir is None:
-            return
-        self.debug_dir.mkdir(parents=True, exist_ok=True)
+            return None
         name = re.sub(r"[^A-Za-z0-9]", "", tfs)[:40]
-        (self.debug_dir / f"{int(time.time())}-{name}.html").write_text(text)
+        path = self.debug_dir / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{kind}-{name}.html"
+        try:
+            self.debug_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"<!-- triangle-fares {kind}: HTTP {status} for {url} -->\n{text}", encoding="utf-8")
+            ours = sorted(p for p in self.debug_dir.glob("*.html") if _DUMP_NAME.match(p.name))
+            for old in ours[: max(0, len(ours) - self.max_dumps)]:
+                old.unlink(missing_ok=True)
+        except OSError:
+            return None
+        return path
+
+
+def _with_saved(message: str, saved: Path | None) -> str:
+    return f"{message} (page saved as {saved})" if saved else message

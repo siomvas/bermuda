@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from helpers import connection, leg
-from triangle_fares.google import ParsedPage, QueryRejected, RateLimited
+from triangle_fares.google import ParsedPage, QueryRejected, RateLimited, VerificationRequired
 from triangle_fares.search import LegFetcher, Query, plan, search_direction
 
 LON = ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
@@ -156,3 +156,37 @@ def test_transient_rejection_is_retried_before_splitting():
     assert got == flights
     assert len(backend.queries) == 2  # same query twice, never split
     assert fetcher.warnings == []
+
+
+class BotCheckedBackend(FakeBackend):
+    """Shows Google's bot check for any query with more than `limit` airports on a side."""
+
+    def __init__(self, flights, limit: int):
+        super().__init__(flights)
+        self.limit = limit
+
+    def search(self, day, origins, destinations, *, max_stops=0, connecting=()):
+        if max(len(origins), len(destinations)) > self.limit:
+            with self._lock:
+                self.queries.append(Query(day, tuple(origins), tuple(destinations), max_stops, tuple(connecting)))
+            raise VerificationRequired('Google showed its "Verifying…" bot check')
+        return super().search(day, origins, destinations, max_stops=max_stops, connecting=connecting)
+
+
+def test_bot_checked_query_is_split_until_it_gets_results():
+    day = date(2026, 12, 23)
+    times = ("2026-12-23 07:00", "2026-12-23 10:00", "2026-12-23 12:00", "2026-12-23 15:00")
+    flights = [connection(o, "MUC", "SKG", times) for o in LON]
+    backend = BotCheckedBackend(flights, limit=2)
+    fetcher = LegFetcher(backend, workers=2)
+    got = fetcher.fetch(plan([day], LON, ["SKG"], max_stops=1, connecting=["MUC", "VIE"]), "t")
+    assert sorted(i.origin for i in got) == sorted(LON)
+    assert fetcher.warnings == []
+    assert max(len(q.origins) for q in backend.queries) == 6 and min(len(q.origins) for q in backend.queries) <= 2
+
+
+def test_bot_check_on_a_single_airport_query_is_reported():
+    backend = BotCheckedBackend([], limit=0)
+    fetcher = LegFetcher(backend, workers=1)
+    assert fetcher.fetch(plan([date(2026, 12, 23)], ["STN"], ["SKG"]), "t") == []
+    assert len(fetcher.warnings) == 1 and "Verifying" in fetcher.warnings[0] and "STN -> SKG" in fetcher.warnings[0]
