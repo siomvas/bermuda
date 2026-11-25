@@ -1,7 +1,9 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from helpers import connection, leg
 from triangle_fares.combine import Rules, build_options, date_matrix, distinct
+from triangle_fares.models import TimeLimits, hub_day
+from triangle_fares.report import at_hub, describe_option
 from triangle_fares.search import DirectionResult
 
 DAYS = [date(2026, 12, 19)]
@@ -99,3 +101,100 @@ def test_arrive_by_filters_on_final_landing_date():
     early = leg("BGY", "SKG", "2026-12-20 09:00", "2026-12-20 12:00", 40)
     options = build_options(result([A], [late, early]), DAYS, rules(), arrive_by=date(2026, 12, 21))
     assert [o.legs[1] for o in options] == [early]
+
+
+# ----------------------------------------------------------------- night landings at the hub
+
+
+def test_hub_day_counts_night_landings_as_the_evening_before():
+    assert hub_day(datetime(2026, 12, 18, 1, 40)) == date(2026, 12, 17)
+    assert hub_day(datetime(2026, 12, 18, 0, 0)) == date(2026, 12, 17)
+    assert hub_day(datetime(2026, 12, 18, 5, 59)) == date(2026, 12, 17)
+    assert hub_day(datetime(2026, 12, 18, 6, 0)) == date(2026, 12, 18)
+    assert hub_day(datetime(2026, 12, 17, 23, 59)) == date(2026, 12, 17)
+
+
+def test_night_landing_at_hub_is_an_extra_night():
+    # Leave STN Wed 17 Dec 22:30, land MLA Thu 18 Dec 01:40, leave MLA Fri 19 Dec: 2 nights, not 1.
+    late = leg("STN", "MLA", "2026-12-17 22:30", "2026-12-18 01:40", 40)
+    friday = leg("MLA", "SKG", "2026-12-19 12:00", "2026-12-19 14:30", 60)
+    days = [date(2026, 12, 17)]
+    options = build_options(result([late], [friday]), days, rules(stay_min=0, stay_max=2))
+    assert [o.stay_days for o in options] == [2]
+    assert at_hub(options[0]) == "2 nights in Malta"
+    assert build_options(result([late], [friday]), days, rules(stay_min=0, stay_max=1)) == []
+
+
+def test_night_landing_and_same_date_departure_is_one_night_not_same_day():
+    late = leg("STN", "MLA", "2026-12-17 22:00", "2026-12-18 01:00", 40)
+    evening = leg("MLA", "SKG", "2026-12-18 18:00", "2026-12-18 20:30", 60)
+    days = [date(2026, 12, 17)]
+    options = build_options(result([late], [evening]), days, rules(stay_min=1, stay_max=1))
+    assert [o.stay_days for o in options] == [1]
+    assert at_hub(options[0]) == "1 night in Malta"
+    assert "[1 night in Malta]" in describe_option(options[0], "GBP")
+    assert build_options(result([late], [evening]), days, rules(stay_max=0)) == []
+
+
+def test_night_landing_rule_applies_to_the_return_and_one_ticket():
+    back = leg("SKG", "BGY", "2027-01-09 22:50", "2027-01-10 00:20", 30)
+    onward = leg("BGY", "STN", "2027-01-10 15:00", "2027-01-10 16:00", 20)
+    res = DirectionResult("return", [back], [onward], [])
+    options = build_options(res, [date(2027, 1, 9)], rules())
+    assert [(o.stay_days, o.price) for o in options] == [(1, 50)]
+
+    red_eye = connection(
+        "LHR", "MUC", "SKG", ("2026-12-18 22:00", "2026-12-19 01:00", "2026-12-19 07:00", "2026-12-19 09:30"), 120
+    )
+    options = build_options(result(one=[red_eye]), [date(2026, 12, 18)], rules())
+    assert [o.stay_days for o in options] == [1]
+    assert build_options(result(one=[red_eye]), [date(2026, 12, 18)], rules(stay_max=0)) == []
+
+
+# ----------------------------------------------------------------- time-of-day limits
+
+EARLY = leg("STN", "BGY", "2026-12-19 06:10", "2026-12-19 09:05", 30)
+ON_TIME = leg("BGY", "SKG", "2026-12-19 14:00", "2026-12-19 17:00", 40)  # lands 17:00
+LATE = leg("BGY", "SKG", "2026-12-19 21:00", "2026-12-19 23:30", 20)  # lands 23:30
+AFTER_MIDNIGHT = leg("BGY", "SKG", "2026-12-19 22:00", "2026-12-20 00:45", 10)  # lands 00:45 next day
+
+
+def _second_legs(options):
+    return {(o.legs[0].depart.strftime("%H:%M"), o.legs[-1].arrive.strftime("%H:%M")) for o in options}
+
+
+def test_time_limits_apply_to_first_takeoff_and_final_landing():
+    res = result([A, EARLY], [ON_TIME, LATE, AFTER_MIDNIGHT])
+    assert len(build_options(res, DAYS, rules())) == 6
+
+    options = build_options(res, DAYS, rules(), times=TimeLimits(leave_after=time(7)))
+    assert {o.legs[0] for o in options} == {A}
+
+    options = build_options(res, DAYS, rules(), times=TimeLimits(land_by=time(23)))
+    assert _second_legs(options) == {("08:15", "17:00"), ("06:10", "17:00")}  # 00:45 is later than 23:00
+
+    options = build_options(res, DAYS, rules(), times=TimeLimits(leave_after=time(7), land_by=time(23, 30)))
+    assert _second_legs(options) == {("08:15", "17:00"), ("08:15", "23:30")}
+
+    # A land-by time after midnight allows late evening and early-hours landings up to it.
+    options = build_options(res, DAYS, rules(), times=TimeLimits(leave_after=time(7), land_by=time(1)))
+    assert _second_legs(options) == {("08:15", "17:00"), ("08:15", "23:30"), ("08:15", "00:45")}
+
+
+def test_time_limits_ignore_the_hub_legs_and_cover_one_ticket():
+    # Leaving the hub at 06:00 is fine with leave_after=07:00: only the first take-off counts.
+    early_onward = leg("BGY", "SKG", "2026-12-20 06:00", "2026-12-20 08:30", 25)
+    options = build_options(result([A], [early_onward]), DAYS, rules(), times=TimeLimits(leave_after=time(7)))
+    assert [o.legs[1] for o in options] == [early_onward]
+
+    dawn = connection(
+        "LHR", "MUC", "SKG", ("2026-12-19 06:00", "2026-12-19 09:00", "2026-12-19 11:00", "2026-12-19 14:00"), 150
+    )
+    assert build_options(result(one=[dawn]), DAYS, rules(), times=TimeLimits(leave_after=time(7))) == []
+    assert len(build_options(result(one=[dawn]), DAYS, rules(), times=TimeLimits(leave_after=time(6)))) == 1
+
+
+def test_time_limits_str_and_truthiness():
+    assert not TimeLimits()
+    assert str(TimeLimits(time(7), time(23))) == "leave after 07:00, land by 23:00"
+    assert str(TimeLimits(land_by=time(22, 30))) == "land by 22:30"

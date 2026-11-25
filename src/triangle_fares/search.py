@@ -23,7 +23,7 @@ from typing import Protocol
 from .airports import same_city_airports
 from .cache import PageCache
 from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights, ParsedPage, ParseError, QueryRejected, VerificationRequired
-from .models import Itinerary
+from .models import Itinerary, TimeLimits, hub_day
 
 
 @dataclass(frozen=True)
@@ -220,6 +220,16 @@ def _with_same_city(airports: Iterable[str], allowed: set[str]) -> list[str]:
     return sorted(out)
 
 
+def onward_days(leg: Itinerary, stays: Iterable[int]) -> set[date]:
+    """Days the flight out of the hub can leave on after ``leg`` lands there.
+
+    Stays count from ``hub_day``, so a night landing (00:00-05:59) already counts one
+    night; days before the landing date can't connect and are skipped.
+    """
+    start, landed = hub_day(leg.arrive), leg.arrive.date()
+    return {day for s in stays if (day := start + timedelta(days=s)) >= landed}
+
+
 def search_direction(
     fetcher: LegFetcher,
     *,
@@ -232,14 +242,21 @@ def search_direction(
     stay_max: int,
     one_ticket: bool = True,
     airport_change: bool = True,
+    times: TimeLimits | None = None,
 ) -> DirectionResult:
+    times = times or TimeLimits()
     hub_set = set(hubs)
     stays = range(stay_min, stay_max + 1)
     src_label = _label(starts)
     dst_label = _label(ends)
 
     def nonstop_via_hub(itins: list[Itinerary], hub_end: str) -> list[Itinerary]:
-        return [i for i in itins if i.stops == 0 and getattr(i, hub_end) in hub_set]
+        # A leg outside the time limits can't start (leg 1) or end (leg 2) a trip, so it is
+        # dropped here and plans no follow-up queries. One-ticket results are filtered in combine.
+        def in_time(i: Itinerary) -> bool:
+            return times.leaves_ok(i.depart) if hub_end == "destination" else times.lands_ok(i.arrive)
+
+        return [i for i in itins if i.stops == 0 and getattr(i, hub_end) in hub_set and in_time(i)]
 
     if len(starts) <= len(ends):
         # Scan start -> every hub first, then only the hubs that turned up -> end.
@@ -247,7 +264,7 @@ def search_direction(
         leg1 = nonstop_via_hub(leg1, "destination")
         found = {i.destination for i in leg1}
         onward = _with_same_city(found, hub_set) if airport_change else sorted(found)
-        need = {i.arrive.date() + timedelta(days=s) for i in leg1 for s in stays}
+        need = {d for i in leg1 for d in onward_days(i, stays)}
         leg2 = fetcher.fetch(plan(need, onward, ends), f"{direction}: {len(onward)} hubs -> {dst_label}")
         leg2 = nonstop_via_hub(leg2, "origin")
     else:
@@ -259,8 +276,10 @@ def search_direction(
         arrival = _with_same_city(found, hub_set) if airport_change else sorted(found)
         leg1 = fetcher.fetch(plan(travel_days, starts, arrival), f"{direction}: {src_label} -> {len(arrival)} hubs")
         leg1 = nonstop_via_hub(leg1, "destination")
-        # Flights landing after midnight need leg-2 days beyond the scanned window.
-        extra = {i.arrive.date() + timedelta(days=s) for i in leg1 for s in stays} - set(days2)
+        # Onward days outside the scanned window: a flight that takes off after midnight and
+        # lands before 06:00 counts the night before (one day earlier), and one landing the
+        # next day after 06:00 needs a day later.
+        extra = {d for i in leg1 for d in onward_days(i, stays)} - set(days2)
         if extra:
             more = fetcher.fetch(plan(extra, sorted(found), ends), f"{direction}: late arrivals")
             leg2 += nonstop_via_hub(more, "origin")

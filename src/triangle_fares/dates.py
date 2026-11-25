@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, time
 
 _MONTHS = {
     m: i
@@ -93,3 +93,21 @@ def parse_stay(text: str) -> tuple[int, int]:
     if hi < lo:
         raise DateRangeError(f"stay range {text!r} is backwards")
     return lo, hi
+
+
+_TIME = re.compile(r"\s*(\d{1,2})(?:[:.h]?(\d{2}))?\s*([ap]m?)?\s*", re.IGNORECASE)
+
+
+def parse_time(text: str) -> time:
+    """Time of day: ``"07:00"``, ``"7:30"``, ``"0730"``, ``"7"``, ``"10pm"`` -> ``time``."""
+    m = _TIME.fullmatch(text)
+    if not m:
+        raise DateRangeError(f"can't read time {text!r} (try '07:00' or '22:30')")
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3):
+        if not 1 <= hour <= 12:
+            raise DateRangeError(f"bad time {text!r}: use 1-12 with am/pm")
+        hour = hour % 12 + (12 if m.group(3).lower().startswith("p") else 0)
+    if hour > 23 or minute > 59:
+        raise DateRangeError(f"bad time {text!r}: use 00:00 to 23:59")
+    return time(hour, minute)

@@ -108,3 +108,29 @@ def test_cli_exclude_airline(monkeypatch, tmp_path, capsys):
 
     assert cli.main([*args, "--exclude-airline", "ryanair,easyJet", "--json", str(out_json)]) == 0
     assert json.loads(out_json.read_text())["outbound"] == []
+
+
+def test_cli_time_limits(monkeypatch, tmp_path, capsys):
+    backend = FakeBackend(FLIGHTS)
+    backend.on_wait = None
+    backend.requests_made = 0
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: backend)
+    base = [
+        "--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--return", "2027-01-08..2027-01-10",
+        "--stay", "0-2", "--cache-file", str(tmp_path / "c.sqlite3"),
+    ]  # fmt: skip
+
+    # STN 19:40 is after 19:00 and SKG 21:25 is before 22:00; MXP->STN lands 19:00.
+    assert cli.main([*base, "--out-leave-after", "19:00", "--out-land-by", "22:00", "--back-land-by", "7pm"]) == 0
+    printed = capsys.readouterr().out
+    assert "times out: leave after 19:00, land by 22:00 · back: land by 19:00" in printed
+    assert "Cheapest round trip: £346" in printed
+
+    assert cli.main([*base, "--out-leave-after", "20:00", "--back-land-by", "18:30"]) == 0
+    printed = capsys.readouterr().out
+    assert "No outbound options found" in printed and "No return options found" in printed
+
+
+def test_cli_rejects_bad_times(capsys):
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--out-leave-after", "25:00"]) == 2
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--back-land-by", "soon"]) == 2

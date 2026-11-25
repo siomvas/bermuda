@@ -8,13 +8,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from .airports import city_key
-from .models import Itinerary, Option
+from .models import Itinerary, Option, TimeLimits, hub_day
 from .search import DirectionResult
 
 
 @dataclass(frozen=True)
 class Rules:
-    stay_min: int  # nights/days at the hub, by calendar date (0 = same-day connection)
+    stay_min: int  # nights at the hub, by calendar date (0 = same-day connection); see models.hub_day
     stay_max: int
     min_connection: timedelta  # self-transfer between two separate tickets
     airport_change_buffer: timedelta | None  # extra time when changing airports; None = never
@@ -22,11 +22,16 @@ class Rules:
 
 
 def build_options(
-    result: DirectionResult, travel_days: Iterable[date], rules: Rules, arrive_by: date | None = None
+    result: DirectionResult,
+    travel_days: Iterable[date],
+    rules: Rules,
+    arrive_by: date | None = None,
+    times: TimeLimits | None = None,
 ) -> list[Option]:
     """All valid options for one direction, cheapest first.
 
-    ``arrive_by`` drops options landing at the final airport after that date.
+    ``arrive_by`` drops options landing at the final airport after that date. ``times``
+    limits the first take-off and the final landing by time of day.
     """
     days = set(travel_days)
     options: list[Option] = []
@@ -40,7 +45,7 @@ def build_options(
         if first.price is None or first.depart.date() not in days:
             continue
         for stay in range(rules.stay_min, rules.stay_max + 1):
-            day = first.arrive.date() + timedelta(days=stay)
+            day = hub_day(first.arrive) + timedelta(days=stay)
             for second in onward.get((city_key(first.destination), day), ()):
                 changes_airport = second.origin != first.destination
                 if changes_airport and rules.airport_change_buffer is None:
@@ -61,6 +66,8 @@ def build_options(
         options = [o for o in options if o.price <= rules.max_price]
     if arrive_by is not None:
         options = [o for o in options if o.arrive.date() <= arrive_by]
+    if times:
+        options = [o for o in options if times.leaves_ok(o.legs[0].depart) and times.lands_ok(o.arrive)]
     options.sort(key=Option.sort_key)
     return options
 

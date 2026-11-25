@@ -3,10 +3,60 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from .airports import city_key
+
+NIGHT_ENDS = time(6)
+"""Landing before this (local time) counts as part of the night before."""
+
+
+def hub_day(arrive: datetime) -> date:
+    """The date a stay at the hub counts from.
+
+    Landing between 00:00 and 05:59 counts as arriving the evening before, so that
+    night counts as a night at the hub: land Thu 01:40, leave Fri = 2 nights.
+    """
+    day = arrive.date()
+    return day - timedelta(days=1) if arrive.time() < NIGHT_ENDS else day
+
+
+def _evening_minutes(t: time) -> int:
+    """Minutes since midnight, with 00:00-05:59 placed after 23:59 (late at night)."""
+    minutes = t.hour * 60 + t.minute
+    return minutes + 24 * 60 if t < NIGHT_ENDS else minutes
+
+
+@dataclass(frozen=True)
+class TimeLimits:
+    """Optional time-of-day limits for one direction, in each airport's local time.
+
+    ``leave_after``: the first flight takes off no earlier than this.
+    ``land_by``: the last flight lands no later than this. Landing between 00:00 and 05:59
+    counts as later than 23:59, so ``land_by=23:00`` also rules out landing at 01:30,
+    and ``land_by=01:00`` allows 23:30 and 00:45 but not 02:00.
+    """
+
+    leave_after: time | None = None
+    land_by: time | None = None
+
+    def leaves_ok(self, depart: datetime) -> bool:
+        return self.leave_after is None or depart.time() >= self.leave_after
+
+    def lands_ok(self, arrive: datetime) -> bool:
+        return self.land_by is None or _evening_minutes(arrive.time()) <= _evening_minutes(self.land_by)
+
+    def __bool__(self) -> bool:
+        return self.leave_after is not None or self.land_by is not None
+
+    def __str__(self) -> str:
+        parts = []
+        if self.leave_after is not None:
+            parts.append(f"leave after {self.leave_after:%H:%M}")
+        if self.land_by is not None:
+            parts.append(f"land by {self.land_by:%H:%M}")
+        return ", ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -152,7 +202,8 @@ class Option:
 
     @property
     def stay_days(self) -> int:
-        return (self._out.depart.date() - self._in.arrive.date()).days
+        """Nights at the hub by calendar date; a landing at 00:00-05:59 adds one (see ``hub_day``)."""
+        return (self._out.depart.date() - hub_day(self._in.arrive)).days
 
     @property
     def connection(self) -> timedelta:

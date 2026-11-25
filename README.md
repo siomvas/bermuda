@@ -44,8 +44,9 @@ your machine. Stop it with Ctrl-C in the terminal.
 
 - The form is prefilled with the next Christmas trip and remembers what you last searched.
   Leave both date ranges set for a round trip, or untick **Return trip** for one way.
-- **More options** has the hub list, exclusions, connection times, "land by" dates, max price,
-  currency and passengers. These are the same settings as the command-line flags below.
+- **More options** has the hub list, exclusions, "land by" dates, flight times (leave after and
+  land by, for each direction), connection times, max price, currency and passengers. These are
+  the same settings as the command-line flags below.
 - Results have four tabs:
   - **Outbound** and **Return** list the options. Filter by hub, date, days at the hub,
     ticket type or max price, and sort by price, departure time or duration.
@@ -73,9 +74,26 @@ uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Ja
 - `--from LON` covers all six London airports (LHR LGW STN LTN LCY SEN). This is the default.
 - `--depart` is the date range for leaving London. `--return` is the date range for leaving SKG.
 - `--stay 0-2` is the number of calendar days at the hub: 0 is a same-day connection, 2 is two nights.
+  Landing at the hub between 00:00 and 05:59 counts as arriving the evening before, because you
+  spend that night there. Leave STN Wed 22:30, land MLA Thu 01:40, fly on Fri: 2 nights. Land at
+  01:00 and fly on at 18:00 the same day: 1 night, not a same-day connection. This works the same
+  way on the return.
 - Because of the stopover you can land after the date range ends. Leaving SKG on 15 Jan with
   2 nights at the hub gets you home on 17 or 18 Jan. Use `--back-by "15 Jan"` to set the latest
   date you land home, and `--arrive-by "23 Dec"` to set the latest date you reach SKG.
+- Flight times are optional limits by time of day, in each airport's local time:
+
+  ```bash
+  uv run triangle-fares --to SKG --depart "15-22 Dec" --return "7-15 Jan" \
+    --out-leave-after 07:00 --out-land-by 23:00 --back-leave-after 10:00 --back-land-by 22:00
+  ```
+
+  `--out-leave-after` and `--out-land-by` cover the outbound: leave London no earlier than 07:00,
+  land in SKG no later than 23:00. `--back-leave-after` and `--back-land-by` cover the return.
+  They apply to the first take-off and the final landing only. The flights at the hub keep the
+  connection rules below. A landing between 00:00 and 05:59 counts as later than 23:59, so
+  `--out-land-by 23:00` also rules out landing at 00:45, and `--out-land-by 01:00` allows it.
+  Times can be written `07:00`, `7:30`, `0730` or `10pm`.
 
 Output, cheapest first:
 
@@ -104,8 +122,11 @@ Flight numbers are clickable links to the Google Flights page, in terminals that
 | `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |
 | `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/triangle-fares/` |
 
-Because of the cache, you can re-run with a different `--stay`, `--min-connection`, `--top` or
-`--max-price` and get results instantly. An interrupted or rate-limited run picks up where it stopped.
+Because of the cache, you can re-run with a different `--stay`, `--min-connection`, `--top`,
+`--max-price` or flight times and get results instantly. An interrupted or rate-limited run
+picks up where it stopped. Flight times filter what Google returns rather than changing the
+query. A limit can skip some follow-up queries, though, so loosening it later may fetch a few
+more pages.
 
 ## How it works
 
@@ -117,7 +138,8 @@ Because of the cache, you can re-run with a different `--stay`, `--min-connectio
 3. **One-ticket connections**: London → SKG with max 1 stop, restricted to Schengen hubs.
 4. The return works the same way, mirrored. It scans SKG → hubs first, then hubs → London
    on exactly the days needed.
-5. Legs are joined into options: same city, a stay within `--stay`, and enough connection time.
+5. Legs are joined into options: same city, a stay within `--stay`, enough connection time,
+   and within any land-by dates and flight times.
    Outbound and return are independent tickets, so the best round trip for a pair of dates
    is the cheapest outbound plus the cheapest return.
 
