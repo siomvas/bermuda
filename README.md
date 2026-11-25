@@ -51,6 +51,14 @@ your machine. Stop it with Ctrl-C in the terminal.
     ticket type or max price, and sort by price, departure time or duration.
   - **By hub** shows the cheapest option through each hub. Click a row to see its flights.
   - **By date** is a grid of outbound date × return date. Click a cell to show that trip at the top.
+- Two dropdown checklists in the results toolbar apply to every tab, and to the cheapest trip at the top:
+  - **Leave from** / **Land back at** picks the London airports. One choice covers both directions:
+    the airport you leave from on the Outbound tab and the one you land at on the Return tab. It only
+    works when you search from a city code such as `LON`, and is greyed out for a single airport.
+  - **Airlines** lists every airline in the results. Untick one (e.g. Ryanair) to hide every option
+    with a flight on it.
+- The **ⓘ** icons explain one-ticket connections (in **More options**) and what
+  **One row per date, hub and stay** hides.
 - Flight numbers link to the matching Google Flights search. **CSV** / **JSON** at the bottom
   download every option.
 - A first search takes a few minutes, with progress shown as it runs. After that, results are
@@ -90,6 +98,7 @@ Flight numbers are clickable links to the Google Flights page, in terminals that
 | `--min-connection 150` | Minimum minutes between two separate tickets on the same day (default 150) |
 | `--airport-change 120` | Extra minutes when the onward flight leaves another airport in the same city, e.g. land BGY, leave MXP (default 120). `--no-airport-change` disables this |
 | `--no-one-ticket` | Only self-transfer options |
+| `--exclude-airline FR,"Wizz Air"` | Drop every option with a flight on these airlines. IATA codes or names (whole words, any case). Repeatable |
 | `--max-price 250` | Drop options above this total, per direction |
 | `--currency EUR`, `--adults 2` | Currency and passenger count. Prices are for all adults |
 | `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |

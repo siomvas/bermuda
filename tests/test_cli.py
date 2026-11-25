@@ -1,9 +1,11 @@
 import csv
 import json
+from dataclasses import replace
 
-from helpers import leg
+from helpers import connection, leg
 from test_search import FakeBackend
 from triangle_fares import cli, service
+from triangle_fares.models import Option
 
 FLIGHTS = [
     leg("STN", "VIE", "2026-12-19 19:40", "2026-12-19 22:50", 123, "FR 730"),
@@ -50,3 +52,59 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
 def test_cli_rejects_bad_dates(capsys):
     assert cli.main(["--to", "SKG", "--depart", "someday"]) == 2
     assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--return", "2026-12-01"]) == 2
+
+
+def _on(itin, flight, airline):
+    """The same itinerary flown by another airline."""
+    segs = tuple(replace(s, flight=flight, airline=airline) for s in itin.segments)
+    return replace(itin, segments=segs, airline=airline)
+
+
+def test_drop_airlines_matches_codes_and_names():
+    fr = leg("STN", "VIE", "2026-12-19 08:00", "2026-12-19 11:00", 50, "FR 1")
+    u2 = _on(leg("LGW", "VIE", "2026-12-19 09:00", "2026-12-19 12:00", 60), "U2 8461", "easyJet")
+    w6 = _on(leg("VIE", "SKG", "2026-12-19 18:00", "2026-12-19 21:00", 40), "W6 4301", "Wizz Air Malta")
+    a, b = Option("outbound", (fr, w6)), Option("outbound", (u2, w6))
+    lh = Option("outbound", (connection("LHR", "MUC", "SKG", ("2026-12-19 07:00", "2026-12-19 10:00",
+                                                              "2026-12-19 12:00", "2026-12-19 15:00")),))  # fmt: skip
+    options = [a, b, lh]
+    assert service.drop_airlines(options, ["FR"]) == [b, lh]
+    assert service.drop_airlines(options, ["easyjet"]) == [a, lh]
+    assert service.drop_airlines(options, ["Wizz"]) == [lh]  # whole words of the name
+    assert service.drop_airlines(options, ["izz"]) == options  # ...not fragments
+    assert service.drop_airlines(options, ["lh", "Ryanair"]) == [b]
+    matched: set[str] = set()
+    assert service.drop_airlines(options, ["Aegean", "u2"], matched) == [a, lh] and matched == {"u2"}
+    assert service.airline_tokens(" FR, Wizz Air ,,") == ["FR", "Wizz Air"]
+
+
+def test_cli_exclude_airline(monkeypatch, tmp_path, capsys):
+    flights = [
+        *FLIGHTS,
+        _on(leg("LGW", "VIE", "2026-12-19 07:00", "2026-12-19 10:10", 140), "U2 8461", "easyJet"),
+        _on(leg("VIE", "SKG", "2026-12-19 16:00", "2026-12-19 18:50", 150), "OS 801", "Austrian"),
+    ]
+    backend = FakeBackend(flights)
+    backend.on_wait = None
+    backend.requests_made = 0
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: backend)
+    args = ["--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--stay", "0-2",
+            "--cache-file", str(tmp_path / "c.sqlite3")]  # fmt: skip
+
+    out_json = tmp_path / "all.json"
+    assert cli.main([*args, "--json", str(out_json)]) == 0
+    assert {o["price"] for o in json.loads(out_json.read_text())["outbound"]} == {242, 259, 290}
+
+    out_json = tmp_path / "no-fr.json"
+    assert (
+        cli.main([*args, "--exclude-airline", "FR", "--exclude-airline", "Nowhere Air", "--json", str(out_json)]) == 0
+    )
+    doc = json.loads(out_json.read_text())
+    assert [(o["price"], o["hub"]) for o in doc["outbound"]] == [(290, "VIE")]
+    assert doc["query"]["excluded_airlines"] == ["FR", "Nowhere Air"]
+    printed = capsys.readouterr().out
+    assert "no FR, Nowhere Air" in printed
+    assert "matched no results" in printed and "Nowhere Air" in printed
+
+    assert cli.main([*args, "--exclude-airline", "ryanair,easyJet", "--json", str(out_json)]) == 0
+    assert json.loads(out_json.read_text())["outbound"] == []

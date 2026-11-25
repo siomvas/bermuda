@@ -15,7 +15,7 @@ from .cache import default_cache_path
 from .dates import DateRangeError, parse_range, parse_stay
 from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
-from .service import InvalidSearch, SearchParams, make_backend, resolve, run_search
+from .service import InvalidSearch, SearchParams, airline_tokens, make_backend, resolve, run_search
 
 EPILOG = """
 examples:
@@ -113,6 +113,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hubs.add_argument("--no-airport-change", action="store_true", help="never switch airports at the hub")
     hubs.add_argument("--no-one-ticket", action="store_true", help="skip single-ticket connecting flights")
+    hubs.add_argument(
+        "--exclude-airline",
+        action="append",
+        default=[],
+        metavar="AIRLINES",
+        help="drop every option with a flight on these airlines: IATA codes or names, comma-separated, "
+        'e.g. FR or "Ryanair,Wizz Air" (repeatable)',
+    )
 
     out = p.add_argument_group("output")
     out.add_argument("--top", type=int, default=15, help="rows per direction (default: 15)")
@@ -154,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             stay=parse_stay(args.stay),
             via=args.via,
             exclude=args.exclude,
+            exclude_airlines=",".join(args.exclude_airline),
             min_connection=args.min_connection,
             airport_change=None if args.no_airport_change else args.airport_change,
             one_ticket=not args.no_one_ticket,
@@ -189,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
         + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
+        + (f" · no {', '.join(airlines)}" if (airlines := airline_tokens(params.exclude_airlines)) else "")
     )
 
     try:

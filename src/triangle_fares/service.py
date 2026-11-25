@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -11,7 +13,7 @@ from .airports import country_of, expand_airports, non_schengen, resolve_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, build_options
 from .google import GoogleFlights
-from .models import Option
+from .models import Option, Segment
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
 
 
@@ -28,6 +30,7 @@ class SearchParams:
     stay: tuple[int, int] = (0, 2)
     via: str | None = None  # hubs: airports and/or country codes; None = every Schengen airport
     exclude: str = ""
+    exclude_airlines: str = ""  # comma-separated IATA codes and/or names, e.g. "FR, Wizz Air"
     min_connection: int = 150  # minutes
     airport_change: int | None = 120  # extra minutes to switch airports in a city; None = never
     one_ticket: bool = True
@@ -75,6 +78,7 @@ class SearchOutcome:
             "to": plan.dests,
             "hubs": plan.hubs,
             "excluded_countries": plan.excluded_countries,
+            "excluded_airlines": airline_tokens(p.exclude_airlines),
             "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
             "return": [d.isoformat() for d in p.ret] if p.ret else None,
             "stay": list(p.stay),
@@ -92,6 +96,35 @@ def _split_exclusions(spec: str) -> tuple[set[str], set[str]]:
         elif token:
             airports.add(token)
     return countries, airports
+
+
+def airline_tokens(spec: str) -> list[str]:
+    """``"FR, Wizz Air"`` -> ``["FR", "Wizz Air"]`` (commas only: names can contain spaces)."""
+    return [t.strip() for t in spec.split(",") if t.strip()]
+
+
+def _words(text: str) -> str:
+    return " " + " ".join(re.sub(r"[^\w]+", " ", text.casefold()).split()) + " "
+
+
+def flies(segment: Segment, token: str) -> bool:
+    """Is this flight on the airline ``token``: its IATA code (``FR``) or whole words of its name (``wizz``)."""
+    if segment.flight.split(" ", 1)[0].upper() == token.strip().upper():
+        return True
+    words = _words(token)
+    return words.strip() != "" and words in _words(segment.airline)
+
+
+def drop_airlines(options: Sequence[Option], tokens: Sequence[str], matched: set[str] | None = None) -> list[Option]:
+    """Options with no flight on any of ``tokens``; tokens that hit something are added to ``matched``."""
+    kept = []
+    for option in options:
+        hits = {t for t in tokens for s in option.segments if flies(s, t)}
+        if matched is not None:
+            matched |= hits
+        if not hits:
+            kept.append(option)
+    return kept
 
 
 def resolve(params: SearchParams) -> Plan:
@@ -200,12 +233,19 @@ def run_search(
     inbound = (
         build_options(inbound_result, plan.return_days, rules, arrive_by=params.back_by) if inbound_result else None
     )
+    warnings = plan.notes + fetcher.warnings
+    if airlines := airline_tokens(params.exclude_airlines):
+        matched: set[str] = set()
+        outbound = drop_airlines(outbound, airlines, matched)
+        inbound = drop_airlines(inbound, airlines, matched) if inbound is not None else None
+        if missing := [t for t in airlines if t not in matched]:
+            warnings.append(f"Excluded airline matched no results (check the spelling): {', '.join(missing)}")
     return SearchOutcome(
         params=params,
         plan=plan,
         outbound=outbound,
         inbound=inbound,
-        warnings=plan.notes + fetcher.warnings,
+        warnings=warnings,
         requests=getattr(backend, "requests_made", 0),
         cache_hits=cache.hits,
     )
