@@ -92,6 +92,12 @@ def build_parser() -> argparse.ArgumentParser:
     trip.add_argument("--stay", default="0-2", help="days at the hub, e.g. 0-2 (default: 0-2)")
     trip.add_argument("--arrive-by", help='outbound must land at the destination by this date, e.g. "23 Dec"')
     trip.add_argument("--back-by", help='return must land back home by this date, e.g. "15 Jan"')
+    trip.add_argument(
+        "--cabin-bag",
+        action="store_true",
+        help="only fares with a cabin suitcase (large carry-on) in the price; drops fares Google "
+        "can't price with one (easyJet, Wizz Air, Transavia...)",
+    )
 
     hubs = p.add_argument_group("hubs and connections")
     hubs.add_argument("--via", help="only these hubs: airports and/or country codes, e.g. MUC,VIE or DE,IT")
@@ -158,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             arrive_by=parse_range(args.arrive_by, today=depart[0])[1] if args.arrive_by else None,
             back_by=parse_range(args.back_by, today=depart[0])[1] if args.back_by else None,
             max_price=args.max_price,
+            cabin_bag=args.cabin_bag,
             currency=args.currency.upper(),
             language=args.lang,
             adults=args.adults,
@@ -187,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
         + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
+        + (" · with cabin bag" if params.cabin_bag else "")
     )
 
     try:
@@ -218,9 +226,10 @@ def main(argv: list[str] | None = None) -> int:
         write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency)
         console.print(f"JSON written to {args.json}")
 
+    bags = "including a cabin bag; checked bags extra" if params.cabin_bag else "bags extra on low-cost airlines"
     console.print(
         f"\n[dim]{outcome.requests} Google Flights requests, {outcome.cache_hits} pages from cache. "
-        "Prices are Google's displayed fares per search (bags extra on low-cost airlines). "
+        f"Prices are Google's displayed fares per search ({bags}). "
         "'2 tickets' means a self-transfer: a missed connection is not protected. "
         "'1 ticket' is one Google result; check the booking page confirms a protected connection.[/]"
     )

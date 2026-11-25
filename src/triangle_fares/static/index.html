@@ -167,6 +167,8 @@ tr.clickable:hover td { background: var(--surface-2); }
         <input type="number" name="airport_change" min="0" max="1440" step="15">
         <small>e.g. land Bergamo, leave from Malpensa</small></label>
       <label class="check"><input type="checkbox" name="one_ticket"> Include one-ticket connections</label>
+      <label class="check"><input type="checkbox" name="cabin_bag"> Cabin suitcase in the price</label>
+      <small class="sub">Large carry-on, one each. Leaves out fares Google can't price with one (easyJet, Wizz Air…)</small>
       <div class="row field">
         <label><span>Max price per direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
@@ -523,7 +525,7 @@ function renderFoot() {
     <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from cache · ${d.query.hubs.length} candidate hubs
     (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (every option).</p>
-    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, usually without checked bags on low-cost airlines.
+    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "including one cabin suitcase (large carry-on) each; checked bags extra" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: a missed connection is not protected. <b>1 ticket</b> = one Google result; check the booking page shows a protected connection.
     Flight numbers open the search on Google Flights.</p>`;
 }

@@ -45,7 +45,8 @@ your machine. Stop it with Ctrl-C in the terminal.
 - The form is prefilled with the next Christmas trip and remembers what you last searched.
   Leave both date ranges set for a round trip, or untick **Return trip** for one way.
 - **More options** has the hub list, exclusions, connection times, "land by" dates, max price,
-  currency and passengers. These are the same settings as the command-line flags below.
+  **Cabin suitcase in the price**, currency and passengers. These are the same settings as the
+  command-line flags below.
 - Results have four tabs:
   - **Outbound** and **Return** list the options. Filter by hub, date, days at the hub,
     ticket type or max price, and sort by price, departure time or duration.
@@ -91,6 +92,7 @@ Flight numbers are clickable links to the Google Flights page, in terminals that
 | `--airport-change 120` | Extra minutes when the onward flight leaves another airport in the same city, e.g. land BGY, leave MXP (default 120). `--no-airport-change` disables this |
 | `--no-one-ticket` | Only self-transfer options |
 | `--max-price 250` | Drop options above this total, per direction |
+| `--cabin-bag` | Only fares with a cabin suitcase (large carry-on) in the price, one per adult. See [Bags](#bags) |
 | `--currency EUR`, `--adults 2` | Currency and passenger count. Prices are for all adults |
 | `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |
 | `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/triangle-fares/` |
@@ -118,13 +120,31 @@ airports × 130 hubs) took 371 requests and about 7 minutes in testing. Re-runs 
 Google returns at most 100 "other flights" per page. When that limit is hit, the query is
 split until every page is complete.
 
+## Bags
+
+Google Flights' own **Bags** filter is passed through with `--cabin-bag`, or the
+**Cabin suitcase in the price** box in the GUI:
+
+- **Cabin suitcase (large carry-on):** Google prices it for most airlines on these routes.
+  Ryanair's fee is added to the fare. Basic fares without a cabin bag (Air France, KLM,
+  Lufthansa, SWISS, Austrian, …) are replaced by the cheapest fare that includes one. Fares
+  that already include one (BA, Aegean, …) don't change. Google can't price the bag for easyJet,
+  Wizz Air, Transavia or Norwegian, so `--cabin-bag` leaves those flights out.
+- **Checked suitcase:** Google only has checked-bag fees for some carriers (e.g. US airlines).
+  On London–Europe routes it ignores the setting, so the tool can't add checked-bag fees. Check
+  them on the airline's site.
+
+With `--cabin-bag` the Google query is different, so it has its own cache entries and its own
+Google Flights links.
+
 ## Caveats
 
 - **Google Flights scraping, not an official API.** The page format can change and break the
   parser. If that happens, `--debug-dir` saves the raw pages. If Google rate-limits (captcha
   page), the tool backs off and then stops. Wait a while and re-run.
 - **Prices are what Google shows** for the cheapest fare: typically hand luggage only on
-  low-cost airlines, with checked bags extra. Always confirm on the airline's site before booking.
+  low-cost airlines, with checked bags extra (see [Bags](#bags)). Always confirm on the airline's
+  site before booking.
 - **1 ticket** means Google lists the trip as a single result with one connection. That is
   usually a through ticket, e.g. Aegean + Lufthansa or SWISS + SWISS. Google occasionally
   combines carriers that sell separately, e.g. Transavia + KLM. Check that the booking page

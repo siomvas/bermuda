@@ -6,7 +6,9 @@ API key. Observed limits (Nov 2026):
 
 * at most 10 airports per side of a query (11+ returns an error payload);
 * the "other flights" list stops at 100 results, so a full list may be truncated;
-* bursts of requests get redirected to a captcha page (HTTP 429) - we back off.
+* bursts of requests get redirected to a captcha page (HTTP 429) - we back off;
+* the "Bags" filter prices in a carry-on (cabin) bag on European routes, but a checked
+  bag is ignored there: Google only has checked-bag fees for some (e.g. US) carriers.
 
 Message layout adapted from the open-source ``fast-flights`` project (MIT); the
 encoder here additionally repeats the airport fields, which Google accepts as a
@@ -68,8 +70,14 @@ def encode_query(
     max_stops: int | None = 0,
     connecting: Iterable[str] = (),
     adults: int = 1,
+    carry_on_bags: int = 0,
 ) -> str:
-    """Base64 ``tfs`` value for a one-way economy search."""
+    """Base64 ``tfs`` value for a one-way economy search.
+
+    ``carry_on_bags`` sets Google's "Bags" filter, so shown prices include that many
+    carry-on (cabin) bags in total, not per passenger: the airline's fee, or the cheapest
+    fare that includes one.
+    """
     leg = _bytes_field(2, day.isoformat().encode())
     if max_stops is not None:
         leg += _int_field(5, max_stops)
@@ -82,6 +90,9 @@ def encode_query(
     info = _bytes_field(3, leg)
     info += _bytes_field(8, _varint(1) * adults)  # packed repeated Passenger.ADULT
     info += _int_field(9, 1)  # Seat.ECONOMY
+    if carry_on_bags:
+        # Bags filter: field 2 = carry-on bags, field 3 = checked bags (left at 0, see module doc).
+        info += _bytes_field(13, _int_field(2, carry_on_bags) + _int_field(3, 0))
     info += _int_field(19, 2)  # Trip.ONE_WAY
     return base64.b64encode(info).decode()
 
@@ -151,11 +162,26 @@ def _segment(raw: list[Any]) -> Segment:
     )
 
 
-def parse_payload(payload: Any, link: str) -> ParsedPage:
+# Each result's bag block (item[4]) is
+# [_, _, checked-bag status, _, carry-on status, _, [checked bags, carry-on bags in the price]]
+# with status 1 = included in the fare, 2 = fee added to the shown price, 3 = not included,
+# 4 = only in a dearer fare, None = unknown. With the carry-on filter on, Google moves the
+# price to 1 or 2 where it can; easyJet, Wizz Air, Transavia, Norwegian... stay at 3.
+_BAG_IN_PRICE = (1, 2)
+
+
+def carry_on_in_price(item: list[Any]) -> bool:
+    """Whether a ``ds:1`` result's shown price covers a carry-on bag."""
+    bags = item[4] if len(item) > 4 else None
+    return isinstance(bags, list) and len(bags) > 4 and bags[4] in _BAG_IN_PRICE
+
+
+def parse_payload(payload: Any, link: str, *, cabin_bag: bool = False) -> ParsedPage:
     """Turn the ``ds:1`` payload into itineraries.
 
     ``payload[2]`` holds Google's "best" picks and ``payload[3]`` the other flights;
-    they don't overlap and both are needed.
+    they don't overlap and both are needed. With ``cabin_bag``, results whose price
+    doesn't cover a carry-on bag are dropped.
     """
     itineraries: list[Itinerary] = []
     truncated = False
@@ -167,6 +193,8 @@ def parse_payload(payload: Any, link: str) -> ParsedPage:
         if index == 3 and len(items) >= RESULT_CAP:
             truncated = True
         for item in items:
+            if cabin_bag and not carry_on_in_price(item):
+                continue
             try:
                 flight = item[0]
                 price_block = item[1][0] if item[1] else None
@@ -206,6 +234,7 @@ class GoogleFlights:
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
+    cabin_bag: bool = False  # price in one carry-on bag per passenger; drop fares Google can't
     min_interval: float = 0.7  # seconds between request starts, across all threads
     max_retries: int = 5
     timeout: float = 30.0
@@ -232,7 +261,7 @@ class GoogleFlights:
         max_stops: int | None = 0,
         connecting: Iterable[str] = (),
     ) -> str:
-        tfs = encode_query(day, origins, destinations, max_stops=max_stops, connecting=connecting, adults=self.adults)
+        tfs = self._tfs(day, origins, destinations, max_stops, connecting)
         return search_url(tfs, self.currency, self.language)
 
     def search(
@@ -245,12 +274,31 @@ class GoogleFlights:
         connecting: Iterable[str] = (),
     ) -> ParsedPage:
         connecting = tuple(connecting)
-        tfs = encode_query(day, origins, destinations, max_stops=max_stops, connecting=connecting, adults=self.adults)
+        tfs = self._tfs(day, origins, destinations, max_stops, connecting)
         link = search_url(tfs, self.currency, self.language)
         html = self._fetch(tfs)
-        return parse_payload(extract_payload(html), link)
+        return parse_payload(extract_payload(html), link, cabin_bag=self.cabin_bag)
 
     # -- internals
+
+    def _tfs(
+        self,
+        day: date,
+        origins: Sequence[str],
+        destinations: Sequence[str],
+        max_stops: int | None,
+        connecting: Iterable[str],
+    ) -> str:
+        bags = self.adults if self.cabin_bag else 0  # Google counts bags for the whole booking
+        return encode_query(
+            day,
+            origins,
+            destinations,
+            max_stops=max_stops,
+            connecting=connecting,
+            adults=self.adults,
+            carry_on_bags=bags,
+        )
 
     def _client(self) -> Any:
         client = getattr(self._local, "client", None)

@@ -233,6 +233,7 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         arrive_by=_date(d.get("arrive_by"), "Land at destination by"),
         back_by=_date(d.get("back_by"), "Back home by"),
         max_price=_int(d.get("max_price"), "Max price", None, 1, 100_000),
+        cabin_bag=bool(d.get("cabin_bag", False)),
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
         refresh=bool(d.get("refresh", False)),
@@ -326,6 +327,7 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "arrive_by": "",
         "back_by": "",
         "max_price": "",
+        "cabin_bag": False,
         "currency": "GBP",
         "adults": 1,
         "refresh": False,

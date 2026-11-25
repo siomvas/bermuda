@@ -47,6 +47,23 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
     assert backend.queries == []
 
 
+def test_cli_cabin_bag_flag(monkeypatch, tmp_path, capsys):
+    backend = FakeBackend(FLIGHTS)
+    backend.on_wait = None
+    backend.requests_made = 0
+    made = []
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: made.append(kw) or backend)
+    out_json = tmp_path / "t.json"
+    args = ["--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--cache-file", str(tmp_path / "c.sqlite3")]
+    assert cli.main([*args, "--cabin-bag", "--json", str(out_json)]) == 0
+    assert made[-1]["cabin_bag"] is True
+    printed = capsys.readouterr().out
+    assert "with cabin bag" in printed and "including a cabin bag" in printed
+    assert json.loads(out_json.read_text())["query"]["cabin_bag"] is True
+    assert cli.main(args) == 0
+    assert made[-1]["cabin_bag"] is False
+
+
 def test_cli_rejects_bad_dates(capsys):
     assert cli.main(["--to", "SKG", "--depart", "someday"]) == 2
     assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--return", "2026-12-01"]) == 2
