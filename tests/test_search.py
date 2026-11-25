@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import threading
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 import pytest
 
 from helpers import connection, leg
 from triangle_fares.google import ParsedPage, QueryRejected, RateLimited
+from triangle_fares.models import TimeLimits
 from triangle_fares.search import LegFetcher, Query, plan, search_direction
 
 LON = ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
@@ -124,11 +125,11 @@ def test_return_scans_destination_side_first_and_fetches_exact_onward_days():
     assert result.one_ticket == []
 
 
-def test_late_arrival_triggers_extra_onward_day():
+def test_night_landing_counts_the_night_before_when_planning_onward_days():
     flights = [
         leg("LTN", "OTP", "2026-12-22 21:30", "2026-12-23 02:30", 30),  # lands after midnight
-        leg("OTP", "SKG", "2026-12-22 10:00", "2026-12-22 11:30", 30),  # makes OTP a known hub
-        leg("OTP", "SKG", "2026-12-24 10:00", "2026-12-24 11:30", 30),  # needs day 24 (window ends 23)
+        leg("OTP", "SKG", "2026-12-23 10:00", "2026-12-23 11:30", 30),  # 1 night (the night of the 22nd)
+        leg("OTP", "SKG", "2026-12-24 10:00", "2026-12-24 11:30", 30),  # 2 nights: outside --stay 0-1
     ]
     backend = FakeBackend(flights)
     result = search_direction(
@@ -136,7 +137,68 @@ def test_late_arrival_triggers_extra_onward_day():
         direction="outbound", starts=LON, ends=["SKG"], hubs=["OTP"],
         travel_days=[date(2026, 12, 22)], stay_min=0, stay_max=1, one_ticket=False,
     )  # fmt: skip
+    onward = {q.day for q in backend.queries if q.destinations == ("SKG",)}
+    assert onward == {date(2026, 12, 22), date(2026, 12, 23)}  # the scanned window; no extra day
+    assert result.second_legs == [flights[1]]
+
+
+def test_after_midnight_takeoff_fetches_an_earlier_onward_day():
+    flights = [
+        leg("LTN", "OTP", "2026-12-22 00:30", "2026-12-22 05:45", 30),  # counts as arriving on the 21st
+        leg("OTP", "SKG", "2026-12-23 10:00", "2026-12-23 11:30", 30),  # makes OTP a known hub
+        leg("OTP", "SKG", "2026-12-22 15:00", "2026-12-22 16:30", 30),  # 1 night: before the 23-only window
+    ]
+    backend = FakeBackend(flights)
+    result = search_direction(
+        LegFetcher(backend, workers=1),
+        direction="outbound", starts=LON, ends=["SKG"], hubs=["OTP"],
+        travel_days=[date(2026, 12, 22)], stay_min=1, stay_max=1, one_ticket=False,
+    )  # fmt: skip
     assert flights[2] in result.second_legs
+
+
+def test_return_night_landing_fetches_onward_days_from_the_night_before():
+    flights = [leg("SKG", "BGY", "2027-01-09 22:50", "2027-01-10 00:20", 88)]
+    backend = FakeBackend(flights)
+    search_direction(
+        LegFetcher(backend, workers=1),
+        direction="return", starts=["SKG"], ends=LON, hubs=["BGY"],
+        travel_days=[date(2027, 1, 9)], stay_min=0, stay_max=2, one_ticket=False,
+    )  # fmt: skip
+    onward_days = {q.day for q in backend.queries if q.destinations == tuple(LON)}
+    assert onward_days == {date(2027, 1, 10), date(2027, 1, 11)}  # 1 and 2 nights; the 9th can't connect
+
+
+def test_time_limits_prune_follow_up_queries():
+    flights = [
+        leg("SKG", "BGY", "2027-01-09 07:00", "2027-01-09 08:10", 20),  # leaves SKG too early
+        leg("SKG", "VIE", "2027-01-09 11:30", "2027-01-09 12:30", 60),
+        leg("VIE", "STN", "2027-01-09 16:00", "2027-01-09 17:30", 40),
+    ]
+    backend = FakeBackend(flights)
+    result = search_direction(
+        LegFetcher(backend, workers=1),
+        direction="return", starts=["SKG"], ends=LON, hubs=["BGY", "MXP", "VIE"],
+        travel_days=[date(2027, 1, 9)], stay_min=0, stay_max=0, one_ticket=False,
+        times=TimeLimits(leave_after=time(10)),
+    )  # fmt: skip
+    assert [i.destination for i in result.first_legs] == ["VIE"]
+    assert {h for q in backend.queries if q.destinations == tuple(LON) for h in q.origins} == {"VIE"}
+
+    flights = [
+        leg("VIE", "SKG", "2026-12-19 23:10", "2026-12-20 01:55", 30),  # lands after 23:00
+        leg("MXP", "SKG", "2026-12-19 18:45", "2026-12-19 21:50", 50),
+    ]
+    backend = FakeBackend(flights)
+    result = search_direction(
+        LegFetcher(backend, workers=1),
+        direction="outbound", starts=LON, ends=["SKG"], hubs=["BGY", "MXP", "VIE"],
+        travel_days=[date(2026, 12, 19)], stay_min=0, stay_max=0, one_ticket=False,
+        times=TimeLimits(land_by=time(23)),
+    )  # fmt: skip
+    assert [i.origin for i in result.second_legs] == ["MXP"]
+    london_side = {h for q in backend.queries if q.origins == tuple(LON) for h in q.destinations}
+    assert london_side == {"BGY", "MXP"}  # Milan airports only; VIE never asked
 
 
 def test_transient_rejection_is_retried_before_splitting():

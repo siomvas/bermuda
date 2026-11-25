@@ -42,13 +42,15 @@ legend, .label { font-weight: 600; font-size: 12px; text-transform: uppercase; l
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; min-width: 0; }
 .row > .sep { flex: 0 0 auto; color: var(--muted); }
-input[type=text], input[type=number], input[type=date], select {
+input[type=text], input[type=number], input[type=date], input[type=time], select {
   width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px;
   background: var(--surface); color: var(--text); font: inherit; }
 input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; }
 input:disabled { opacity: .5; }
-input[type=date] { padding: 7px 6px; }
+input[type=date], input[type=time] { padding: 7px 6px; }
+.times-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+.times-grid small { margin: 0; }
 label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 details { margin: 4px 0 14px; }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 10px; }
@@ -145,7 +147,7 @@ tr.clickable:hover td { background: var(--surface-2); }
         <span class="sep">to</span>
         <input type="number" name="stay_max" min="0" max="14" aria-label="Maximum days at hub">
       </div>
-      <small class="sub">0 = same-day connection, 2 = two nights</small>
+      <small class="sub">0 = same-day connection, 2 = two nights. Landing at the hub 00:00–05:59 counts as the night before.</small>
     </fieldset>
     <details>
       <summary>More options</summary>
@@ -159,6 +161,19 @@ tr.clickable:hover td { background: var(--surface-2); }
       </div>
       <div class="row field">
         <label><span>Back home by</span><input type="date" name="back_by"></label>
+      </div>
+      <div class="field">
+        <span>Flight times (blank = any)</span>
+        <div class="times-grid">
+          <span></span><small>Leave after</small><small>Land by</small>
+          <span>Out</span>
+          <input type="time" name="out_leave_after" aria-label="Outbound: leave home no earlier than">
+          <input type="time" name="out_land_by" aria-label="Outbound: land at destination no later than">
+          <span>Back</span>
+          <input type="time" name="back_leave_after" aria-label="Return: leave destination no earlier than">
+          <input type="time" name="back_land_by" aria-label="Return: land home no later than">
+        </div>
+        <small>First take-off and final landing, local time. Landing 00:00–05:59 counts as later than 23:59.</small>
       </div>
       <label class="field"><span>Minimum connection, separate tickets (min)</span>
         <input type="number" name="min_connection" min="0" max="1440" step="15"></label>
@@ -248,6 +263,7 @@ function readForm() {
 function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
+  form.elements.back_leave_after.disabled = form.elements.back_land_by.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
 }
 form.addEventListener("change", syncForm);
@@ -266,7 +282,7 @@ form.addEventListener("submit", async e => {
   const values = readForm();
   store(STORE, JSON.stringify({ ...values, refresh: false }));
   const payload = { ...values };
-  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = ""; }
+  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.back_leave_after = payload.back_land_by = ""; }
   try {
     const { job } = await api("/api/search", payload);
     state.job = job;

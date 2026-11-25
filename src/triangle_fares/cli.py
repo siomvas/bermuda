@@ -12,10 +12,10 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskID, TextC
 from . import __version__
 from .airports import SCHENGEN_AIRPORTS, country_of
 from .cache import default_cache_path
-from .dates import DateRangeError, parse_range, parse_stay
+from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
-from .service import InvalidSearch, SearchParams, make_backend, resolve, run_search
+from .service import InvalidSearch, SearchParams, make_backend, resolve, run_search, time_limits
 
 EPILOG = """
 examples:
@@ -25,8 +25,10 @@ examples:
 
 Dates: --depart is when you leave the --from airports, --return is when you leave the --to
 airport(s). --stay counts calendar days spent at the hub between the two flights (0 = same
-day connection). Hubs default to every Schengen airport the tool knows, minus the destination's
-country (so for SKG, no Greek airports): you always enter and leave Schengen elsewhere.
+day connection). Landing at the hub between 00:00 and 05:59 counts as arriving the evening
+before: land Thu 01:40 and leave Fri is 2 nights. Hubs default to every Schengen airport the
+tool knows, minus the destination's country (so for SKG, no Greek airports): you always enter
+and leave Schengen elsewhere.
 """
 
 
@@ -93,6 +95,17 @@ def build_parser() -> argparse.ArgumentParser:
     trip.add_argument("--arrive-by", help='outbound must land at the destination by this date, e.g. "23 Dec"')
     trip.add_argument("--back-by", help='return must land back home by this date, e.g. "15 Jan"')
 
+    times = p.add_argument_group(
+        "flight times",
+        "Time of day, local to each airport; omit for any time. They apply to the first take-off "
+        "and the final landing of each direction (connections at the hub keep the rules below). "
+        "A landing at 00:00-05:59 counts as later than 23:59.",
+    )
+    times.add_argument("--out-leave-after", metavar="HH:MM", help="leave home no earlier than this, e.g. 07:00")
+    times.add_argument("--out-land-by", metavar="HH:MM", help="land at the destination no later than this, e.g. 23:00")
+    times.add_argument("--back-leave-after", metavar="HH:MM", help="leave the destination no earlier than this")
+    times.add_argument("--back-land-by", metavar="HH:MM", help="land back home no later than this, e.g. 22:00")
+
     hubs = p.add_argument_group("hubs and connections")
     hubs.add_argument("--via", help="only these hubs: airports and/or country codes, e.g. MUC,VIE or DE,IT")
     hubs.add_argument("--exclude", default="", help="never use these hubs: airports and/or country codes")
@@ -157,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
             one_ticket=not args.no_one_ticket,
             arrive_by=parse_range(args.arrive_by, today=depart[0])[1] if args.arrive_by else None,
             back_by=parse_range(args.back_by, today=depart[0])[1] if args.back_by else None,
+            out_leave_after=parse_time(args.out_leave_after) if args.out_leave_after else None,
+            out_land_by=parse_time(args.out_land_by) if args.out_land_by else None,
+            back_leave_after=parse_time(args.back_leave_after) if args.back_leave_after else None,
+            back_land_by=parse_time(args.back_land_by) if args.back_land_by else None,
             max_price=args.max_price,
             currency=args.currency.upper(),
             language=args.lang,
@@ -188,6 +205,9 @@ def main(argv: list[str] | None = None) -> int:
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
         + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
     )
+    out_times, back_times = time_limits(params)
+    if limits := [f"{name}: {t}" for name, t in (("out", out_times), ("back", back_times if ret_range else None)) if t]:
+        console.print(f"  times {' · '.join(limits)}")
 
     try:
         with RichReporter(console) as reporter:

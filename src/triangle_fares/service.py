@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +11,7 @@ from .airports import country_of, expand_airports, non_schengen, resolve_hubs
 from .cache import PageCache, default_cache_path
 from .combine import Rules, build_options
 from .google import GoogleFlights
-from .models import Option
+from .models import Option, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
 
 
@@ -33,6 +33,11 @@ class SearchParams:
     one_ticket: bool = True
     arrive_by: date | None = None
     back_by: date | None = None
+    # Time of day (local), None = any: first take-off no earlier than, final landing no later than.
+    out_leave_after: time | None = None
+    out_land_by: time | None = None
+    back_leave_after: time | None = None
+    back_land_by: time | None = None
     max_price: int | None = None
     currency: str = "GBP"
     language: str = "en-GB"
@@ -136,6 +141,14 @@ def resolve(params: SearchParams) -> Plan:
     )
 
 
+def time_limits(params: SearchParams) -> tuple[TimeLimits, TimeLimits]:
+    """(outbound, return) time-of-day limits."""
+    return (
+        TimeLimits(params.out_leave_after, params.out_land_by),
+        TimeLimits(params.back_leave_after, params.back_land_by),
+    )
+
+
 def make_backend(params: SearchParams) -> GoogleFlights:
     return GoogleFlights(
         currency=params.currency.upper(),
@@ -169,10 +182,17 @@ def run_search(
         one_ticket=params.one_ticket,
         airport_change=params.airport_change is not None,
     )
+    out_times, back_times = time_limits(params)
     fetcher = LegFetcher(backend, cache, workers=params.workers, reporter=reporter)
     try:
         outbound_result = search_direction(
-            fetcher, direction="outbound", starts=plan.origins, ends=plan.dests, travel_days=plan.depart_days, **common
+            fetcher,
+            direction="outbound",
+            starts=plan.origins,
+            ends=plan.dests,
+            travel_days=plan.depart_days,
+            times=out_times,
+            **common,
         )
         inbound_result = (
             search_direction(
@@ -181,6 +201,7 @@ def run_search(
                 starts=plan.dests,
                 ends=plan.origins,
                 travel_days=plan.return_days,
+                times=back_times,
                 **common,
             )
             if plan.return_days
@@ -196,9 +217,11 @@ def run_search(
         airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
         max_price=params.max_price,
     )
-    outbound = build_options(outbound_result, plan.depart_days, rules, arrive_by=params.arrive_by)
+    outbound = build_options(outbound_result, plan.depart_days, rules, arrive_by=params.arrive_by, times=out_times)
     inbound = (
-        build_options(inbound_result, plan.return_days, rules, arrive_by=params.back_by) if inbound_result else None
+        build_options(inbound_result, plan.return_days, rules, arrive_by=params.back_by, times=back_times)
+        if inbound_result
+        else None
     )
     return SearchOutcome(
         params=params,

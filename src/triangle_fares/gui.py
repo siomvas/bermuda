@@ -19,6 +19,7 @@ import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from datetime import time as dtime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -28,6 +29,7 @@ from urllib.parse import urlparse
 
 from . import __version__
 from .airports import CITY_GROUPS, SCHENGEN_AIRPORTS, city_name
+from .dates import DateRangeError, parse_time
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
@@ -188,6 +190,15 @@ def _date(value: Any, name: str, required: bool = False) -> date | None:
         raise InvalidSearch(f"{name}: not a date ({value!r})") from None
 
 
+def _time(value: Any, name: str) -> dtime | None:
+    if value in (None, ""):
+        return None
+    try:
+        return parse_time(str(value))
+    except DateRangeError:
+        raise InvalidSearch(f"{name}: not a time ({value!r}), use HH:MM") from None
+
+
 def _int(value: Any, name: str, default: int | None, lo: int = 0, hi: int = 10_000) -> int | None:
     if value in (None, ""):
         return default
@@ -232,6 +243,10 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         one_ticket=bool(d.get("one_ticket", True)),
         arrive_by=_date(d.get("arrive_by"), "Land at destination by"),
         back_by=_date(d.get("back_by"), "Back home by"),
+        out_leave_after=_time(d.get("out_leave_after"), "Outbound: leave after"),
+        out_land_by=_time(d.get("out_land_by"), "Outbound: land by"),
+        back_leave_after=_time(d.get("back_leave_after"), "Return: leave after"),
+        back_land_by=_time(d.get("back_land_by"), "Return: land by"),
         max_price=_int(d.get("max_price"), "Max price", None, 1, 100_000),
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
@@ -325,6 +340,10 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "one_ticket": True,
         "arrive_by": "",
         "back_by": "",
+        "out_leave_after": "",
+        "out_land_by": "",
+        "back_leave_after": "",
+        "back_land_by": "",
         "max_price": "",
         "currency": "GBP",
         "adults": 1,
