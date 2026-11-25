@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .airports import country_of, expand_airports, non_schengen, resolve_hubs
-from .cache import PageCache, default_cache_path
+from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, build_options
 from .google import GoogleFlights
 from .models import Option
@@ -142,7 +142,7 @@ def make_backend(params: SearchParams) -> GoogleFlights:
         language=params.language,
         adults=params.adults,
         min_interval=params.interval,
-        debug_dir=params.debug_dir,
+        debug_dir=params.debug_dir or default_dump_dir(),
     )
 
 

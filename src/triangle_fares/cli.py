@@ -133,7 +133,9 @@ def build_parser() -> argparse.ArgumentParser:
     net.add_argument("--cache-hours", type=float, default=6, help="reuse fetched pages for this long (default: 6)")
     net.add_argument("--refresh", action="store_true", help="ignore cached pages (still saves new ones)")
     net.add_argument("--cache-file", type=Path, default=None, help=f"default: {default_cache_path()}")
-    net.add_argument("--debug-dir", type=Path, help="save unexpected Google pages here")
+    net.add_argument(
+        "--debug-dir", type=Path, help="save unreadable Google pages here (default: ~/.cache/triangle-fares/unreadable)"
+    )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
 

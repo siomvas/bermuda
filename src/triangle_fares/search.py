@@ -22,7 +22,7 @@ from typing import Protocol
 
 from .airports import same_city_airports
 from .cache import PageCache
-from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights, ParsedPage, ParseError, QueryRejected
+from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights, ParsedPage, ParseError, QueryRejected, VerificationRequired
 from .models import Itinerary
 
 
@@ -154,6 +154,14 @@ class LegFetcher:
                             self._submit(executor, pending, parts)
                         else:
                             self.warnings.append(f"Google rejected query {q.describe()} (unknown airport?)")
+                        continue
+                    except VerificationRequired as exc:
+                        # The bot check targets heavy queries; lighter halves usually get results.
+                        parts = q.split()
+                        if parts:
+                            self._submit(executor, pending, parts)
+                        else:
+                            self.warnings.append(f"Could not read results for {q.describe()}: {exc}")
                         continue
                     except ParseError as exc:
                         self.warnings.append(f"Could not read results for {q.describe()}: {exc}")

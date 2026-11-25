@@ -207,3 +207,56 @@ def test_cancel_wakes_sleepers(monkeypatch):
     client.cancel()
     t.join(timeout=5)
     assert not t.is_alive() and len(errors) == 1
+
+
+_VERIFYING = _Resp(
+    200,
+    "<html><head><title>Verifying...</title><style>.sgsync-verification-message{}</style></head></html>",
+    url="https://www.google.com/sgsync?url=https://www.google.com/travel/flights",
+)
+
+
+def test_bot_check_is_retried_once_then_reported_and_saved(monkeypatch, tmp_path):
+    from triangle_fares.google import VerificationRequired
+
+    client, http, _ = _client_with(monkeypatch, [_VERIFYING, _VERIFYING, _VERIFYING], debug_dir=tmp_path)
+    with pytest.raises(VerificationRequired) as err:
+        client.search(date(2026, 12, 23), ["LHR", "STN"], ["SKG"], max_stops=1, connecting=["MUC"])
+    assert http.calls == 2
+    saved = sorted(tmp_path.iterdir())
+    assert len(saved) == 2 and all("-verification-" in p.name for p in saved)
+    assert str(saved[-1]) in str(err.value)
+    assert saved[0].read_text().startswith("<!-- triangle-fares verification: HTTP 200 for https://www.google.com/travel/")
+
+
+def test_bot_check_that_clears_on_retry_returns_results(monkeypatch):
+    seg = raw_segment("STN", "BGY", datetime(2026, 12, 18, 8), datetime(2026, 12, 18, 11))
+    ok = _Resp(200, html_for(payload([raw_item([seg], 79)], None)))
+    client, http, _ = _client_with(monkeypatch, [_VERIFYING, ok])
+    page = client.search(date(2026, 12, 18), ["STN"], ["BGY"])
+    assert [i.price for i in page.itineraries] == [79] and http.calls == 2
+
+
+def test_unreadable_pages_are_labelled(monkeypatch, tmp_path):
+    no_data = _Resp(200, "<html>new layout</html>")
+    client, _, _ = _client_with(monkeypatch, [no_data, no_data], debug_dir=tmp_path)
+    with pytest.raises(ParseError, match="page had no flight data .page saved as"):
+        client.search(date(2026, 12, 18), ["STN"], ["BGY"])
+    empty_block = _Resp(200, "<script class=\"ds:1\" nonce=\"x\">AF_initDataCallback({key: 'ds:1'});</script>")
+    client, _, _ = _client_with(monkeypatch, [empty_block], debug_dir=tmp_path)
+    with pytest.raises(ParseError, match="ds:1 block has no data"):
+        client.search(date(2026, 12, 18), ["STN"], ["BGY"])
+    kinds = sorted(p.name.split("-")[3] for p in tmp_path.iterdir())
+    assert kinds == ["no", "no", "unparseable"]  # "no-data" twice (first try and retry), then "unparseable"
+
+
+def test_saved_pages_are_pruned_without_touching_other_files(tmp_path):
+    from triangle_fares.google import GoogleFlights
+
+    (tmp_path / "my-notes.html").write_text("keep me")
+    client = GoogleFlights(debug_dir=tmp_path, max_dumps=3)
+    paths = [client._dump("tfs", f"page {i}", "no-data", "https://example.invalid", 200) for i in range(5)]
+    assert all(paths)
+    remaining = sorted(p.name for p in tmp_path.iterdir())
+    assert "my-notes.html" in remaining and len(remaining) == 4
+    assert [p.name for p in paths[-3:]] == [n for n in remaining if n != "my-notes.html"]
