@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Triangle fares</title>
+<title>Bermuda</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='none' stroke='%232f6fdf' stroke-width='3' stroke-linejoin='round'/></svg>">
 <style>
 :root {
@@ -156,7 +156,7 @@ tr.clickable:hover td { background: var(--surface-2); }
 </head>
 <body>
 <header>
-  <h1>Triangle fares</h1>
+  <h1>Bermuda</h1>
   <p>Home → Schengen hub → destination and back, never entering Schengen in the destination's country.</p>
 </header>
 <main>
@@ -282,7 +282,7 @@ tr.clickable:hover td { background: var(--surface-2); }
 const $ = (sel, el = document) => el.querySelector(sel);
 const form = $("#form");
 const results = $("#results");
-const STORE = "triangle-fares-form";
+const STORE = "bermuda-form";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const SYMBOLS = { GBP: "£", EUR: "€", USD: "$" };
@@ -863,7 +863,7 @@ results.addEventListener("change", e => {
 // ------------------------------------------------------------------ start
 (async function init() {
   let defaults = {};
-  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is triangle-fares-gui still running?"; }
+  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is bermuda-gui still running?"; }
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   fillForm({ has_return: true, ...defaults, ...saved });

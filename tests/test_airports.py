@@ -1,6 +1,6 @@
 import pytest
 
-from triangle_fares.airports import (
+from bermuda.airports import (
     COUNTRY_NAMES,
     HUB_AIRPORTS,
     NON_SCHENGEN_HUBS,

@@ -1,4 +1,4 @@
-"""Lightweight local GUI: ``triangle-fares-gui`` serves one HTML page on 127.0.0.1 and opens it.
+"""Lightweight local GUI: ``bermuda-gui`` serves one HTML page on 127.0.0.1 and opens it.
 
 Standard library only (http.server + threads). Searches run in a background thread;
 the page polls ``/api/job/<id>`` for progress and gets the results as compact JSON.
@@ -379,12 +379,12 @@ def default_form(today: date | None = None) -> dict[str, Any]:
 
 
 def _index_html() -> bytes:
-    return resources.files("triangle_fares").joinpath("static/index.html").read_bytes()
+    return resources.files("bermuda").joinpath("static/index.html").read_bytes()
 
 
 class Handler(BaseHTTPRequestHandler):
     app: App  # set on the subclass created by make_server
-    server_version = f"triangle-fares/{__version__}"
+    server_version = f"bermuda/{__version__}"
 
     def log_message(self, format: str, *args: Any) -> None:  # keep the terminal quiet
         pass
@@ -490,18 +490,16 @@ def make_server(app: App, port: int = 8765) -> ThreadingHTTPServer:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="triangle-fares-gui", description="Open the triangle-fares GUI in your browser."
-    )
+    parser = argparse.ArgumentParser(prog="bermuda-gui", description="Open the Bermuda GUI in your browser.")
     parser.add_argument("--port", type=int, default=8765, help="local port (default 8765; any free port if busy)")
     parser.add_argument("--no-browser", action="store_true", help="don't open a browser window")
-    parser.add_argument("--cache-file", type=Path, help="page cache location (default: ~/.cache/triangle-fares)")
+    parser.add_argument("--cache-file", type=Path, help="page cache location (default: ~/.cache/bermuda)")
     args = parser.parse_args(argv)
 
     app = App(cache_file=args.cache_file)
     server = make_server(app, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"triangle-fares GUI running at {url}  (Ctrl-C to stop)")
+    print(f"Bermuda GUI running at {url}  (Ctrl-C to stop)")
     if not args.no_browser:
         threading.Timer(0.3, webbrowser.open, args=(url,)).start()
     try:

@@ -3,8 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from helpers import html_for, payload, raw_item, raw_segment
-from triangle_fares.google import (
+from bermuda.google import (
     RESULT_CAP,
     ParseError,
     QueryRejected,
@@ -12,6 +11,7 @@ from triangle_fares.google import (
     extract_payload,
     parse_payload,
 )
+from helpers import html_for, payload, raw_item, raw_segment
 
 
 def _fields(buf: bytes) -> list[tuple[int, int | bytes]]:
@@ -173,7 +173,7 @@ class _ScriptedHTTP:
 
 
 def _client_with(monkeypatch, responses, **kw):
-    import triangle_fares.google as g
+    import bermuda.google as g
 
     http = _ScriptedHTTP(responses)
     waits = []
@@ -195,7 +195,7 @@ def test_client_backs_off_on_429_then_succeeds(monkeypatch):
 
 
 def test_client_cabin_bag_asks_for_one_bag_per_adult_and_filters(monkeypatch):
-    from triangle_fares.google import GoogleFlights
+    from bermuda.google import GoogleFlights
 
     seg = raw_segment("STN", "MLA", datetime(2026, 12, 10, 5, 55), datetime(2026, 12, 10, 10, 10))
     page = payload([_with_bags(raw_item([seg], 134), 2), _with_bags(raw_item([seg], 68, "U2"), 3)], None)
@@ -211,7 +211,7 @@ def test_client_cabin_bag_asks_for_one_bag_per_adult_and_filters(monkeypatch):
 
 
 def test_client_gives_up_when_rate_limited(monkeypatch):
-    from triangle_fares.google import RateLimited
+    from bermuda.google import RateLimited
 
     client, http, _ = _client_with(monkeypatch, [_Resp(429, "")] * 3, max_retries=3)
     with pytest.raises(RateLimited):
@@ -227,7 +227,7 @@ def test_client_reports_pages_without_data_as_parse_errors(monkeypatch):
 
 
 def test_client_detects_consent_redirect(monkeypatch):
-    from triangle_fares.google import ConsentRequired
+    from bermuda.google import ConsentRequired
 
     client, _, _ = _client_with(monkeypatch, [_Resp(200, "consent", url="https://consent.google.com/ml?continue=x")])
     with pytest.raises(ConsentRequired):
@@ -238,7 +238,7 @@ def test_cancel_wakes_sleepers(monkeypatch):
     import threading
     import time
 
-    from triangle_fares.google import Cancelled, GoogleFlights
+    from bermuda.google import Cancelled, GoogleFlights
 
     client = GoogleFlights(min_interval=0)
     client._pause_until = time.monotonic() + 600  # as if Google had asked us to wait 10 minutes
@@ -265,7 +265,7 @@ _VERIFYING = _Resp(
 
 
 def test_bot_check_is_retried_once_then_reported_and_saved(monkeypatch, tmp_path):
-    from triangle_fares.google import VerificationRequired
+    from bermuda.google import VerificationRequired
 
     client, http, _ = _client_with(monkeypatch, [_VERIFYING, _VERIFYING, _VERIFYING], debug_dir=tmp_path)
     with pytest.raises(VerificationRequired) as err:
@@ -274,9 +274,7 @@ def test_bot_check_is_retried_once_then_reported_and_saved(monkeypatch, tmp_path
     saved = sorted(tmp_path.iterdir())
     assert len(saved) == 2 and all("-verification-" in p.name for p in saved)
     assert str(saved[-1]) in str(err.value)
-    assert (
-        saved[0].read_text().startswith("<!-- triangle-fares verification: HTTP 200 for https://www.google.com/travel/")
-    )
+    assert saved[0].read_text().startswith("<!-- bermuda verification: HTTP 200 for https://www.google.com/travel/")
 
 
 def test_bot_check_that_clears_on_retry_returns_results(monkeypatch):
@@ -301,7 +299,7 @@ def test_unreadable_pages_are_labelled(monkeypatch, tmp_path):
 
 
 def test_saved_pages_are_pruned_without_touching_other_files(tmp_path):
-    from triangle_fares.google import GoogleFlights
+    from bermuda.google import GoogleFlights
 
     (tmp_path / "my-notes.html").write_text("keep me")
     client = GoogleFlights(debug_dir=tmp_path, max_dumps=3)

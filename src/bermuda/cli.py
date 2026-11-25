@@ -1,4 +1,4 @@
-"""Command line entry point: ``triangle-fares --from LON --to SKG --depart '15-22 Dec' ...``."""
+"""Command line entry point: ``bermuda --from LON --to SKG --depart '15-22 Dec' ...``."""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ from .service import InvalidSearch, SearchParams, airline_tokens, make_backend, 
 
 EPILOG = """
 examples:
-  triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
-  triangle-fares --to SKG --depart "15-22 Dec" --return "7-15 Jan" --via DE,AT,CH --csv trips.csv
-  triangle-fares --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
-  triangle-fares --to SKG --depart "15-22 Dec" --any-hub --via IST,BEG,TIA,DE
+  bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
+  bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" --via DE,AT,CH --csv trips.csv
+  bermuda --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
+  bermuda --to SKG --depart "15-22 Dec" --any-hub --via IST,BEG,TIA,DE
 
 Dates: --depart is when you leave the --from airports, --return is when you leave the --to
 airport(s). --stay counts calendar days spent at the hub between the two flights (0 = same
@@ -80,7 +80,7 @@ class RichReporter:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="triangle-fares",
+        prog="bermuda",
         description="Find the cheapest way to fly A -> B and back with a stop in a Schengen country "
         "on both legs (separate tickets with a 0-N day stopover, or one ticket with a connection).",
         epilog=EPILOG,
@@ -177,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     net.add_argument("--refresh", action="store_true", help="ignore cached pages (still saves new ones)")
     net.add_argument("--cache-file", type=Path, default=None, help=f"default: {default_cache_path()}")
     net.add_argument(
-        "--debug-dir", type=Path, help="save unreadable Google pages here (default: ~/.cache/triangle-fares/unreadable)"
+        "--debug-dir", type=Path, help="save unreadable Google pages here (default: ~/.cache/bermuda/unreadable)"
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p

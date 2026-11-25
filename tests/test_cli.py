@@ -2,10 +2,10 @@ import csv
 import json
 from dataclasses import replace
 
+from bermuda import cli, service
+from bermuda.models import Option
 from helpers import connection, leg
 from test_search import FakeBackend
-from triangle_fares import cli, service
-from triangle_fares.models import Option
 
 FLIGHTS = [
     leg("STN", "VIE", "2026-12-19 19:40", "2026-12-19 22:50", 123, "FR 730"),

@@ -1,10 +1,10 @@
 from datetime import date, datetime, time, timedelta
 
+from bermuda.combine import Rules, build_options, date_matrix, distinct
+from bermuda.models import TimeLimits, hub_day
+from bermuda.report import at_hub, describe_option
+from bermuda.search import DirectionResult
 from helpers import connection, leg
-from triangle_fares.combine import Rules, build_options, date_matrix, distinct
-from triangle_fares.models import TimeLimits, hub_day
-from triangle_fares.report import at_hub, describe_option
-from triangle_fares.search import DirectionResult
 
 DAYS = [date(2026, 12, 19)]
 

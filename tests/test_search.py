@@ -5,12 +5,12 @@ from datetime import date, time, timedelta
 
 import pytest
 
+from bermuda.airports import NON_SCHENGEN_HUBS
+from bermuda.google import ParsedPage, QueryRejected, RateLimited, VerificationRequired
+from bermuda.models import TimeLimits
+from bermuda.search import LegFetcher, Query, plan, search_direction
+from bermuda.service import InvalidSearch, SearchParams, resolve, run_search
 from helpers import connection, leg
-from triangle_fares.airports import NON_SCHENGEN_HUBS
-from triangle_fares.google import ParsedPage, QueryRejected, RateLimited, VerificationRequired
-from triangle_fares.models import TimeLimits
-from triangle_fares.search import LegFetcher, Query, plan, search_direction
-from triangle_fares.service import InvalidSearch, SearchParams, resolve, run_search
 
 LON = ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
 

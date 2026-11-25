@@ -427,7 +427,7 @@ class GoogleFlights:
         path = self.debug_dir / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{kind}-{name}.html"
         try:
             self.debug_dir.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"<!-- triangle-fares {kind}: HTTP {status} for {url} -->\n{text}", encoding="utf-8")
+            path.write_text(f"<!-- bermuda {kind}: HTTP {status} for {url} -->\n{text}", encoding="utf-8")
             ours = sorted(p for p in self.debug_dir.glob("*.html") if _DUMP_NAME.match(p.name))
             for old in ours[: max(0, len(ours) - self.max_dumps)]:
                 old.unlink(missing_ok=True)

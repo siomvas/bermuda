@@ -19,7 +19,7 @@ from .models import Itinerary
 
 def default_cache_path() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(base) / "triangle-fares" / "cache.sqlite3"
+    return Path(base) / "bermuda" / "cache.sqlite3"
 
 
 def default_dump_dir() -> Path:

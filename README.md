@@ -1,4 +1,4 @@
-# triangle-fares
+# Bermuda
 
 Find the cheapest way to fly **A → B and back, always passing through a Schengen hub**:
 
@@ -31,21 +31,21 @@ as well as full-service ones. No API key is needed.
 Python 3.10+.
 
 ```bash
-git clone https://github.com/siomvas/triangle-fares.git && cd triangle-fares
+git clone https://github.com/siomvas/bermuda.git && cd bermuda
 uv sync            # or: python -m venv .venv && .venv/bin/pip install -e .
 ```
 
 ## GUI
 
 ```bash
-uv run triangle-fares-gui
+uv run bermuda-gui
 ```
 
 This opens the app in your browser at `http://127.0.0.1:8765`. It is a small local web page
 served by Python's standard library: no extra dependencies, and nothing is exposed beyond
 your machine. Stop it with Ctrl-C in the terminal.
 
-![triangle-fares GUI](docs/gui.png)
+![bermuda GUI](docs/gui.png)
 
 - The form is prefilled with the next Christmas trip and remembers what you last searched.
   Leave both date ranges set for a round trip, or untick **Return trip** for one way.
@@ -79,7 +79,7 @@ your machine. Stop it with Ctrl-C in the terminal.
 ## Command line
 
 ```bash
-uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
+uv run bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
 ```
 
 - `--from LON` covers all six London airports (LHR LGW STN LTN LCY SEN). This is the default.
@@ -95,7 +95,7 @@ uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Ja
 - Flight times are optional limits by time of day, in each airport's local time:
 
   ```bash
-  uv run triangle-fares --to SKG --depart "15-22 Dec" --return "7-15 Jan" \
+  uv run bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" \
     --out-leave-after 07:00 --out-land-by 23:00 --back-leave-after 10:00 --back-land-by 22:00
   ```
 
@@ -134,7 +134,7 @@ Flight numbers are clickable links to the Google Flights page, in terminals that
 | `--cabin-bag` | Only fares with a cabin suitcase (large carry-on) in the price, one per adult. See [Bags](#bags) |
 | `--currency EUR`, `--adults 2` | Currency and passenger count. Prices are for all adults |
 | `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |
-| `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/triangle-fares/` |
+| `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/bermuda/` |
 
 Because of the cache, you can re-run with a different `--stay`, `--min-connection`, `--top`,
 `--max-price` or flight times and get results instantly. An interrupted or rate-limited run
@@ -183,7 +183,7 @@ Google Flights links.
 ## Caveats
 
 - **Google Flights scraping, not an official API.** The page format can change and break the
-  parser. Any page that can't be read is saved to `~/.cache/triangle-fares/unreadable/`
+  parser. Any page that can't be read is saved to `~/.cache/bermuda/unreadable/`
   (or `--debug-dir`), named by what went wrong: `verification`, `no-data`, `unparseable` or
   `httpNNN`. Only the newest 50 are kept. If Google rate-limits (captcha page), the tool backs
   off and then stops. Wait a while and re-run.
@@ -202,7 +202,7 @@ Google Flights links.
   airline owes you nothing. Leave generous connections, or prefer an overnight stay.
 - Same-city airport changes (e.g. BGY → MXP) assume you can cross town within
   `--airport-change` minutes. Check transfer times yourself.
-- The Schengen table (`src/triangle_fares/airports.py`) reflects membership as of late 2026,
+- The Schengen table (`src/bermuda/airports.py`) reflects membership as of late 2026,
   including Bulgaria and Romania (full members since January 2025) and Croatia. Cyprus is
   expected to join in 2027: until then LCA and PFO sit in the non-Schengen hub set. Both
   tables are plain data, so edit them as needed. Internal Schengen flights still require ID,

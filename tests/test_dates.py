@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from triangle_fares.dates import DateRangeError, parse_range, parse_stay
+from bermuda.dates import DateRangeError, parse_range, parse_stay
 
 TODAY = date(2026, 11, 25)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from triangle_fares.models import Itinerary, Segment
+from bermuda.models import Itinerary, Segment
 
 
 def raw_segment(origin: str, dest: str, dep: datetime, arr: datetime, carrier: str = "FR", number: str = "1") -> list:

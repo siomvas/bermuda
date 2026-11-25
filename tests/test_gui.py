@@ -8,10 +8,10 @@ from datetime import time as dtime
 import pytest
 from test_cli import FLIGHTS
 
+from bermuda.airports import HUB_AIRPORTS, SCHENGEN_AIRPORTS
+from bermuda.gui import App, default_form, make_server, params_from_json
+from bermuda.service import InvalidSearch, resolve
 from test_search import FakeBackend
-from triangle_fares.airports import HUB_AIRPORTS, SCHENGEN_AIRPORTS
-from triangle_fares.gui import App, default_form, make_server, params_from_json
-from triangle_fares.service import InvalidSearch, resolve
 
 FORM = {
     "origin": "LON", "dest": "SKG",
@@ -95,7 +95,7 @@ def request(srv, method, path, body=None, headers=None):
 
 def test_page_and_defaults(server):
     status, ctype, body = request(server, "GET", "/")
-    assert status == 200 and ctype.startswith("text/html") and b"Triangle fares" in body
+    assert status == 200 and ctype.startswith("text/html") and b"Bermuda" in body
     for name in ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by"):
         assert f'type="time" name="{name}"'.encode() in body
     status, _, body = request(server, "GET", "/api/defaults")
@@ -180,7 +180,7 @@ def test_cancel_marks_job_cancelled(tmp_path):
         def search(self, *a, **kw):
             started.set()
             self.stop.wait(5)
-            from triangle_fares.google import Cancelled
+            from bermuda.google import Cancelled
 
             raise Cancelled()
 
