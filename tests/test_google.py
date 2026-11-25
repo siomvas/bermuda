@@ -274,7 +274,9 @@ def test_bot_check_is_retried_once_then_reported_and_saved(monkeypatch, tmp_path
     saved = sorted(tmp_path.iterdir())
     assert len(saved) == 2 and all("-verification-" in p.name for p in saved)
     assert str(saved[-1]) in str(err.value)
-    assert saved[0].read_text().startswith("<!-- triangle-fares verification: HTTP 200 for https://www.google.com/travel/")
+    assert (
+        saved[0].read_text().startswith("<!-- triangle-fares verification: HTTP 200 for https://www.google.com/travel/")
+    )
 
 
 def test_bot_check_that_clears_on_retry_returns_results(monkeypatch):
@@ -288,9 +290,9 @@ def test_bot_check_that_clears_on_retry_returns_results(monkeypatch):
 def test_unreadable_pages_are_labelled(monkeypatch, tmp_path):
     no_data = _Resp(200, "<html>new layout</html>")
     client, _, _ = _client_with(monkeypatch, [no_data, no_data], debug_dir=tmp_path)
-    with pytest.raises(ParseError, match="page had no flight data .page saved as"):
+    with pytest.raises(ParseError, match=r"page had no flight data \(page saved as"):
         client.search(date(2026, 12, 18), ["STN"], ["BGY"])
-    empty_block = _Resp(200, "<script class=\"ds:1\" nonce=\"x\">AF_initDataCallback({key: 'ds:1'});</script>")
+    empty_block = _Resp(200, '<script class="ds:1" nonce="x">AF_initDataCallback({key: \'ds:1\'});</script>')
     client, _, _ = _client_with(monkeypatch, [empty_block], debug_dir=tmp_path)
     with pytest.raises(ParseError, match="ds:1 block has no data"):
         client.search(date(2026, 12, 18), ["STN"], ["BGY"])
