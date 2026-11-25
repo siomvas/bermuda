@@ -1,0 +1,211 @@
+"""One search, end to end: shared by the CLI and the GUI."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from .airports import country_of, expand_airports, non_schengen, resolve_hubs
+from .cache import PageCache, default_cache_path
+from .combine import Rules, build_options
+from .google import GoogleFlights
+from .models import Option
+from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
+
+
+class InvalidSearch(ValueError):
+    """User input that can't be searched (message is shown as-is)."""
+
+
+@dataclass
+class SearchParams:
+    depart: tuple[date, date]
+    ret: tuple[date, date] | None = None
+    origin: str = "LON"
+    dest: str = "SKG"
+    stay: tuple[int, int] = (0, 2)
+    via: str | None = None  # hubs: airports and/or country codes; None = every Schengen airport
+    exclude: str = ""
+    min_connection: int = 150  # minutes
+    airport_change: int | None = 120  # extra minutes to switch airports in a city; None = never
+    one_ticket: bool = True
+    arrive_by: date | None = None
+    back_by: date | None = None
+    max_price: int | None = None
+    currency: str = "GBP"
+    language: str = "en-GB"
+    adults: int = 1
+    workers: int = 3
+    interval: float = 0.7
+    cache_hours: float = 6
+    refresh: bool = False
+    cache_file: Path | None = None
+    debug_dir: Path | None = None
+
+
+@dataclass
+class Plan:
+    """Params resolved into concrete airports and days."""
+
+    origins: list[str]
+    dests: list[str]
+    hubs: list[str]
+    excluded_countries: list[str]
+    depart_days: list[date]
+    return_days: list[date]
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SearchOutcome:
+    params: SearchParams
+    plan: Plan
+    outbound: list[Option]
+    inbound: list[Option] | None
+    warnings: list[str]
+    requests: int
+    cache_hits: int
+
+    def query_summary(self) -> dict[str, Any]:
+        p, plan = self.params, self.plan
+        return {
+            "from": plan.origins,
+            "to": plan.dests,
+            "hubs": plan.hubs,
+            "excluded_countries": plan.excluded_countries,
+            "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
+            "return": [d.isoformat() for d in p.ret] if p.ret else None,
+            "stay": list(p.stay),
+            "currency": p.currency.upper(),
+            "adults": p.adults,
+            "fetched": date.today().isoformat(),
+        }
+
+
+def _split_exclusions(spec: str) -> tuple[set[str], set[str]]:
+    countries, airports = set(), set()
+    for token in (t.strip().upper() for t in spec.replace(" ", ",").split(",")):
+        if len(token) == 2:
+            countries.add(token)
+        elif token:
+            airports.add(token)
+    return countries, airports
+
+
+def resolve(params: SearchParams) -> Plan:
+    first, last = params.depart
+    if last < first:
+        raise InvalidSearch("Outbound range ends before it starts")
+    if params.ret:
+        if params.ret[1] < params.ret[0]:
+            raise InvalidSearch("Return range ends before it starts")
+        if params.ret[0] <= first:
+            raise InvalidSearch("Return dates must be after the outbound dates")
+    lo, hi = params.stay
+    if lo < 0 or hi < lo:
+        raise InvalidSearch("Days at hub: minimum must be 0 or more and not above the maximum")
+    if hi > 14:
+        raise InvalidSearch("Days at hub: at most 14")
+
+    origins = expand_airports(params.origin)
+    dests = expand_airports(params.dest)
+    if not origins or not dests:
+        raise InvalidSearch("Enter origin and destination airports")
+    ex_countries, ex_airports = _split_exclusions(params.exclude)
+    ex_countries |= {c for c in (country_of(d) for d in dests) if c}
+    ex_airports |= set(origins) | set(dests)
+    try:
+        hubs = resolve_hubs(params.via or None, ex_countries, ex_airports)
+    except ValueError as exc:
+        raise InvalidSearch(str(exc)) from None
+    if not hubs:
+        raise InvalidSearch("No hub airports left after exclusions")
+    notes = []
+    if odd := non_schengen(hubs):
+        notes.append(f"Not in the Schengen table (used anyway): {', '.join(odd)}")
+    return Plan(
+        origins=origins,
+        dests=dests,
+        hubs=hubs,
+        excluded_countries=sorted(ex_countries),
+        depart_days=day_range(first, last),
+        return_days=day_range(*params.ret) if params.ret else [],
+        notes=notes,
+    )
+
+
+def make_backend(params: SearchParams) -> GoogleFlights:
+    return GoogleFlights(
+        currency=params.currency.upper(),
+        language=params.language,
+        adults=params.adults,
+        min_interval=params.interval,
+        debug_dir=params.debug_dir,
+    )
+
+
+def run_search(
+    params: SearchParams,
+    reporter: Reporter | None = None,
+    backend: SearchBackend | GoogleFlights | None = None,
+    plan: Plan | None = None,
+) -> SearchOutcome:
+    """Fetch (or reuse cached) flights and build options. Raises RateLimited/ConsentRequired/Cancelled."""
+    plan = plan or resolve(params)
+    reporter = reporter or NullReporter()
+    backend = backend or make_backend(params)
+    if hasattr(backend, "on_wait") and getattr(backend, "on_wait", None) is None:
+        backend.on_wait = reporter.note
+    cache = PageCache(
+        params.cache_file or default_cache_path(),
+        ttl_seconds=0 if params.refresh else params.cache_hours * 3600,
+    )
+    common = dict(
+        hubs=plan.hubs,
+        stay_min=params.stay[0],
+        stay_max=params.stay[1],
+        one_ticket=params.one_ticket,
+        airport_change=params.airport_change is not None,
+    )
+    fetcher = LegFetcher(backend, cache, workers=params.workers, reporter=reporter)
+    try:
+        outbound_result = search_direction(
+            fetcher, direction="outbound", starts=plan.origins, ends=plan.dests, travel_days=plan.depart_days, **common
+        )
+        inbound_result = (
+            search_direction(
+                fetcher,
+                direction="return",
+                starts=plan.dests,
+                ends=plan.origins,
+                travel_days=plan.return_days,
+                **common,
+            )
+            if plan.return_days
+            else None
+        )
+    finally:
+        cache.close()
+
+    rules = Rules(
+        stay_min=params.stay[0],
+        stay_max=params.stay[1],
+        min_connection=timedelta(minutes=params.min_connection),
+        airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
+        max_price=params.max_price,
+    )
+    outbound = build_options(outbound_result, plan.depart_days, rules, arrive_by=params.arrive_by)
+    inbound = (
+        build_options(inbound_result, plan.return_days, rules, arrive_by=params.back_by) if inbound_result else None
+    )
+    return SearchOutcome(
+        params=params,
+        plan=plan,
+        outbound=outbound,
+        inbound=inbound,
+        warnings=plan.notes + fetcher.warnings,
+        requests=getattr(backend, "requests_made", 0),
+        cache_hits=cache.hits,
+    )

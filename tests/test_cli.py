@@ -3,7 +3,7 @@ import json
 
 from helpers import leg
 from test_search import FakeBackend
-from triangle_fares import cli
+from triangle_fares import cli, service
 
 FLIGHTS = [
     leg("STN", "VIE", "2026-12-19 19:40", "2026-12-19 22:50", 123, "FR 730"),
@@ -18,7 +18,7 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
     backend = FakeBackend(FLIGHTS)
     backend.on_wait = None
     backend.requests_made = 0
-    monkeypatch.setattr(cli, "GoogleFlights", lambda **kw: backend)
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: backend)
     out_csv, out_json = tmp_path / "t.csv", tmp_path / "t.json"
     code = cli.main([
         "--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--return", "2027-01-08..2027-01-10",

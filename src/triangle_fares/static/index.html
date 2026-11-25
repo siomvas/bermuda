@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triangle fares</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='none' stroke='%232f6fdf' stroke-width='3' stroke-linejoin='round'/></svg>">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #16181d; --muted: #5f6673;
+  --border: #dde1e7; --accent: #2f6fdf; --accent-text: #ffffff; --good: #138a4b; --warn: #a15c00;
+  --warn-bg: #fff4e0; --bad: #b42318; --heat: 19, 138, 75; --radius: 10px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111317; --surface: #1a1d23; --surface-2: #22262e; --text: #e8eaee; --muted: #9aa2b1;
+    --border: #2e333c; --accent: #6b9cff; --accent-text: #0b1020; --good: #4cc38a; --warn: #f0b45b;
+    --warn-bg: #2d2416; --bad: #ff7a6e; --heat: 76, 195, 138; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111317; --surface: #1a1d23; --surface-2: #22262e; --text: #e8eaee; --muted: #9aa2b1;
+  --border: #2e333c; --accent: #6b9cff; --accent-text: #0b1020; --good: #4cc38a; --warn: #f0b45b;
+  --warn-bg: #2d2416; --bad: #ff7a6e; --heat: 76, 195, 138; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface);
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header p { margin: 0; color: var(--muted); }
+main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 20px; padding: 20px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+form.panel { align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+@media (max-width: 860px) { form.panel { position: static; max-height: none; } }
+details .field { margin-bottom: 12px; }
+fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+legend, .label { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; min-width: 0; }
+.row > .sep { flex: 0 0 auto; color: var(--muted); }
+input[type=text], input[type=number], input[type=date], select {
+  width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface); color: var(--text); font: inherit; }
+input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px; }
+input:disabled { opacity: .5; }
+input[type=date] { padding: 7px 6px; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+details { margin: 4px 0 14px; }
+summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 10px; }
+.field { margin-bottom: 10px; display: block; }
+.field small { color: var(--muted); display: block; margin-top: 3px; }
+.field > span { display: block; margin-bottom: 4px; }
+button { font: inherit; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+.buttons { display: flex; gap: 8px; }
+.buttons .primary { flex: 1; }
+.error { color: var(--bad); margin-top: 10px; }
+.notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+#results { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+.phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 70px; gap: 10px; align-items: center; margin: 4px 0; }
+.phase span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.summary .total { font-size: 28px; font-weight: 700; color: var(--good); }
+.summary .total span { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.trip { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.trip b { color: var(--muted); }
+.trip .p { font-weight: 600; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 12px; flex-wrap: wrap; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.filters select, .filters input { width: auto; min-width: 90px; }
+.filters label.check { flex-direction: row; color: var(--text); font-size: 14px; padding-bottom: 7px; }
+.filters input[type=checkbox] { min-width: 0; width: auto; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+td.price { font-weight: 700; color: var(--good); text-align: right; font-variant-numeric: tabular-nums; }
+td.hub { white-space: normal; min-width: 110px; max-width: 160px; }
+td.price .badge { display: inline-block; margin-top: 4px; font-weight: 400; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.sub a { color: var(--accent); }
+sup { color: var(--warn); }
+.badge { font-size: 12px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.badge.one { border-color: var(--accent); color: var(--accent); }
+.more { margin-top: 10px; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--surface-2); }
+.grid td, .grid th { text-align: center; padding: 6px 8px; }
+.grid td.cell { cursor: pointer; font-variant-numeric: tabular-nums; }
+.grid td.cell:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.grid td.best { font-weight: 700; }
+.grid td.sel { outline: 2px solid var(--text); outline-offset: -2px; }
+.grid th:first-child, .grid td:first-child { text-align: left; }
+.foot { color: var(--muted); font-size: 12.5px; }
+.foot a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Triangle fares</h1>
+  <p>Home → Schengen hub → destination and back, never entering Schengen in the destination's country.</p>
+</header>
+<main>
+  <form class="panel" id="form" autocomplete="off">
+    <fieldset>
+      <legend>Route</legend>
+      <div class="row">
+        <input type="text" name="origin" aria-label="From" placeholder="LON" title="Origin airports or metro code (LON = all six London airports)">
+        <span class="sep">→</span>
+        <input type="text" name="dest" aria-label="To" placeholder="SKG" title="Destination airport(s)">
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Leave home between</legend>
+      <div class="row">
+        <input type="date" name="depart_from" aria-label="Outbound from" required>
+        <span class="sep">–</span>
+        <input type="date" name="depart_to" aria-label="Outbound to" required>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Leave destination between</legend>
+      <label class="check"><input type="checkbox" name="has_return" checked> Return trip</label>
+      <div class="row">
+        <input type="date" name="return_from" aria-label="Return from">
+        <span class="sep">–</span>
+        <input type="date" name="return_to" aria-label="Return to">
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Days at the hub</legend>
+      <div class="row">
+        <input type="number" name="stay_min" min="0" max="14" aria-label="Minimum days at hub">
+        <span class="sep">to</span>
+        <input type="number" name="stay_max" min="0" max="14" aria-label="Maximum days at hub">
+      </div>
+      <small class="sub">0 = same-day connection, 2 = two nights</small>
+    </fieldset>
+    <details>
+      <summary>More options</summary>
+      <label class="field"><span>Only these hubs</span>
+        <input type="text" name="via" placeholder="blank = all Schengen airports">
+        <small>Airports or countries, e.g. <code>DE, AT, MIL, ZRH</code></small></label>
+      <label class="field"><span>Never use these hubs</span>
+        <input type="text" name="exclude" placeholder="e.g. IT, BVA"></label>
+      <div class="row field">
+        <label><span>Land at destination by</span><input type="date" name="arrive_by"></label>
+      </div>
+      <div class="row field">
+        <label><span>Back home by</span><input type="date" name="back_by"></label>
+      </div>
+      <label class="field"><span>Minimum connection, separate tickets (min)</span>
+        <input type="number" name="min_connection" min="0" max="1440" step="15"></label>
+      <label class="check"><input type="checkbox" name="airport_change_allowed"> Allow changing airports in a city</label>
+      <label class="field"><span>…extra minutes for that</span>
+        <input type="number" name="airport_change" min="0" max="1440" step="15">
+        <small>e.g. land Bergamo, leave from Malpensa</small></label>
+      <label class="check"><input type="checkbox" name="one_ticket"> Include one-ticket connections</label>
+      <div class="row field">
+        <label><span>Max price per direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
+      </div>
+      <div class="row field">
+        <label><span>Currency</span><input type="text" name="currency" maxlength="3"></label>
+        <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="refresh"> Fetch fresh prices (ignore cache)</label>
+    </details>
+    <div class="buttons">
+      <button class="primary" type="submit" id="go">Search</button>
+      <button type="button" id="stop" hidden>Cancel</button>
+    </div>
+    <div class="error" id="form-error" role="alert"></div>
+  </form>
+
+  <section id="results" aria-live="polite">
+    <div class="panel empty" id="intro">
+      Set your dates and press <b>Search</b>. A full Christmas search takes a few minutes the first time;
+      re-running with different filters or stay lengths is instant, because pages are cached for 6 hours.
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (sel, el = document) => el.querySelector(sel);
+const form = $("#form");
+const results = $("#results");
+const STORE = "triangle-fares-form";
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SYMBOLS = { GBP: "£", EUR: "€", USD: "$" };
+const PAGE = 50;
+
+const state = { job: null, timer: null, data: null, tab: "outbound", pair: null, view: {} };
+
+// ------------------------------------------------------------------ helpers
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function parts(iso) {
+  const [d, t = "00:00"] = iso.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const [hh, mm] = t.split(":").map(Number);
+  return new Date(y, m - 1, day, hh, mm);
+}
+const fmtDay = iso => { const d = parts(iso); return `${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()]}`; };
+const fmtTime = iso => iso.slice(11, 16);
+const sameDay = (a, b) => a.slice(0, 10) === b.slice(0, 10);
+const money = n => (SYMBOLS[state.data?.currency] || "") + Number(n).toLocaleString() + (SYMBOLS[state.data?.currency] ? "" : " " + (state.data?.currency || ""));
+const hm = mins => `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}`;
+function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } }
+function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// ------------------------------------------------------------------ form
+function fillForm(values) {
+  for (const [k, v] of Object.entries(values)) {
+    const el = form.elements[k];
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
+  }
+  syncForm();
+}
+function readForm() {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    out[el.name] = el.type === "checkbox" ? el.checked : el.value.trim();
+  }
+  return out;
+}
+function syncForm() {
+  const hasReturn = form.elements.has_return.checked;
+  form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
+  form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
+}
+form.addEventListener("change", syncForm);
+form.elements.depart_from.addEventListener("change", e => {
+  const to = form.elements.depart_to;
+  if (!to.value || to.value < e.target.value) to.value = e.target.value;
+});
+form.elements.return_from.addEventListener("change", e => {
+  const to = form.elements.return_to;
+  if (!to.value || to.value < e.target.value) to.value = e.target.value;
+});
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  $("#form-error").textContent = "";
+  const values = readForm();
+  store(STORE, JSON.stringify({ ...values, refresh: false }));
+  const payload = { ...values };
+  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = ""; }
+  try {
+    const { job } = await api("/api/search", payload);
+    state.job = job;
+    state.data = null;
+    state.pair = null;
+    setRunning(true);
+    renderProgress({ state: "running", phases: [], notes: [], elapsed: 0 });
+    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    poll();
+  } catch (err) {
+    $("#form-error").textContent = err.message;
+  }
+});
+$("#stop").addEventListener("click", async () => {
+  if (state.job) await api(`/api/job/${state.job}/cancel`, {}).catch(() => {});
+});
+function setRunning(running) {
+  $("#go").disabled = running;
+  $("#go").textContent = running ? "Searching…" : "Search";
+  $("#stop").hidden = !running;
+}
+
+// ------------------------------------------------------------------ polling
+async function poll() {
+  clearTimeout(state.timer);
+  const job = state.job;
+  let status;
+  try { status = await api(`/api/job/${job}`); }
+  catch (err) { setRunning(false); return renderError(err.message); }
+  if (job !== state.job) return;  // a newer search replaced this one
+  if (status.state === "running") {
+    renderProgress(status);
+    state.timer = setTimeout(poll, 700);
+    return;
+  }
+  setRunning(false);
+  if (status.state === "done") { state.data = prepare(status.result); renderResults(); }
+  else if (status.state === "cancelled") renderError("Search cancelled. Pages fetched so far are cached, so searching again picks up where it stopped.");
+  else renderError(status.error || "Search failed");
+}
+
+function renderProgress(status) {
+  const phases = status.phases.map(p => `
+    <div class="phase"><span>${esc(p.label).replace(/ -&gt; /g, " → ")}</span>
+      <progress max="${p.total || 1}" value="${p.done}"></progress>
+      <span>${p.done}/${p.total}</span></div>`).join("");
+  const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
+  results.innerHTML = `<div class="panel"><div class="label">Searching · ${Math.round(status.elapsed)}s</div>
+    ${phases || '<div class="sub">Starting…</div>'}${notes}</div>`;
+}
+function renderError(message) {
+  results.innerHTML = `<div class="panel"><div class="error">${esc(message)}</div></div>`;
+}
+
+// ------------------------------------------------------------------ data
+function prepare(res) {
+  const mk = (o, dir) => ({ ...o, dir, legs: o.l.map(i => res.legs[i]), segs: o.l.flatMap(i => res.legs[i].segs) });
+  const out = res.outbound.map(o => mk(o, "outbound"));
+  const ret = res.return ? res.return.map(o => mk(o, "return")) : null;
+  for (const dir of ["outbound", "return"]) {
+    state.view[dir] = { hub: "", date: "", stay: "", tickets: "", max: "", distinct: true, sort: "price", limit: PAGE };
+  }
+  state.tab = "outbound";
+  return { ...res, outbound: out, return: ret };
+}
+const place = hc => state.data.places[hc] || hc;
+const airportName = code => state.data.airports[code] || code;
+function cheapestBy(list, key) {
+  const best = new Map();
+  for (const o of list) if (!best.has(key(o))) best.set(key(o), o);  // lists are cheapest-first
+  return best;
+}
+function bestPair(out, ret) {
+  const outBy = cheapestBy(out, o => o.d), retBy = cheapestBy(ret, o => o.d);
+  let best = null;
+  const cells = new Map();
+  for (const [d1, o] of outBy) for (const [d2, r] of retBy) {
+    if (r.segs[0][2] <= o.a) continue;
+    const pair = { out: o, ret: r, price: o.p + r.p };
+    cells.set(d1 + "|" + d2, pair);
+    if (!best || pair.price < best.price) best = pair;
+  }
+  return { best, cells, outDays: [...outBy.keys()].sort(), retDays: [...retBy.keys()].sort() };
+}
+function view(dir) {
+  const v = state.view[dir];
+  let list = state.data[dir].filter(o =>
+    (!v.hub || o.hc === v.hub) && (!v.date || o.d === v.date) && (v.stay === "" || o.s === +v.stay) &&
+    (!v.tickets || o.t === +v.tickets) && (!v.max || o.p <= +v.max));
+  if (v.distinct) {
+    const seen = new Set();
+    list = list.filter(o => { const k = `${o.d}|${o.hc}|${o.s}|${o.t}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  const by = { price: (a, b) => a.p - b.p || a.u - b.u,
+               depart: (a, b) => a.segs[0][2].localeCompare(b.segs[0][2]) || a.p - b.p,
+               duration: (a, b) => a.u - b.u || a.p - b.p }[v.sort];
+  return list.slice().sort(by);
+}
+
+// ------------------------------------------------------------------ results
+function renderResults() {
+  const d = state.data;
+  const tabs = [["outbound", `Outbound (${d.outbound.length.toLocaleString()})`]];
+  if (d.return) tabs.push(["return", `Return (${d.return.length.toLocaleString()})`], ["hubs", "By hub"], ["grid", "By date"]);
+  results.innerHTML = `
+    <div class="panel summary" id="summary"></div>
+    <div class="panel">
+      <div class="tabs" role="tablist">${tabs.map(([id, label]) =>
+        `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}</button>`).join("")}</div>
+      <div id="tab"></div>
+    </div>
+    <div class="foot" id="foot"></div>`;
+  results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
+  renderSummary();
+  renderTab();
+  renderFoot();
+}
+
+function tripLine(label, o) {
+  if (!o) return `<div class="trip"><b>${label}</b><span class="sub">No options with these settings</span><span></span></div>`;
+  const s = o.segs;
+  const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
+  const seg = x => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${esc(x[4])}</span>`;
+  return `<div class="trip"><b>${label}</b><span>${seg(s[0])} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1])}
+    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span><span class="p">${money(o.p)}</span></div>`;
+}
+function renderSummary() {
+  const d = state.data, el = $("#summary");
+  if (!d.return) {
+    const o = d.outbound[0];
+    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>cheapest one way</span></div>${tripLine("Out", o)}`
+                     : `<div class="sub">No options found. Try more days at the hub, more hubs or wider dates.</div>`;
+    return;
+  }
+  const { best } = bestPair(d.outbound, d.return);
+  const pair = state.pair || best;
+  if (!pair) {
+    el.innerHTML = `<div class="sub">No round trip found. Try more days at the hub, more hubs or wider dates.</div>
+      ${tripLine("Out", d.outbound[0])}${tripLine("Back", d.return[0])}`;
+    return;
+  }
+  const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show cheapest</a>` : "cheapest round trip";
+  el.innerHTML = `<div class="total">${money(pair.price)}<span>${label}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}`;
+  $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
+}
+
+function renderTab() {
+  const el = $("#tab");
+  if (state.tab === "hubs") return renderHubs(el);
+  if (state.tab === "grid") return renderGrid(el);
+  renderOptions(el, state.tab);
+}
+
+function options(values, selected, label) {
+  return values.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(selected) ? " selected" : ""}>${esc(l ?? v)}</option>`).join("");
+}
+function renderOptions(el, dir) {
+  const v = state.view[dir], all = state.data[dir];
+  const hubs = [...new Set(all.map(o => o.hc))].sort((a, b) => place(a).localeCompare(place(b)));
+  const dates = [...new Set(all.map(o => o.d))].sort();
+  const stays = [...new Set(all.map(o => o.s))].sort((a, b) => a - b);
+  const list = view(dir);
+  el.innerHTML = `
+    <div class="filters">
+      <label>Hub<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
+      <label>Date<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
+      <label>At hub<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
+      <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
+      <label>Max price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
+      <label>Sort<select data-f="sort">${options([["price", "Cheapest"], ["depart", "Departure"], ["duration", "Shortest"]], v.sort)}</select></label>
+      <label class="check"><input type="checkbox" data-f="distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
+    </div>
+    ${list.length ? `<div class="scroll"><table>
+      <thead><tr><th style="text-align:right">Total</th><th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
+      <tbody>${list.slice(0, v.limit).map(row).join("")}</tbody></table></div>`
+      : `<div class="empty">No options match these filters.</div>`}
+    ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`;
+  el.querySelectorAll("[data-f]").forEach(input => input.addEventListener(input.type === "number" ? "input" : "change", () => {
+    const f = input.dataset.f;
+    v[f] = input.type === "checkbox" ? input.checked : input.value;
+    v.limit = PAGE;
+    renderOptions(el, dir);
+    if (input.type === "number") el.querySelector(`[data-f="${f}"]`).focus();  // keep typing after re-render
+  }));
+  $("#more")?.addEventListener("click", () => { v.limit += PAGE; renderOptions(el, dir); });
+}
+
+function legCell(seg, price, link, showDate) {
+  const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
+  return `<div>${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
+    <div class="sub"><a href="${esc(link)}" target="_blank" rel="noopener" title="Open on Google Flights">${esc(seg[4])}</a>
+    ${esc(seg[5])}${price != null ? " · " + money(price) : ""}</div>`;
+}
+function row(o) {
+  const [a, b] = o.segs;
+  const one = o.t === 1;
+  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0].link, false);
+  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0].link : o.legs[1].link, o.s > 0);
+  const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
+  const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
+  const badge = `<span class="badge${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</span>`;
+  return `<tr><td class="price">${money(o.p)}<br>${badge}</td>
+    <td>${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}<div class="sub">${fmtDay(o.d)}</div></td>
+    <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
+}
+
+function renderHubs(el) {
+  const d = state.data;
+  const out = cheapestBy(d.outbound, o => o.hc), ret = cheapestBy(d.return, o => o.hc);
+  const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h) }))
+    .sort((x, y) => (x.o && x.r ? x.o.p + x.r.p : 1e9 + (x.o || x.r).p) - (y.o && y.r ? y.o.p + y.r.p : 1e9 + (y.o || y.r).p));
+  const cell = o => o ? `${money(o.p)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
+  el.innerHTML = `<p class="sub">Cheapest option through each hub. Click a row to see its flights.</p>
+    <div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
+    <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
+      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.o && x.r ? money(x.o.p + x.r.p) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", () => {
+    for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
+    state.tab = "outbound";
+    renderResults();
+  }));
+}
+
+function renderGrid(el) {
+  const d = state.data;
+  const { cells, outDays, retDays, best } = bestPair(d.outbound, d.return);
+  const prices = [...cells.values()].map(c => c.price);
+  const lo = Math.min(...prices), hi = Math.max(...prices);
+  const sel = state.pair ? state.pair.out.d + "|" + state.pair.ret.d : null;
+  const td = (d1, d2) => {
+    const c = cells.get(d1 + "|" + d2);
+    if (!c) return `<td class="sub">—</td>`;
+    const strength = hi > lo ? 0.42 * (1 - (c.price - lo) / (hi - lo)) + 0.04 : 0.3;
+    const cls = ["cell", c.price === best.price ? "best" : "", sel === d1 + "|" + d2 ? "sel" : ""].join(" ");
+    return `<td class="${cls}" data-pair="${d1}|${d2}" style="background: rgba(var(--heat), ${strength.toFixed(2)})"
+      title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}">${c.price}</td>`;
+  };
+  el.innerHTML = `<p class="sub">Cheapest round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
+    Click a cell to see that trip at the top.</p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
+    <tbody>${outDays.map(d1 => `<tr><th>${fmtDay(d1)}</th>${retDays.map(d2 => td(d1, d2)).join("")}</tr>`).join("")}</tbody></table></div>`;
+  el.querySelectorAll("[data-pair]").forEach(cell => cell.addEventListener("click", () => {
+    state.pair = cells.get(cell.dataset.pair);
+    renderSummary();
+    renderGrid(el);
+    $("#summary").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
+}
+
+function renderFoot() {
+  const d = state.data;
+  const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
+  $("#foot").innerHTML = `${warnings}
+    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from cache · ${d.query.hubs.length} candidate hubs
+    (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
+    Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (every option).</p>
+    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, usually without checked bags on low-cost airlines.
+    <b>2 tickets</b> = self-transfer: a missed connection is not protected. <b>1 ticket</b> = one Google result; check the booking page shows a protected connection.
+    Flight numbers open the search on Google Flights.</p>`;
+}
+
+// ------------------------------------------------------------------ start
+(async function init() {
+  let defaults = {};
+  try { defaults = (await api("/api/defaults")).form; } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is triangle-fares-gui still running?"; }
+  let saved = {};
+  try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
+  fillForm({ has_return: true, ...defaults, ...saved });
+})();
+</script>
+</body>
+</html>

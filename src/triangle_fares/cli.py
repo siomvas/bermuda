@@ -4,20 +4,18 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, timedelta
 from pathlib import Path
 
 from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskID, TextColumn, TimeElapsedColumn
 
 from . import __version__
-from .airports import SCHENGEN_AIRPORTS, country_of, expand_airports, non_schengen, resolve_hubs
-from .cache import PageCache, default_cache_path
-from .combine import Rules, build_options
+from .airports import SCHENGEN_AIRPORTS, country_of
+from .cache import default_cache_path
 from .dates import DateRangeError, parse_range, parse_stay
-from .google import ConsentRequired, GoogleFlights, RateLimited
+from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
-from .search import LegFetcher, day_range, search_direction
+from .service import InvalidSearch, SearchParams, make_backend, resolve, run_search
 
 EPILOG = """
 examples:
@@ -140,119 +138,73 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _split_exclusions(spec: str) -> tuple[set[str], set[str]]:
-    countries, airports = set(), set()
-    for token in (t.strip().upper() for t in spec.replace(" ", ",").split(",")):
-        if len(token) == 2:
-            countries.add(token)
-        elif token:
-            airports.add(token)
-    return countries, airports
-
-
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     console = Console()
 
     try:
-        dep_first, dep_last = parse_range(args.depart)
-        ret_range = parse_range(args.ret, today=dep_first) if args.ret else None
-        stay_min, stay_max = parse_stay(args.stay)
-        arrive_by = parse_range(args.arrive_by, today=dep_first)[1] if args.arrive_by else None
-        back_by = parse_range(args.back_by, today=dep_first)[1] if args.back_by else None
-    except DateRangeError as exc:
+        depart = parse_range(args.depart)
+        params = SearchParams(
+            depart=depart,
+            ret=parse_range(args.ret, today=depart[0]) if args.ret else None,
+            origin=args.origin,
+            dest=args.dest,
+            stay=parse_stay(args.stay),
+            via=args.via,
+            exclude=args.exclude,
+            min_connection=args.min_connection,
+            airport_change=None if args.no_airport_change else args.airport_change,
+            one_ticket=not args.no_one_ticket,
+            arrive_by=parse_range(args.arrive_by, today=depart[0])[1] if args.arrive_by else None,
+            back_by=parse_range(args.back_by, today=depart[0])[1] if args.back_by else None,
+            max_price=args.max_price,
+            currency=args.currency.upper(),
+            language=args.lang,
+            adults=args.adults,
+            workers=args.workers,
+            interval=args.interval,
+            cache_hours=args.cache_hours,
+            refresh=args.refresh,
+            cache_file=args.cache_file,
+            debug_dir=args.debug_dir,
+        )
+        plan = resolve(params)
+    except (DateRangeError, InvalidSearch) as exc:
         console.print(f"[red]{exc}[/]")
         return 2
-    if ret_range and ret_range[0] <= dep_first:
-        console.print("[red]--return starts before --depart[/]")
-        return 2
-
-    origins = expand_airports(args.origin)
-    dests = expand_airports(args.dest)
-    ex_countries, ex_airports = _split_exclusions(args.exclude)
-    dest_countries = {c for c in (country_of(d) for d in dests) if c}
-    ex_countries |= dest_countries
-    ex_airports |= set(origins) | set(dests)
-    try:
-        hubs = resolve_hubs(args.via, ex_countries, ex_airports)
-    except ValueError as exc:
-        console.print(f"[red]{exc}[/]")
-        return 2
-    if not hubs:
-        console.print("[red]No hub airports left after exclusions.[/]")
-        return 2
-    if odd := non_schengen(hubs):
-        console.print(f"[yellow]Not in the Schengen table (used anyway): {', '.join(odd)}[/]")
 
     if args.list_hubs:
-        console.print(f"{len(hubs)} hubs (excluding countries: {', '.join(sorted(ex_countries)) or 'none'}):")
-        console.print(", ".join(f"{h} {SCHENGEN_AIRPORTS.get(h, ('?', ''))[0]}" for h in hubs))
+        console.print(f"{len(plan.hubs)} hubs (excluding countries: {', '.join(plan.excluded_countries) or 'none'}):")
+        console.print(", ".join(f"{h} {SCHENGEN_AIRPORTS.get(h, ('?', ''))[0]}" for h in plan.hubs))
         return 0
 
-    depart_days = day_range(dep_first, dep_last)
-    return_days = day_range(*ret_range) if ret_range else []
+    (dep_first, dep_last), ret_range = params.depart, params.ret
+    stay_min, stay_max = params.stay
+    dest_countries = sorted({c for c in (country_of(d) for d in plan.dests) if c})
     console.print(
-        f"[bold]{'/'.join(origins)} → {'/'.join(dests)}[/] via {len(hubs)} Schengen hubs "
-        f"(no hubs in {', '.join(sorted(dest_countries)) or '—'})\n"
+        f"[bold]{'/'.join(plan.origins)} → {'/'.join(plan.dests)}[/] via {len(plan.hubs)} Schengen hubs "
+        f"(no hubs in {', '.join(dest_countries) or '—'})\n"
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
-        + f" · {stay_min}–{stay_max} days at hub · {args.adults} adult(s), {args.currency}"
+        + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
     )
 
-    client = GoogleFlights(
-        currency=args.currency.upper(),
-        language=args.lang,
-        adults=args.adults,
-        min_interval=args.interval,
-        debug_dir=args.debug_dir,
-    )
-    cache = PageCache(
-        args.cache_file or default_cache_path(), ttl_seconds=0 if args.refresh else args.cache_hours * 3600
-    )
-    common = dict(
-        hubs=hubs,
-        stay_min=stay_min,
-        stay_max=stay_max,
-        one_ticket=not args.no_one_ticket,
-        airport_change=not args.no_airport_change,
-    )
     try:
         with RichReporter(console) as reporter:
-            client.on_wait = reporter.note
-            fetcher = LegFetcher(client, cache, workers=args.workers, reporter=reporter)
-            outbound_result = search_direction(
-                fetcher, direction="outbound", starts=origins, ends=dests, travel_days=depart_days, **common
-            )
-            inbound_result = (
-                search_direction(
-                    fetcher, direction="return", starts=dests, ends=origins, travel_days=return_days, **common
-                )
-                if return_days
-                else None
-            )
+            backend = make_backend(params)
+            backend.on_wait = reporter.note
+            outcome = run_search(params, reporter, backend=backend, plan=plan)
     except (RateLimited, ConsentRequired) as exc:
         console.print(f"[red]{exc}[/]")
         return 3
     except KeyboardInterrupt:
         console.print("[yellow]Interrupted - pages fetched so far are cached; re-run to continue.[/]")
         return 130
-    finally:
-        cache.close()
 
-    rules = Rules(
-        stay_min=stay_min,
-        stay_max=stay_max,
-        min_connection=timedelta(minutes=args.min_connection),
-        airport_change_buffer=None if args.no_airport_change else timedelta(minutes=args.airport_change),
-        max_price=args.max_price,
-    )
-    outbound = build_options(outbound_result, depart_days, rules, arrive_by=arrive_by)
-    inbound = build_options(inbound_result, return_days, rules, arrive_by=back_by) if inbound_result else None
-
-    currency = args.currency.upper()
+    outbound, inbound, currency = outcome.outbound, outcome.inbound, params.currency
     print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows)
 
-    for warning in fetcher.warnings:
+    for warning in outcome.warnings:
         console.print(f"[yellow]warning:[/] {warning}")
     if not outbound:
         console.print("[yellow]No outbound options found - try a wider --stay, --via or date range.[/]")
@@ -263,18 +215,11 @@ def main(argv: list[str] | None = None) -> int:
         write_csv(args.csv, [*outbound, *(inbound or [])], currency)
         console.print(f"CSV written to {args.csv}")
     if args.json:
-        query = {
-            "from": origins, "to": dests, "hubs": hubs,
-            "depart": [dep_first.isoformat(), dep_last.isoformat()],
-            "return": [d.isoformat() for d in ret_range] if ret_range else None,
-            "stay": [stay_min, stay_max], "currency": currency, "adults": args.adults,
-            "fetched": date.today().isoformat(),
-        }  # fmt: skip
-        write_json(args.json, query, outbound, inbound or [], currency)
+        write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency)
         console.print(f"JSON written to {args.json}")
 
     console.print(
-        f"\n[dim]{client.requests_made} Google Flights requests, {cache.hits} pages from cache. "
+        f"\n[dim]{outcome.requests} Google Flights requests, {outcome.cache_hits} pages from cache. "
         "Prices are Google's displayed fares per search (bags extra on low-cost airlines). "
         "'2 tickets' means a self-transfer: a missed connection is not protected. "
         "'1 ticket' is one Google result; check the booking page confirms a protected connection.[/]"

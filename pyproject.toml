@@ -11,6 +11,7 @@ dependencies = [
 
 [project.scripts]
 triangle-fares = "triangle_fares.cli:main"
+triangle-fares-gui = "triangle_fares.gui:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

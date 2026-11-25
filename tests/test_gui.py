@@ -1,0 +1,138 @@
+import http.client
+import json
+import threading
+import time
+from datetime import date
+
+import pytest
+from test_cli import FLIGHTS
+
+from test_search import FakeBackend
+from triangle_fares.gui import App, default_form, make_server, params_from_json
+from triangle_fares.service import InvalidSearch
+
+FORM = {
+    "origin": "LON", "dest": "SKG",
+    "depart_from": "2026-12-18", "depart_to": "2026-12-20",
+    "return_from": "2027-01-08", "return_to": "2027-01-10",
+    "stay_min": "0", "stay_max": "2", "via": "", "exclude": "",
+    "min_connection": "150", "airport_change_allowed": True, "airport_change": "120",
+    "one_ticket": True, "arrive_by": "", "back_by": "", "max_price": "", "currency": "GBP", "adults": "1",
+}  # fmt: skip
+
+
+def test_default_form_targets_next_christmas():
+    form = default_form(date(2026, 11, 25))
+    assert (form["depart_from"], form["depart_to"]) == ("2026-12-15", "2026-12-22")
+    assert (form["return_from"], form["return_to"]) == ("2027-01-07", "2027-01-15")
+    assert default_form(date(2026, 12, 20))["depart_from"] == "2027-12-15"
+
+
+def test_params_from_json():
+    params = params_from_json(FORM)
+    assert params.depart == (date(2026, 12, 18), date(2026, 12, 20))
+    assert params.ret == (date(2027, 1, 8), date(2027, 1, 10))
+    assert params.stay == (0, 2) and params.airport_change == 120 and params.max_price is None
+    assert params_from_json({**FORM, "airport_change_allowed": False}).airport_change is None
+    assert params_from_json({**FORM, "return_from": "", "return_to": ""}).ret is None
+    for bad in ({"depart_from": "soon"}, {"via": "MUC; rm -rf"}, {"stay_max": "99"}, {"currency": "POUNDS"}):
+        with pytest.raises(InvalidSearch):
+            params_from_json({**FORM, **bad})
+
+
+@pytest.fixture
+def server(tmp_path):
+    backend = FakeBackend(FLIGHTS)
+    backend.on_wait = None
+    backend.requests_made = 0
+    app = App(backend_factory=lambda params: backend, cache_file=tmp_path / "cache.sqlite3")
+    srv = make_server(app, port=0)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def request(srv, method, path, body=None, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    hdrs = {"Content-Type": "application/json"} if body is not None else {}
+    hdrs.update(headers or {})
+    conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=hdrs)
+    res = conn.getresponse()
+    data = res.read()
+    return res.status, res.getheader("Content-Type"), data
+
+
+def test_page_and_defaults(server):
+    status, ctype, body = request(server, "GET", "/")
+    assert status == 200 and ctype.startswith("text/html") and b"Triangle fares" in body
+    status, _, body = request(server, "GET", "/api/defaults")
+    data = json.loads(body)
+    assert status == 200 and data["form"]["dest"] == "SKG" and any(h["code"] == "MUC" for h in data["hubs"])
+
+
+def test_search_round_trip_and_exports(server):
+    status, _, body = request(server, "POST", "/api/search", FORM)
+    assert status == 200, body
+    job = json.loads(body)["job"]
+    for _ in range(100):
+        status, _, body = request(server, "GET", f"/api/job/{job}")
+        data = json.loads(body)
+        if data["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert data["state"] == "done", data
+    result = data["result"]
+    assert [o["p"] for o in result["outbound"]] == [242]
+    assert [o["p"] for o in result["return"]] == [104]
+    ret = result["return"][0]
+    assert ret["h"] == "BGY/MXP" and ret["hc"] == "Milan" and result["places"]["Milan"] == "Milan"
+    assert [result["legs"][i]["segs"][0][4] for i in ret["l"]] == ["FR 412", "FR 8317"]
+    assert data["phases"] and all(p["done"] == p["total"] for p in data["phases"])
+
+    status, ctype, body = request(server, "GET", f"/api/job/{job}/trips.csv")
+    assert status == 200 and ctype.startswith("text/csv") and body.count(b"\n") == 3
+    status, _, body = request(server, "GET", f"/api/job/{job}/trips.json")
+    assert json.loads(body)["cheapest_round_trip"]["total"] == 346
+
+
+def test_bad_input_and_request_guards(server):
+    status, _, body = request(server, "POST", "/api/search", {**FORM, "depart_from": "nope"})
+    assert status == 400 and "not a date" in json.loads(body)["error"]
+    status, _, _ = request(server, "POST", "/api/search", FORM, headers={"Content-Type": "text/plain"})
+    assert status == 415
+    status, _, _ = request(server, "GET", "/", headers={"Host": "evil.example:8765"})
+    assert status == 403
+    status, _, _ = request(server, "GET", "/api/job/abc123")
+    assert status == 404
+
+
+def test_cancel_marks_job_cancelled(tmp_path):
+    started = threading.Event()
+
+    class Slow(FakeBackend):
+        def __init__(self):
+            super().__init__(FLIGHTS)
+            self.on_wait, self.requests_made = None, 0
+            self.stop = threading.Event()
+
+        def cancel(self):
+            self.stop.set()
+
+        def search(self, *a, **kw):
+            started.set()
+            self.stop.wait(5)
+            from triangle_fares.google import Cancelled
+
+            raise Cancelled()
+
+    app = App(backend_factory=lambda p: Slow(), cache_file=tmp_path / "c.sqlite3")
+    job = app.start(FORM)
+    assert started.wait(5)
+    assert app.cancel(job.id)
+    for _ in range(100):
+        if job.finished:
+            break
+        time.sleep(0.05)
+    assert job.state == "cancelled"

@@ -26,11 +26,37 @@ as well as full-service ones. No API key is needed.
 Python 3.10+.
 
 ```bash
-git clone <this repo> && cd triangle-fares
+git clone https://github.com/siomvas/triangle-fares.git && cd triangle-fares
 uv sync            # or: python -m venv .venv && .venv/bin/pip install -e .
 ```
 
-## Use
+## GUI
+
+```bash
+uv run triangle-fares-gui
+```
+
+This opens the app in your browser at `http://127.0.0.1:8765`. It is a small local web page
+served by Python's standard library: no extra dependencies, and nothing is exposed beyond
+your machine. Stop it with Ctrl-C in the terminal.
+
+![triangle-fares GUI](docs/gui.png)
+
+- The form is prefilled with the next Christmas trip and remembers what you last searched.
+  Leave both date ranges set for a round trip, or untick **Return trip** for one way.
+- **More options** has the hub list, exclusions, connection times, "land by" dates, max price,
+  currency and passengers. These are the same settings as the command-line flags below.
+- Results have four tabs:
+  - **Outbound** and **Return** list the options. Filter by hub, date, days at the hub,
+    ticket type or max price, and sort by price, departure time or duration.
+  - **By hub** shows the cheapest option through each hub. Click a row to see its flights.
+  - **By date** is a grid of outbound date × return date. Click a cell to show that trip at the top.
+- Flight numbers link to the matching Google Flights search. **CSV** / **JSON** at the bottom
+  download every option.
+- A first search takes a few minutes, with progress shown as it runs. After that, results are
+  cached for 6 hours, so changing stays, dates within the same range, or filters is instant.
+
+## Command line
 
 ```bash
 uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
@@ -122,6 +148,8 @@ The tests use a fake Google backend and recorded payload shapes, so they make no
 
 Code map:
 
+- `service.py`: one search end to end, shared by the CLI and the GUI
+- `gui.py` and `static/index.html`: the local web GUI, using only the standard library and vanilla JS
 - `google.py`: query encoding, page parsing and the rate-limited client
 - `search.py`: query planning, batching and splitting
 - `combine.py`: joining legs into options

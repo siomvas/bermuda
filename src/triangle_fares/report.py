@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from rich.console import Console
 from rich.table import Table
@@ -256,19 +256,23 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
     return row
 
 
-def write_csv(path: Path, options: Sequence[Option], currency: str) -> None:
-    with path.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS)
-        writer.writeheader()
-        for option in options:
-            writer.writerow(_csv_row(option, currency))
+def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str) -> None:
+    """Write every option as one CSV row, to a path or an open text stream."""
+    if isinstance(dest, Path):
+        with dest.open("w", newline="") as fh:
+            write_csv(fh, options, currency)
+        return
+    writer = csv.DictWriter(dest, fieldnames=CSV_FIELDS)
+    writer.writeheader()
+    for option in options:
+        writer.writerow(_csv_row(option, currency))
 
 
-def write_json(
-    path: Path, query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
-) -> None:
+def json_document(
+    query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+) -> dict[str, Any]:
     best = best_pairing(outbound, inbound)
-    doc = {
+    return {
         "query": query,
         "cheapest_round_trip": (
             {"total": best.price, "outbound": best.outbound.to_dict(currency), "return": best.inbound.to_dict(currency)}
@@ -278,4 +282,9 @@ def write_json(
         "outbound": [o.to_dict(currency) for o in outbound],
         "return": [o.to_dict(currency) for o in inbound],
     }
-    path.write_text(json.dumps(doc, indent=2))
+
+
+def write_json(
+    path: Path, query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+) -> None:
+    path.write_text(json.dumps(json_document(query, outbound, inbound, currency), indent=2))
