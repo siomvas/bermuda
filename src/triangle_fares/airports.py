@@ -1,8 +1,14 @@
-"""Airport reference data: metro-area codes, same-city airport groups, Schengen membership.
+"""Airport reference data: metro-area codes, same-city airport groups, hub candidates.
 
-The Schengen table is deliberately broad: when no ``--via`` list is given, every
-airport here (minus excluded countries) is scanned for flights to/from the
-destination, so a hub only shows up in results if it actually has a nonstop flight.
+Two hub tables:
+
+* ``SCHENGEN_AIRPORTS`` - the default hubs. Deliberately broad: when no ``--via`` list is
+  given, every airport here (minus excluded countries) is scanned for flights to/from the
+  destination, so a hub only shows up in results if it actually has a nonstop flight.
+* ``NON_SCHENGEN_HUBS`` - a curated set of airports outside Schengen that plausibly connect
+  London and the Balkans/Eastern Mediterranean. Only used with ``--any-hub`` (GUI: "Schengen
+  hubs only" unticked).
+
 Edit freely - it is plain data.
 """
 
@@ -28,6 +34,7 @@ CITY_GROUPS: dict[str, tuple[str, ...]] = {
     "Stockholm": ("ARN", "BMA", "NYO"),
     "Oslo": ("OSL", "TRF"),
     "Warsaw": ("WAW", "WMI"),
+    "Istanbul": ("IST", "SAW"),
 }
 
 _CITY_OF: dict[str, str] = {code: name for name, group in CITY_GROUPS.items() for code in group}
@@ -49,9 +56,11 @@ def place_label(key: str) -> str:
     return f"{key} {city_name(key)}"
 
 
-# IATA|City|Country (ISO 3166-1 alpha-2). Schengen members as of 2025:
-# AT BE BG HR CZ DK EE FI FR DE GR HU IS IT LV LI LT LU MT NL NO PL PT RO SK SI ES SE CH.
-# Not Schengen: UK, Ireland, Cyprus (and everything outside the EU/EFTA).
+# IATA|City|Country (ISO 3166-1 alpha-2). Schengen members as of late 2026 (Bulgaria and
+# Romania fully since 1 Jan 2025): AT BE BG HR CZ DK EE FI FR DE GR HU IS IT LV LI LT LU MT
+# NL NO PL PT RO SK SI ES SE CH.
+# Not Schengen: UK, Ireland, Cyprus (expected to join in 2027: move LCA/PFO here when it
+# does), and everything outside the EU/EFTA.
 _SCHENGEN_RAW = """
 VIE|Vienna|AT
 SZG|Salzburg|AT
@@ -193,6 +202,33 @@ LUG|Lugano|CH
 """
 
 
+# Not Schengen: hub candidates for --any-hub. Each has flights to London and is a plausible
+# place to connect to SKG/the Balkans; the scan drops any that don't fly the route.
+_NON_SCHENGEN_RAW = """
+IST|Istanbul|TR
+SAW|Istanbul Sabiha Gokcen|TR
+BEG|Belgrade|RS
+INI|Nis|RS
+TIA|Tirana|AL
+SKP|Skopje|MK
+OHD|Ohrid|MK
+TGD|Podgorica|ME
+TIV|Tivat|ME
+SJJ|Sarajevo|BA
+TZL|Tuzla|BA
+BNX|Banja Luka|BA
+PRN|Pristina|XK
+LCA|Larnaca|CY
+PFO|Paphos|CY
+DUB|Dublin|IE
+ORK|Cork|IE
+RMO|Chisinau|MD
+KUT|Kutaisi|GE
+TBS|Tbilisi|GE
+TLV|Tel Aviv|IL
+"""
+
+
 def _parse_raw(raw: str) -> dict[str, tuple[str, str]]:
     table: dict[str, tuple[str, str]] = {}
     for line in raw.strip().splitlines():
@@ -202,6 +238,9 @@ def _parse_raw(raw: str) -> dict[str, tuple[str, str]]:
 
 
 SCHENGEN_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_SCHENGEN_RAW)
+NON_SCHENGEN_HUBS: dict[str, tuple[str, str]] = _parse_raw(_NON_SCHENGEN_RAW)
+# Every hub candidate, Schengen first: what --any-hub scans when there is no --via.
+HUB_AIRPORTS: dict[str, tuple[str, str]] = {**SCHENGEN_AIRPORTS, **NON_SCHENGEN_HUBS}
 
 SCHENGEN_COUNTRIES: frozenset[str] = frozenset(
     [
@@ -238,13 +277,58 @@ SCHENGEN_COUNTRIES: frozenset[str] = frozenset(
 )
 
 
+COUNTRY_NAMES: dict[str, str] = {
+    "AT": "Austria",
+    "BE": "Belgium",
+    "BG": "Bulgaria",
+    "HR": "Croatia",
+    "CZ": "Czechia",
+    "DK": "Denmark",
+    "EE": "Estonia",
+    "FI": "Finland",
+    "FR": "France",
+    "DE": "Germany",
+    "GR": "Greece",
+    "HU": "Hungary",
+    "IS": "Iceland",
+    "IT": "Italy",
+    "LV": "Latvia",
+    "LI": "Liechtenstein",
+    "LT": "Lithuania",
+    "LU": "Luxembourg",
+    "MT": "Malta",
+    "NL": "Netherlands",
+    "NO": "Norway",
+    "PL": "Poland",
+    "PT": "Portugal",
+    "RO": "Romania",
+    "SK": "Slovakia",
+    "SI": "Slovenia",
+    "ES": "Spain",
+    "SE": "Sweden",
+    "CH": "Switzerland",
+    "TR": "Turkey",
+    "RS": "Serbia",
+    "AL": "Albania",
+    "MK": "North Macedonia",
+    "ME": "Montenegro",
+    "BA": "Bosnia and Herzegovina",
+    "XK": "Kosovo",
+    "CY": "Cyprus",
+    "IE": "Ireland",
+    "MD": "Moldova",
+    "GE": "Georgia",
+    "IL": "Israel",
+}
+
+
 def country_of(airport: str) -> str | None:
-    entry = SCHENGEN_AIRPORTS.get(airport)
+    entry = HUB_AIRPORTS.get(airport)
     return entry[1] if entry else None
 
 
 def city_name(airport: str) -> str:
-    entry = SCHENGEN_AIRPORTS.get(airport)
+    entry = HUB_AIRPORTS.get(airport)
     return entry[0] if entry else airport
 
 
@@ -258,20 +342,28 @@ def expand_airports(spec: str) -> list[str]:
     return out
 
 
-def resolve_hubs(spec: str | None, exclude_countries: set[str], exclude_airports: set[str]) -> list[str]:
+def resolve_hubs(
+    spec: str | None, exclude_countries: set[str], exclude_airports: set[str], any_hub: bool = False
+) -> list[str]:
     """Hub candidates: airports and/or 2-letter country codes, filtered by exclusions.
 
-    ``None`` means "every Schengen airport in the table".
+    ``None`` means "every Schengen airport in the table", or with ``any_hub`` every airport
+    in both tables. Country codes expand from the same table(s); airport codes are taken
+    as given either way.
     """
+    table = HUB_AIRPORTS if any_hub else SCHENGEN_AIRPORTS
     if spec is None:
-        candidates = list(SCHENGEN_AIRPORTS)
+        candidates = list(table)
     else:
         candidates = []
         for token in _tokens(spec):
             if len(token) == 2:  # country code
-                if token not in SCHENGEN_COUNTRIES:
-                    raise ValueError(f"{token} is not a Schengen country")
-                candidates += [c for c, (_, cc) in SCHENGEN_AIRPORTS.items() if cc == token]
+                if not any_hub and token not in SCHENGEN_COUNTRIES:
+                    raise ValueError(f"{token} is not a Schengen country (allow any hub to use it)")
+                in_country = [c for c, (_, cc) in table.items() if cc == token]
+                if not in_country:
+                    raise ValueError(f"No hub airports known in {token}")
+                candidates += in_country
             else:
                 candidates += list(METRO_CODES.get(token, (token,)))
     hubs: list[str] = []
@@ -288,6 +380,11 @@ def resolve_hubs(spec: str | None, exclude_countries: set[str], exclude_airports
 def non_schengen(airports: list[str]) -> list[str]:
     """Airports not in the Schengen table (for warnings about --via input)."""
     return [a for a in airports if a not in SCHENGEN_AIRPORTS]
+
+
+def unknown_hubs(airports: list[str]) -> list[str]:
+    """Airports in neither hub table (for warnings about --any-hub --via input)."""
+    return [a for a in airports if a not in HUB_AIRPORTS]
 
 
 def _tokens(spec: str) -> list[str]:

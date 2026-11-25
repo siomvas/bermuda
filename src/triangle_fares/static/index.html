@@ -57,6 +57,15 @@ summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom
 .field { margin-bottom: 10px; display: block; }
 .field small { color: var(--muted); display: block; margin-top: 3px; }
 .field > span { display: block; margin-bottom: 4px; }
+#any-hubs { margin-bottom: 10px; }
+#any-hubs .row > button { flex: 0 0 auto; padding: 6px 10px; }
+.hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; margin: 6px 0 4px; }
+.hublist [hidden] { display: none; }
+.hubhead { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 0 2px; }
+.hubgroup { padding: 2px 0 4px; border-bottom: 1px solid var(--border); }
+.hubgroup label.check { margin: 3px 0; font-weight: 600; }
+.hubitems { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; padding-left: 22px; }
+.hubitems label { display: flex; gap: 5px; align-items: center; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button { font: inherit; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--border);
   background: var(--surface-2); color: var(--text); }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
@@ -186,13 +195,28 @@ tr.clickable:hover td { background: var(--surface-2); }
       </div>
       <small class="sub">0 = same-day connection, 2 = two nights. Landing at the hub 00:00–05:59 counts as the night before.</small>
     </fieldset>
-    <details>
-      <summary>More options</summary>
-      <label class="field"><span>Only these hubs</span>
-        <input type="text" name="via" placeholder="blank = all Schengen airports">
-        <small>Airports or countries, e.g. <code>DE, AT, MIL, ZRH</code></small></label>
+    <fieldset>
+      <legend>Hubs</legend>
+      <label class="check"><input type="checkbox" name="schengen_only"> Schengen hubs only</label>
+      <label class="check"><input type="checkbox" name="allow_dest_country"> Allow hubs in the destination's country</label>
+      <div id="schengen-hubs">
+        <label class="field"><span>Only these hubs</span>
+          <input type="text" name="via" placeholder="blank = all Schengen airports">
+          <small>Airports or countries, e.g. <code>DE, AT, MIL, ZRH</code></small></label>
+      </div>
+      <div id="any-hubs" hidden>
+        <div class="row">
+          <input type="text" id="hub-filter" placeholder="Filter: city, code or country" aria-label="Filter hubs">
+          <button type="button" id="hub-clear">Clear</button>
+        </div>
+        <div class="hublist" id="hub-list" role="group" aria-label="Hubs to search"></div>
+        <small class="sub" id="hub-count"></small>
+      </div>
       <label class="field"><span>Never use these hubs</span>
         <input type="text" name="exclude" placeholder="e.g. IT, BVA"></label>
+    </fieldset>
+    <details>
+      <summary>More options</summary>
       <div class="row field">
         <label><span>Land at destination by</span><input type="date" name="arrive_by"></label>
       </div>
@@ -295,6 +319,7 @@ function fillForm(values) {
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
   }
+  if (Array.isArray(values.hub_picks)) setHubPicks(values.hub_picks);
   syncForm();
 }
 function readForm() {
@@ -303,6 +328,7 @@ function readForm() {
     if (!el.name) continue;
     out[el.name] = el.type === "checkbox" ? el.checked : el.value.trim();
   }
+  out.hub_picks = hubPicks();
   return out;
 }
 function syncForm() {
@@ -310,6 +336,7 @@ function syncForm() {
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
   form.elements.back_leave_after.disabled = form.elements.back_land_by.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
+  syncHubs();
 }
 form.addEventListener("change", syncForm);
 form.elements.depart_from.addEventListener("change", e => {
@@ -349,6 +376,75 @@ function setRunning(running) {
   $("#go").textContent = running ? "Searching…" : "Search";
   $("#stop").hidden = !running;
 }
+
+// ------------------------------------------------------------------ hubs
+// "Schengen hubs only" ticked: the "Only these hubs" text applies, exactly as before.
+// Unticked: pick hubs from this checklist (Schengen and non-Schengen). Nothing ticked = every hub listed.
+const hubBoxes = () => [...document.querySelectorAll("#hub-list input[data-hub]")];
+const hubPicks = () => hubBoxes().filter(i => i.checked && !i.disabled).map(i => i.dataset.hub);
+function setHubPicks(codes) { for (const i of hubBoxes()) i.checked = codes.includes(i.dataset.hub); }
+const hubCountry = {};
+function buildHubList(hubs, countries) {
+  const name = cc => countries[cc] || cc;
+  const groups = new Map();
+  for (const h of hubs) {
+    hubCountry[h.code] = h.country;
+    if (!groups.has(h.country)) groups.set(h.country, { schengen: h.schengen, hubs: [] });
+    groups.get(h.country).hubs.push(h);
+  }
+  const section = (title, schengen) => {
+    const ccs = [...groups.keys()].filter(cc => groups.get(cc).schengen === schengen)
+      .sort((a, b) => name(a).localeCompare(name(b)));
+    return `<div class="hubsection"><div class="hubhead">${title}</div>` + ccs.map(cc => `<div class="hubgroup" data-country="${esc(cc)}">
+      <label class="check"><input type="checkbox" data-group="${esc(cc)}"> ${esc(name(cc))}</label>
+      <div class="hubitems">${groups.get(cc).hubs.map(h => `<label title="${esc(`${h.code} ${h.city}`)}"
+        data-search="${esc(`${h.code} ${h.city} ${cc} ${name(cc)}`.toLowerCase())}"><input type="checkbox"
+        data-hub="${esc(h.code)}"><b>${esc(h.code)}</b> ${esc(h.city)}</label>`).join("")}</div></div>`).join("") + "</div>";
+  };
+  $("#hub-list").innerHTML = section("Outside Schengen", false) + section("Schengen", true);
+}
+function syncHubs() {
+  const anyHub = !form.elements.schengen_only.checked;
+  $("#schengen-hubs").hidden = anyHub;
+  $("#any-hubs").hidden = !anyHub;
+  // Mirror the server's rules: never the origin/destination airports, and nothing in the
+  // destination's country unless that's allowed (metro codes like MIL aren't resolved here).
+  const codes = el => el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
+  const ends = new Set([...codes(form.elements.origin), ...codes(form.elements.dest)]);
+  const destCountries = new Set(codes(form.elements.dest).map(c => hubCountry[c]).filter(Boolean));
+  const allowDest = form.elements.allow_dest_country.checked;
+  const q = $("#hub-filter").value.trim().toLowerCase();
+  for (const group of document.querySelectorAll(".hubgroup")) {
+    const boxes = [...group.querySelectorAll("input[data-hub]")];
+    let shown = 0, ticked = 0, usable = 0;
+    for (const box of boxes) {
+      box.disabled = ends.has(box.dataset.hub) || (!allowDest && destCountries.has(group.dataset.country));
+      const label = box.parentElement;
+      label.hidden = box.disabled || (q && !label.dataset.search.includes(q));
+      if (!label.hidden) shown++;
+      if (!box.disabled) { usable++; if (box.checked) ticked++; }
+    }
+    group.hidden = !shown;
+    const all = group.querySelector("input[data-group]");
+    all.checked = usable > 0 && ticked === usable;
+    all.indeterminate = ticked > 0 && ticked < usable;
+  }
+  for (const s of document.querySelectorAll(".hubsection")) s.hidden = !s.querySelector(".hubgroup:not([hidden])");
+  const usable = hubBoxes().filter(i => !i.disabled).length, n = hubPicks().length;
+  $("#hub-count").textContent = n
+    ? `${n} hub${n > 1 ? "s" : ""} ticked`
+    : `Nothing ticked: all ${usable} hubs listed are searched`;
+}
+$("#hub-list").addEventListener("change", e => {
+  const cc = e.target.dataset.group;
+  if (!cc) return;
+  for (const box of e.target.closest(".hubgroup").querySelectorAll("input[data-hub]")) {
+    if (!box.disabled) box.checked = e.target.checked;
+  }
+});
+$("#hub-filter").addEventListener("input", syncHubs);
+$("#hub-filter").addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
+$("#hub-clear").addEventListener("click", () => { setHubPicks([]); syncHubs(); });
 
 // ------------------------------------------------------------------ polling
 async function poll() {
@@ -765,7 +861,7 @@ results.addEventListener("change", e => {
 // ------------------------------------------------------------------ start
 (async function init() {
   let defaults = {};
-  try { defaults = (await api("/api/defaults")).form; } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is triangle-fares-gui still running?"; }
+  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is triangle-fares-gui still running?"; }
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   fillForm({ has_return: true, ...defaults, ...saved });

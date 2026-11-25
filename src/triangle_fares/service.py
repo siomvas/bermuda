@@ -9,7 +9,7 @@ from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .airports import country_of, expand_airports, non_schengen, resolve_hubs
+from .airports import country_of, expand_airports, non_schengen, resolve_hubs, unknown_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, build_options
 from .google import GoogleFlights
@@ -31,6 +31,8 @@ class SearchParams:
     via: str | None = None  # hubs: airports and/or country codes; None = every Schengen airport
     exclude: str = ""
     exclude_airlines: str = ""  # comma-separated IATA codes and/or names, e.g. "FR, Wizz Air"
+    any_hub: bool = False  # lift the Schengen restriction: hubs from both tables, or any --via code
+    allow_dest_country: bool = False  # allow hubs in the destination's country (e.g. ATH for SKG)
     min_connection: int = 150  # minutes
     airport_change: int | None = 120  # extra minutes to switch airports in a city; None = never
     one_ticket: bool = True
@@ -84,6 +86,7 @@ class SearchOutcome:
             "hubs": plan.hubs,
             "excluded_countries": plan.excluded_countries,
             "excluded_airlines": airline_tokens(p.exclude_airlines),
+            "schengen_only": not p.any_hub,
             "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
             "return": [d.isoformat() for d in p.ret] if p.ret else None,
             "stay": list(p.stay),
@@ -152,16 +155,20 @@ def resolve(params: SearchParams) -> Plan:
     if not origins or not dests:
         raise InvalidSearch("Enter origin and destination airports")
     ex_countries, ex_airports = _split_exclusions(params.exclude)
-    ex_countries |= {c for c in (country_of(d) for d in dests) if c}
+    if not params.allow_dest_country:
+        ex_countries |= {c for c in (country_of(d) for d in dests) if c}
     ex_airports |= set(origins) | set(dests)
     try:
-        hubs = resolve_hubs(params.via or None, ex_countries, ex_airports)
+        hubs = resolve_hubs(params.via or None, ex_countries, ex_airports, any_hub=params.any_hub)
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     if not hubs:
         raise InvalidSearch("No hub airports left after exclusions")
     notes = []
-    if odd := non_schengen(hubs):
+    if params.any_hub:
+        if odd := unknown_hubs(hubs):
+            notes.append(f"Not in the hub table (used anyway): {', '.join(odd)}")
+    elif odd := non_schengen(hubs):
         notes.append(f"Not in the Schengen table (used anyway): {', '.join(odd)}")
     return Plan(
         origins=origins,

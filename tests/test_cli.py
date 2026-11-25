@@ -134,3 +134,12 @@ def test_cli_time_limits(monkeypatch, tmp_path, capsys):
 def test_cli_rejects_bad_times(capsys):
     assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--out-leave-after", "25:00"]) == 2
     assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--back-land-by", "soon"]) == 2
+
+
+def test_cli_any_hub_list(capsys):
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-19", "--any-hub", "--via", "TR,BEG", "--list-hubs"]) == 0
+    assert "IST Istanbul, SAW Istanbul Sabiha Gokcen, BEG Belgrade" in capsys.readouterr().out
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-19", "--via", "TR", "--list-hubs"]) == 2
+    greek = ["--to", "SKG", "--depart", "2026-12-19", "--allow-dest-country", "--via", "GR", "--list-hubs"]
+    assert cli.main(greek) == 0
+    assert "ATH Athens" in capsys.readouterr().out

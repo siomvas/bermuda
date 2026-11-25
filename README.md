@@ -11,6 +11,11 @@ You enter and leave the Schengen area in a country other than the destination's.
 Flights between the hub and SKG are internal Schengen flights. By default no hub is
 in the destination's country, so for SKG no Greek airport is ever used as the connection.
 
+Schengen hubs are the default. You can lift that restriction (GUI: untick **Schengen hubs
+only**; command line: `--any-hub`) to also use a curated set of non-Schengen hubs such as
+Istanbul, Belgrade, Tirana, Skopje, Larnaca or Dublin, and separately allow hubs in the
+destination's country (**Allow hubs in the destination's country**, `--allow-dest-country`).
+
 For each direction it considers:
 
 - **2 tickets (self-transfer):** a nonstop to the hub, then a separate nonstop onward,
@@ -44,9 +49,15 @@ your machine. Stop it with Ctrl-C in the terminal.
 
 - The form is prefilled with the next Christmas trip and remembers what you last searched.
   Leave both date ranges set for a round trip, or untick **Return trip** for one way.
-- **More options** has the hub list, exclusions, "land by" dates, flight times (leave after and
-  land by, for each direction), connection times, max price, currency and passengers. These are
-  the same settings as the command-line flags below.
+- **Hubs**: **Schengen hubs only** is ticked by default and behaves as before. "Only these hubs"
+  narrows it (airports or countries, e.g. `DE, AT, MIL`). Untick it to pick hubs from a
+  checklist of every known hub, grouped by country with the non-Schengen ones first. A filter
+  box and a tick-the-whole-country box help. If you tick nothing, every hub in the list is
+  searched. **Allow hubs in the destination's country** adds e.g. Athens for SKG (never SKG
+  itself). **Never use these hubs** applies in both modes.
+- **More options** has "land by" dates, flight times (leave after and land by, for each
+  direction), connection times, max price, currency and passengers. These are the same
+  settings as the command-line flags below.
 - Results have four tabs:
   - **Outbound** and **Return** list the options. Filter by hub, date, days at the hub,
     ticket type or max price, and sort by price, departure time or duration.
@@ -112,7 +123,9 @@ Flight numbers are clickable links to the Google Flights page, in terminals that
 | Option | What it does |
 |---|---|
 | `--via DE,AT,MUC,MIL` | Only scan these hubs. Accepts country codes, airports and metro codes. Default: ~130 Schengen airports, see `--list-hubs` |
-| `--exclude IT,BVA` | Never use these as hubs. The destination's country is always excluded |
+| `--exclude IT,BVA` | Never use these as hubs. Applied after `--via`, in both hub modes. The destination's country is excluded unless `--allow-dest-country` |
+| `--any-hub` | Don't limit hubs to Schengen. Without `--via`, scans the Schengen table plus ~20 non-Schengen hubs (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO …). With `--via`, any airport or country code works, e.g. `--any-hub --via TR,BEG,DE` |
+| `--allow-dest-country` | Also allow hubs in the destination's country, e.g. ATH for SKG. The destination airport itself is never a hub |
 | `--min-connection 150` | Minimum minutes between two separate tickets on the same day (default 150) |
 | `--airport-change 120` | Extra minutes when the onward flight leaves another airport in the same city, e.g. land BGY, leave MXP (default 120). `--no-airport-change` disables this |
 | `--no-one-ticket` | Only self-transfer options |
@@ -135,7 +148,7 @@ more pages.
    query, which is Google's limit. Only ~15–20 Schengen airports fly to SKG in winter.
 2. **Then the London side**, only to the hubs found in step 1 plus same-city alternatives
    (Milan MXP/LIN/BGY, Rome FCO/CIA, Paris CDG/ORY/BVA, Brussels BRU/CRL, …).
-3. **One-ticket connections**: London → SKG with max 1 stop, restricted to Schengen hubs.
+3. **One-ticket connections**: London → SKG with max 1 stop, restricted to the hub list.
 4. The return works the same way, mirrored. It scans SKG → hubs first, then hubs → London
    on exactly the days needed.
 5. Legs are joined into options: same city, a stay within `--stay`, enough connection time,
@@ -170,10 +183,13 @@ split until every page is complete.
   airline owes you nothing. Leave generous connections, or prefer an overnight stay.
 - Same-city airport changes (e.g. BGY → MXP) assume you can cross town within
   `--airport-change` minutes. Check transfer times yourself.
-- The Schengen table (`src/triangle_fares/airports.py`) reflects membership as of 2025,
-  including Bulgaria, Romania and Croatia. It is plain data, so edit it as needed. Internal
-  Schengen flights still require ID, and some member states temporarily reintroduce
-  internal border checks.
+- The Schengen table (`src/triangle_fares/airports.py`) reflects membership as of late 2026,
+  including Bulgaria and Romania (full members since January 2025) and Croatia. Cyprus is
+  expected to join in 2027: until then LCA and PFO sit in the non-Schengen hub set. Both
+  tables are plain data, so edit them as needed. Internal Schengen flights still require ID,
+  and some member states temporarily reintroduce internal border checks.
+- With a non-Schengen hub you enter Schengen at the destination (e.g. Istanbul → SKG lands
+  in Greece), which is why `--any-hub` is opt-in.
 
 ## Development
 

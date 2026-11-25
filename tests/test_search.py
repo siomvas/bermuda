@@ -6,9 +6,11 @@ from datetime import date, time, timedelta
 import pytest
 
 from helpers import connection, leg
+from triangle_fares.airports import NON_SCHENGEN_HUBS
 from triangle_fares.google import ParsedPage, QueryRejected, RateLimited, VerificationRequired
 from triangle_fares.models import TimeLimits
 from triangle_fares.search import LegFetcher, Query, plan, search_direction
+from triangle_fares.service import InvalidSearch, SearchParams, resolve, run_search
 
 LON = ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
 
@@ -252,3 +254,67 @@ def test_bot_check_on_a_single_airport_query_is_reported():
     fetcher = LegFetcher(backend, workers=1)
     assert fetcher.fetch(plan([date(2026, 12, 23)], ["STN"], ["SKG"]), "t") == []
     assert len(fetcher.warnings) == 1 and "Verifying" in fetcher.warnings[0] and "STN -> SKG" in fetcher.warnings[0]
+
+
+DEC19 = (date(2026, 12, 19), date(2026, 12, 19))
+
+
+def test_resolve_hub_modes():
+    schengen = resolve(SearchParams(depart=DEC19))
+    assert "IST" not in schengen.hubs and "ATH" not in schengen.hubs and schengen.excluded_countries == ["GR"]
+    any_hub = resolve(SearchParams(depart=DEC19, any_hub=True))
+    assert {"IST", "BEG", "LCA", "DUB"} <= set(any_hub.hubs) and "ATH" not in any_hub.hubs
+    assert len(any_hub.hubs) == len(schengen.hubs) + len(NON_SCHENGEN_HUBS)
+    greek = resolve(SearchParams(depart=DEC19, any_hub=True, allow_dest_country=True))
+    assert {"ATH", "HER"} <= set(greek.hubs) and "SKG" not in greek.hubs and greek.excluded_countries == []
+    assert resolve(SearchParams(depart=DEC19, any_hub=True, via="TR,BEG", exclude="SAW")).hubs == ["IST", "BEG"]
+    with pytest.raises(InvalidSearch, match="not a Schengen country"):
+        resolve(SearchParams(depart=DEC19, via="TR"))
+    # Schengen mode keeps today's note for a non-Schengen airport; any-hub mode only flags unknown codes.
+    assert resolve(SearchParams(depart=DEC19, via="IST")).notes == ["Not in the Schengen table (used anyway): IST"]
+    assert resolve(SearchParams(depart=DEC19, via="IST", any_hub=True)).notes == []
+    assert resolve(SearchParams(depart=DEC19, via="XYZ", any_hub=True)).notes == [
+        "Not in the hub table (used anyway): XYZ"
+    ]
+
+
+ISTANBUL_FLIGHTS = [
+    leg("IST", "SKG", "2026-12-19 18:00", "2026-12-19 18:30", 60, "TK 1881"),
+    leg("BEG", "SKG", "2026-12-20 09:00", "2026-12-20 10:30", 40, "JU 1"),
+    leg("STN", "SAW", "2026-12-19 06:00", "2026-12-19 11:30", 70, "PC 1"),  # Istanbul: change to IST
+    leg("LTN", "BEG", "2026-12-19 08:00", "2026-12-19 12:00", 50, "W6 1"),
+    leg("LGW", "TIA", "2026-12-19 08:00", "2026-12-19 12:00", 30, "W6 2"),  # TIA has no SKG flight
+    connection("LHR", "IST", "SKG", ("2026-12-19 07:00", "2026-12-19 13:00", "2026-12-19 15:00", "2026-12-19 15:30")),
+]
+
+
+def test_any_hub_search_batches_and_scans_destination_side_first():
+    hubs = resolve(SearchParams(depart=DEC19, any_hub=True)).hubs
+    assert len(hubs) > 150
+    backend = FakeBackend(ISTANBUL_FLIGHTS)  # asserts at most 10 airports per side
+    result = search_direction(
+        LegFetcher(backend, workers=3),
+        direction="outbound", starts=LON, ends=["SKG"], hubs=hubs,
+        travel_days=[date(2026, 12, 19)], stay_min=0, stay_max=1,
+    )  # fmt: skip
+    scan = [i for i, q in enumerate(backend.queries) if q.destinations == ("SKG",) and q.max_stops == 0]
+    london = [i for i, q in enumerate(backend.queries) if q.origins == tuple(LON) and q.max_stops == 0]
+    assert len(scan) == 2 * 16  # 2 onward days x ceil(151 hubs / 10)
+    assert {h for i in scan for h in backend.queries[i].origins} == set(hubs)
+    assert max(scan) < min(london)  # every hub -> SKG first, then London -> only the hubs found
+    assert {h for i in london for h in backend.queries[i].destinations} == {"IST", "SAW", "BEG"}
+    assert {i.destination for i in result.first_legs} == {"SAW", "BEG"}
+    one_ticket = [q for q in backend.queries if q.max_stops == 1]
+    assert len(one_ticket) == 1 and {"IST", "BEG", "LCA"} <= set(one_ticket[0].connecting)
+    assert [i.via for i in result.one_ticket] == [("IST",)]
+
+
+def test_any_hub_run_search_end_to_end(tmp_path):
+    backend = FakeBackend(ISTANBUL_FLIGHTS)
+    backend.on_wait, backend.requests_made = None, 0
+    params = SearchParams(depart=DEC19, stay=(0, 1), any_hub=True, via="TR,BEG", cache_file=tmp_path / "c.sqlite3")
+    outcome = run_search(params, backend=backend)
+    found = sorted((o.hub_city, o.hub, o.price, len(o.legs)) for o in outcome.outbound)
+    # Two tickets via Istanbul change airports (land SAW, leave IST); the one ticket connects at IST.
+    assert found == [("BEG", "BEG", 90, 2), ("Istanbul", "IST", 200, 1), ("Istanbul", "SAW/IST", 130, 2)]
+    assert outcome.query_summary()["schengen_only"] is False

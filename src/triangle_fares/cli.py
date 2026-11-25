@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskID, TextColumn, TimeElapsedColumn
 
 from . import __version__
-from .airports import SCHENGEN_AIRPORTS, country_of
+from .airports import city_name, country_of
 from .cache import default_cache_path
 from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .google import ConsentRequired, RateLimited
@@ -22,6 +22,7 @@ examples:
   triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
   triangle-fares --to SKG --depart "15-22 Dec" --return "7-15 Jan" --via DE,AT,CH --csv trips.csv
   triangle-fares --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
+  triangle-fares --to SKG --depart "15-22 Dec" --any-hub --via IST,BEG,TIA,DE
 
 Dates: --depart is when you leave the --from airports, --return is when you leave the --to
 airport(s). --stay counts calendar days spent at the hub between the two flights (0 = same
@@ -29,6 +30,10 @@ day connection). Landing at the hub between 00:00 and 05:59 counts as arriving t
 before: land Thu 01:40 and leave Fri is 2 nights. Hubs default to every Schengen airport the
 tool knows, minus the destination's country (so for SKG, no Greek airports): you always enter
 and leave Schengen elsewhere.
+--any-hub lifts the Schengen restriction: hubs come from the Schengen table plus a curated
+non-Schengen set (Istanbul, Belgrade, Tirana, Larnaca, Dublin, ...), and --via takes any
+country or airport code. --exclude applies in both modes, after --via.
+--allow-dest-country also allows hubs in the destination's country (e.g. ATH for SKG).
 """
 
 
@@ -110,6 +115,17 @@ def build_parser() -> argparse.ArgumentParser:
     hubs.add_argument("--via", help="only these hubs: airports and/or country codes, e.g. MUC,VIE or DE,IT")
     hubs.add_argument("--exclude", default="", help="never use these hubs: airports and/or country codes")
     hubs.add_argument(
+        "--any-hub",
+        action="store_true",
+        help="don't limit hubs to Schengen: scan the curated non-Schengen hubs too (IST, BEG, LCA, DUB, ...), "
+        "and let --via name any airport or country",
+    )
+    hubs.add_argument(
+        "--allow-dest-country",
+        action="store_true",
+        help="allow hubs in the destination's country, e.g. ATH for SKG (excluded by default)",
+    )
+    hubs.add_argument(
         "--min-connection",
         type=int,
         default=150,
@@ -176,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
             via=args.via,
             exclude=args.exclude,
             exclude_airlines=",".join(args.exclude_airline),
+            any_hub=args.any_hub,
+            allow_dest_country=args.allow_dest_country,
             min_connection=args.min_connection,
             airport_change=None if args.no_airport_change else args.airport_change,
             one_ticket=not args.no_one_ticket,
@@ -203,15 +221,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.list_hubs:
         console.print(f"{len(plan.hubs)} hubs (excluding countries: {', '.join(plan.excluded_countries) or 'none'}):")
-        console.print(", ".join(f"{h} {SCHENGEN_AIRPORTS.get(h, ('?', ''))[0]}" for h in plan.hubs))
+        console.print(", ".join(f"{h} {city_name(h)}" for h in plan.hubs))
         return 0
 
     (dep_first, dep_last), ret_range = params.depart, params.ret
     stay_min, stay_max = params.stay
     dest_countries = sorted({c for c in (country_of(d) for d in plan.dests) if c})
     console.print(
-        f"[bold]{'/'.join(plan.origins)} → {'/'.join(plan.dests)}[/] via {len(plan.hubs)} Schengen hubs "
-        f"(no hubs in {', '.join(dest_countries) or '—'})\n"
+        f"[bold]{'/'.join(plan.origins)} → {'/'.join(plan.dests)}[/] via {len(plan.hubs)} "
+        f"{'' if params.any_hub else 'Schengen '}hubs "
+        f"({'hubs allowed' if params.allow_dest_country else 'no hubs'} in {', '.join(dest_countries) or '—'})\n"
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
         + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
