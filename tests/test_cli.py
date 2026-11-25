@@ -50,3 +50,12 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
 def test_cli_rejects_bad_dates(capsys):
     assert cli.main(["--to", "SKG", "--depart", "someday"]) == 2
     assert cli.main(["--to", "SKG", "--depart", "2026-12-20", "--return", "2026-12-01"]) == 2
+
+
+def test_cli_any_hub_list(capsys):
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-19", "--any-hub", "--via", "TR,BEG", "--list-hubs"]) == 0
+    assert "IST Istanbul, SAW Istanbul Sabiha Gokcen, BEG Belgrade" in capsys.readouterr().out
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-19", "--via", "TR", "--list-hubs"]) == 2
+    greek = ["--to", "SKG", "--depart", "2026-12-19", "--allow-dest-country", "--via", "GR", "--list-hubs"]
+    assert cli.main(greek) == 0
+    assert "ATH Athens" in capsys.readouterr().out

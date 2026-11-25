@@ -8,8 +8,9 @@ import pytest
 from test_cli import FLIGHTS
 
 from test_search import FakeBackend
+from triangle_fares.airports import HUB_AIRPORTS, SCHENGEN_AIRPORTS
 from triangle_fares.gui import App, default_form, make_server, params_from_json
-from triangle_fares.service import InvalidSearch
+from triangle_fares.service import InvalidSearch, resolve
 
 FORM = {
     "origin": "LON", "dest": "SKG",
@@ -38,6 +39,22 @@ def test_params_from_json():
     for bad in ({"depart_from": "soon"}, {"via": "MUC; rm -rf"}, {"stay_max": "99"}, {"currency": "POUNDS"}):
         with pytest.raises(InvalidSearch):
             params_from_json({**FORM, **bad})
+
+
+def test_params_from_json_hub_modes():
+    default = params_from_json(FORM)
+    assert not default.any_hub and not default.allow_dest_country and default.via is None
+    # Ticked (default): the "Only these hubs" text applies and the checklist is ignored.
+    assert params_from_json({**FORM, "via": "DE", "hub_picks": ["IST"]}).via == "DE"
+    # Unticked: the checklist replaces the text; nothing ticked means every hub.
+    picked = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": ["ist", "BEG"]})
+    assert picked.any_hub and picked.via == "IST,BEG"
+    everything = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": []})
+    assert everything.any_hub and everything.via is None
+    assert params_from_json({**FORM, "allow_dest_country": True}).allow_dest_country
+    for bad in (["IST; rm"], "IST,BEG", [1], ["ISTANBUL"], ["IST"] * 501):
+        with pytest.raises(InvalidSearch):
+            params_from_json({**FORM, "schengen_only": False, "hub_picks": bad})
 
 
 @pytest.fixture
@@ -70,6 +87,32 @@ def test_page_and_defaults(server):
     status, _, body = request(server, "GET", "/api/defaults")
     data = json.loads(body)
     assert status == 200 and data["form"]["dest"] == "SKG" and any(h["code"] == "MUC" for h in data["hubs"])
+
+
+def test_defaults_list_every_hub_with_schengen_flag(server):
+    data = json.loads(request(server, "GET", "/api/defaults")[2])
+    hubs = {h["code"]: h for h in data["hubs"]}
+    assert len(hubs) == len(HUB_AIRPORTS)
+    assert hubs["MUC"]["schengen"] and hubs["SOF"]["schengen"] and hubs["OTP"]["schengen"]
+    assert not hubs["IST"]["schengen"] and not hubs["LCA"]["schengen"] and not hubs["DUB"]["schengen"]
+    assert hubs["IST"] == {"code": "IST", "city": "Istanbul", "country": "TR", "schengen": False}
+    assert data["countries"]["TR"] == "Turkey" and data["countries"]["GR"] == "Greece"
+    form = data["form"]
+    assert form["schengen_only"] is True and form["allow_dest_country"] is False and form["hub_picks"] == []
+
+
+def test_hub_counts_per_mode(server):
+    def hubs(**extra):
+        return len(resolve(params_from_json({**FORM, **extra})).hubs)
+
+    greek = sum(cc == "GR" for _, cc in HUB_AIRPORTS.values())
+    assert hubs() == len(SCHENGEN_AIRPORTS) - greek  # today's default: Schengen, no Greek airports
+    assert hubs(schengen_only=False) == len(HUB_AIRPORTS) - greek
+    assert hubs(schengen_only=False, allow_dest_country=True) == len(HUB_AIRPORTS) - 1  # all but SKG itself
+    status, _, body = request(server, "POST", "/api/search", {**FORM, "schengen_only": False, "hub_picks": ["IST"]})
+    assert status == 200 and json.loads(body)["hubs"] == 1
+    status, _, body = request(server, "POST", "/api/search", {**FORM, "via": "TR"})
+    assert status == 400 and "not a Schengen country" in json.loads(body)["error"]
 
 
 def test_search_round_trip_and_exports(server):

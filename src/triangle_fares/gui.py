@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import __version__
-from .airports import CITY_GROUPS, SCHENGEN_AIRPORTS, city_name
+from .airports import CITY_GROUPS, COUNTRY_NAMES, HUB_AIRPORTS, SCHENGEN_AIRPORTS, city_name
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
@@ -207,6 +207,20 @@ def _text(value: Any, default: str = "") -> str:
     return text
 
 
+def _hub_picks(value: Any) -> str | None:
+    """Hubs ticked in the GUI's any-hub checklist: a list of airport codes (empty = all)."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, list) or len(value) > 500:
+        raise InvalidSearch("Hub list: expected a list of airport codes")
+    codes = []
+    for item in value:
+        if not isinstance(item, str) or not re.fullmatch(r"[A-Za-z]{3}", item):
+            raise InvalidSearch(f"Hub list: {item!r} is not an airport code")
+        codes.append(item.upper())
+    return ",".join(codes) or None
+
+
 def params_from_json(d: dict[str, Any]) -> SearchParams:
     depart = (_date(d.get("depart_from"), "Outbound from", True), _date(d.get("depart_to"), "Outbound to", True))
     ret = None
@@ -216,6 +230,9 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
     if not re.fullmatch(r"[A-Z]{3}", currency):
         raise InvalidSearch("Currency: use a 3-letter code like GBP or EUR")
     allow_change = d.get("airport_change_allowed", True)
+    # Ticked (default) = Schengen hubs, narrowed by the "Only these hubs" text. Unticked = any hub,
+    # chosen from the checklist; nothing ticked there means every hub in the table.
+    any_hub = not d.get("schengen_only", True)
     return SearchParams(
         depart=depart,  # type: ignore[arg-type]
         ret=ret,  # type: ignore[arg-type]
@@ -225,8 +242,10 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
             _int(d.get("stay_min"), "Days at hub (min)", 0, 0, 14),
             _int(d.get("stay_max"), "Days at hub (max)", 2, 0, 14),
         ),  # type: ignore[arg-type]
-        via=_text(d.get("via")) or None,
+        via=_hub_picks(d.get("hub_picks")) if any_hub else (_text(d.get("via")) or None),
         exclude=_text(d.get("exclude")),
+        any_hub=any_hub,
+        allow_dest_country=bool(d.get("allow_dest_country", False)),
         min_connection=_int(d.get("min_connection"), "Minimum connection", 150, 0, 24 * 60),  # type: ignore[arg-type]
         airport_change=_int(d.get("airport_change"), "Airport change", 120, 0, 24 * 60) if allow_change else None,
         one_ticket=bool(d.get("one_ticket", True)),
@@ -283,11 +302,11 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
     outbound = [option(o) for o in outcome.outbound]
     inbound = [option(o) for o in outcome.inbound] if outcome.inbound is not None else None
     airports = {
-        code: SCHENGEN_AIRPORTS[code][0]
+        code: HUB_AIRPORTS[code][0]
         for leg in legs
         for seg in leg["segs"]
         for code in (seg[0], seg[1])
-        if code in SCHENGEN_AIRPORTS
+        if code in HUB_AIRPORTS
     }
     return {
         "query": outcome.query_summary(),
@@ -319,6 +338,9 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "stay_max": 2,
         "via": "",
         "exclude": "",
+        "schengen_only": True,
+        "allow_dest_country": False,
+        "hub_picks": [],
         "min_connection": 150,
         "airport_change_allowed": True,
         "airport_change": 120,
@@ -378,8 +400,14 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
         if path == "/api/defaults":
-            hubs = [{"code": c, "city": city, "country": cc} for c, (city, cc) in SCHENGEN_AIRPORTS.items()]
-            return self._json(HTTPStatus.OK, {"form": default_form(), "hubs": hubs, "version": __version__})
+            hubs = [
+                {"code": c, "city": city, "country": cc, "schengen": c in SCHENGEN_AIRPORTS}
+                for c, (city, cc) in HUB_AIRPORTS.items()
+            ]
+            return self._json(
+                HTTPStatus.OK,
+                {"form": default_form(), "hubs": hubs, "countries": COUNTRY_NAMES, "version": __version__},
+            )
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())

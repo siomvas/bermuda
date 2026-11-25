@@ -1,8 +1,14 @@
 import pytest
 
 from triangle_fares.airports import (
+    COUNTRY_NAMES,
+    HUB_AIRPORTS,
+    NON_SCHENGEN_HUBS,
     SCHENGEN_AIRPORTS,
+    SCHENGEN_COUNTRIES,
     city_key,
+    city_name,
+    country_of,
     expand_airports,
     place_label,
     resolve_hubs,
@@ -44,3 +50,45 @@ def test_city_groups():
     assert same_city_airports("VIE") == ("VIE",)
     assert place_label("Milan") == "Milan (MXP/LIN/BGY)"
     assert place_label("VIE") == "VIE Vienna"
+
+
+def test_schengen_table_is_current():
+    # Bulgaria and Romania: full members since 1 Jan 2025. Cyprus and Ireland: still outside.
+    for code in ("SOF", "VAR", "BOJ", "OTP", "CLJ"):
+        assert SCHENGEN_AIRPORTS[code][1] in SCHENGEN_COUNTRIES
+    assert {"BG", "RO", "HR"} <= SCHENGEN_COUNTRIES
+    assert not {"CY", "IE", "GB"} & SCHENGEN_COUNTRIES
+
+
+def test_non_schengen_hub_table():
+    assert not set(NON_SCHENGEN_HUBS) & set(SCHENGEN_AIRPORTS)
+    assert not {cc for _, cc in NON_SCHENGEN_HUBS.values()} & SCHENGEN_COUNTRIES
+    wanted = {"IST", "SAW", "BEG", "TIA", "SKP", "TGD", "TIV", "SJJ", "PRN", "LCA", "PFO", "DUB", "RMO"}
+    assert wanted <= set(NON_SCHENGEN_HUBS)
+    assert list(HUB_AIRPORTS) == [*SCHENGEN_AIRPORTS, *NON_SCHENGEN_HUBS]
+    assert {cc for _, cc in HUB_AIRPORTS.values()} <= set(COUNTRY_NAMES)
+    assert country_of("IST") == "TR" and city_name("BEG") == "Belgrade" and country_of("XYZ") is None
+    assert city_key("SAW") == city_key("IST") == "Istanbul"
+
+
+def test_any_hub_mode_adds_non_schengen_hubs():
+    schengen = resolve_hubs(None, {"GR"}, {"SKG"})
+    everything = resolve_hubs(None, {"GR"}, {"SKG"}, any_hub=True)
+    assert everything[: len(schengen)] == schengen
+    assert set(everything) - set(schengen) == set(NON_SCHENGEN_HUBS)
+    assert "ATH" not in everything
+    picked = resolve_hubs("TR, BEG, AT", {"GR"}, set(), any_hub=True)
+    assert picked == ["IST", "SAW", "BEG", "VIE", "SZG", "INN", "GRZ", "LNZ"]
+    # --exclude applies after --via, with countries and airports, in either mode
+    assert resolve_hubs("TR, BEG, CY", {"GR", "CY"}, {"SAW"}, any_hub=True) == ["IST", "BEG"]
+    assert "DUB" not in resolve_hubs(None, {"IE"}, set(), any_hub=True)
+
+
+def test_country_codes_need_the_right_mode():
+    with pytest.raises(ValueError, match="not a Schengen country"):
+        resolve_hubs("TR", set(), set())
+    with pytest.raises(ValueError, match="No hub airports known in GB"):
+        resolve_hubs("GB", set(), set(), any_hub=True)
+    # Airport codes are taken as given in both modes (as before).
+    assert resolve_hubs("IST", set(), set()) == ["IST"]
+    assert resolve_hubs("XYZ", set(), set(), any_hub=True) == ["XYZ"]
