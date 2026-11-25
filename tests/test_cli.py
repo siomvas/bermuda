@@ -12,7 +12,9 @@ FLIGHTS = [
     leg("VIE", "SKG", "2026-12-20 18:35", "2026-12-20 21:25", 119, "FR 180"),
     leg("SKG", "BGY", "2027-01-09 11:30", "2027-01-09 12:40", 88, "FR 412"),
     leg("MXP", "STN", "2027-01-09 17:55", "2027-01-09 19:00", 16, "FR 8317"),
-    leg("BGY", "SKG", "2026-12-21 09:00", "2026-12-21 12:00", 15, "FR 1"),  # BGY reachable, but no London->BGY
+    leg(
+        "BGY", "SKG", "2026-12-21 09:00", "2026-12-21 12:00", 15, "FR 1"
+    ),  # A flight from BGY, but no flight London->BGY.
 ]
 
 
@@ -29,7 +31,7 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
     ])  # fmt: skip
     assert code == 0
     printed = capsys.readouterr().out
-    assert "Cheapest round trip: £346" in printed
+    assert "Lowest-price round trip: £346" in printed
 
     rows = list(csv.DictReader(out_csv.open()))
     assert {(r["direction"], r["total"], r["hub"]) for r in rows} == {
@@ -40,7 +42,7 @@ def test_cli_end_to_end(monkeypatch, tmp_path, capsys):
     assert doc["cheapest_round_trip"]["total"] == 346
     assert "ATH" not in doc["query"]["hubs"]
 
-    # Second run is served entirely from the cache.
+    # The second search uses only the cache.
     backend.queries.clear()
     assert (
         cli.main(["--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--cache-file", str(tmp_path / "c.sqlite3")])
@@ -60,7 +62,7 @@ def test_cli_cabin_bag_flag(monkeypatch, tmp_path, capsys):
     assert cli.main([*args, "--cabin-bag", "--json", str(out_json)]) == 0
     assert made[-1]["cabin_bag"] is True
     printed = capsys.readouterr().out
-    assert "with cabin bag" in printed and "including a cabin bag" in printed
+    assert "with cabin bag" in printed and "with a cabin bag; checked bags cost more" in printed
     assert json.loads(out_json.read_text())["query"]["cabin_bag"] is True
     assert cli.main(args) == 0
     assert made[-1]["cabin_bag"] is False
@@ -72,7 +74,7 @@ def test_cli_rejects_bad_dates(capsys):
 
 
 def _on(itin, flight, airline):
-    """The same itinerary flown by another airline."""
+    """Return the same itinerary on a different airline."""
     segs = tuple(replace(s, flight=flight, airline=airline) for s in itin.segments)
     return replace(itin, segments=segs, airline=airline)
 
@@ -87,8 +89,8 @@ def test_drop_airlines_matches_codes_and_names():
     options = [a, b, lh]
     assert service.drop_airlines(options, ["FR"]) == [b, lh]
     assert service.drop_airlines(options, ["easyjet"]) == [a, lh]
-    assert service.drop_airlines(options, ["Wizz"]) == [lh]  # whole words of the name
-    assert service.drop_airlines(options, ["izz"]) == options  # ...not fragments
+    assert service.drop_airlines(options, ["Wizz"]) == [lh]  # Full words of the name.
+    assert service.drop_airlines(options, ["izz"]) == options  # ...not parts of words.
     assert service.drop_airlines(options, ["lh", "Ryanair"]) == [b]
     matched: set[str] = set()
     assert service.drop_airlines(options, ["Aegean", "u2"], matched) == [a, lh] and matched == {"u2"}
@@ -121,7 +123,7 @@ def test_cli_exclude_airline(monkeypatch, tmp_path, capsys):
     assert doc["query"]["excluded_airlines"] == ["FR", "Nowhere Air"]
     printed = capsys.readouterr().out
     assert "no FR, Nowhere Air" in printed
-    assert "matched no results" in printed and "Nowhere Air" in printed
+    assert "are not in the results" in printed and "Nowhere Air" in printed
 
     assert cli.main([*args, "--exclude-airline", "ryanair,easyJet", "--json", str(out_json)]) == 0
     assert json.loads(out_json.read_text())["outbound"] == []
@@ -137,15 +139,15 @@ def test_cli_time_limits(monkeypatch, tmp_path, capsys):
         "--stay", "0-2", "--cache-file", str(tmp_path / "c.sqlite3"),
     ]  # fmt: skip
 
-    # STN 19:40 is after 19:00 and SKG 21:25 is before 22:00; MXP->STN lands 19:00.
+    # STN 19:40 is after 19:00, and SKG 21:25 is before 22:00. MXP->STN lands at 19:00.
     assert cli.main([*base, "--out-leave-after", "19:00", "--out-land-by", "22:00", "--back-land-by", "7pm"]) == 0
     printed = capsys.readouterr().out
     assert "times out: leave after 19:00, land by 22:00 · back: land by 19:00" in printed
-    assert "Cheapest round trip: £346" in printed
+    assert "Lowest-price round trip: £346" in printed
 
     assert cli.main([*base, "--out-leave-after", "20:00", "--back-land-by", "18:30"]) == 0
     printed = capsys.readouterr().out
-    assert "No outbound options found" in printed and "No return options found" in printed
+    assert "found no outbound options" in printed and "found no return options" in printed
 
 
 def test_cli_rejects_bad_times(capsys):

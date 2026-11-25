@@ -24,7 +24,7 @@ A = leg("STN", "BGY", "2026-12-19 08:15", "2026-12-19 11:10", 79)
 
 
 def test_same_day_needs_min_connection():
-    tight = leg("BGY", "SKG", "2026-12-19 13:00", "2026-12-19 16:10", 40)  # 1h50 after landing
+    tight = leg("BGY", "SKG", "2026-12-19 13:00", "2026-12-19 16:10", 40)  # 1h50 after the landing
     ok = leg("BGY", "SKG", "2026-12-19 14:00", "2026-12-19 17:10", 45)  # 2h50
     options = build_options(result([A], [tight, ok]), DAYS, rules())
     assert [o.price for o in options] == [124]
@@ -42,7 +42,9 @@ def test_multi_day_stays_respect_range():
 
 
 def test_airport_change_within_city_needs_buffer():
-    mxp_tight = leg("MXP", "SKG", "2026-12-19 14:00", "2026-12-19 17:00", 20)  # 2h50: enough for same airport only
+    mxp_tight = leg(
+        "MXP", "SKG", "2026-12-19 14:00", "2026-12-19 17:00", 20
+    )  # 2h50: sufficient only for the same airport
     mxp_ok = leg("MXP", "SKG", "2026-12-19 16:00", "2026-12-19 19:00", 25)  # 4h50 >= 150 + 120 min
     options = build_options(result([A], [mxp_tight, mxp_ok]), DAYS, rules())
     assert [o.price for o in options] == [104]
@@ -156,7 +158,7 @@ def test_night_landing_rule_applies_to_the_return_and_one_ticket():
 EARLY = leg("STN", "BGY", "2026-12-19 06:10", "2026-12-19 09:05", 30)
 ON_TIME = leg("BGY", "SKG", "2026-12-19 14:00", "2026-12-19 17:00", 40)  # lands 17:00
 LATE = leg("BGY", "SKG", "2026-12-19 21:00", "2026-12-19 23:30", 20)  # lands 23:30
-AFTER_MIDNIGHT = leg("BGY", "SKG", "2026-12-19 22:00", "2026-12-20 00:45", 10)  # lands 00:45 next day
+AFTER_MIDNIGHT = leg("BGY", "SKG", "2026-12-19 22:00", "2026-12-20 00:45", 10)  # lands at 00:45 on the next day
 
 
 def _second_legs(options):
@@ -176,13 +178,13 @@ def test_time_limits_apply_to_first_takeoff_and_final_landing():
     options = build_options(res, DAYS, rules(), times=TimeLimits(leave_after=time(7), land_by=time(23, 30)))
     assert _second_legs(options) == {("08:15", "17:00"), ("08:15", "23:30")}
 
-    # A land-by time after midnight allows late evening and early-hours landings up to it.
+    # A land-by time after midnight accepts landings late in the evening and early in the night, up to that time.
     options = build_options(res, DAYS, rules(), times=TimeLimits(leave_after=time(7), land_by=time(1)))
     assert _second_legs(options) == {("08:15", "17:00"), ("08:15", "23:30"), ("08:15", "00:45")}
 
 
 def test_time_limits_ignore_the_hub_legs_and_cover_one_ticket():
-    # Leaving the hub at 06:00 is fine with leave_after=07:00: only the first take-off counts.
+    # With leave_after=07:00, a departure from the hub at 06:00 is correct: only the first takeoff counts.
     early_onward = leg("BGY", "SKG", "2026-12-20 06:00", "2026-12-20 08:30", 25)
     options = build_options(result([A], [early_onward]), DAYS, rules(), times=TimeLimits(leave_after=time(7)))
     assert [o.legs[1] for o in options] == [early_onward]

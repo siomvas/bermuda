@@ -1,4 +1,4 @@
-"""One search, end to end: shared by the CLI and the GUI."""
+"""Run one full search. The CLI and the GUI use this module."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range
 
 
 class InvalidSearch(ValueError):
-    """User input that can't be searched (message is shown as-is)."""
+    """The search input is not valid. Bermuda shows the message to the user without changes."""
 
 
 @dataclass
@@ -28,23 +28,25 @@ class SearchParams:
     origin: str = "LON"
     dest: str = "SKG"
     stay: tuple[int, int] = (0, 2)
-    via: str | None = None  # hubs: airports and/or country codes; None = every Schengen airport
+    via: str | None = None  # Hubs: airport codes and country codes. None: all Schengen airports.
     exclude: str = ""
-    exclude_airlines: str = ""  # comma-separated IATA codes and/or names, e.g. "FR, Wizz Air"
-    any_hub: bool = False  # lift the Schengen restriction: hubs from both tables, or any --via code
-    allow_dest_country: bool = False  # allow hubs in the destination's country (e.g. ATH for SKG)
-    min_connection: int = 150  # minutes
-    airport_change: int | None = 120  # extra minutes to switch airports in a city; None = never
+    exclude_airlines: str = ""  # IATA codes and names, with commas between them. For example: "FR, Wizz Air".
+    any_hub: bool = False  # Do not limit the hubs to the Schengen area: use the two tables, or any --via code.
+    allow_dest_country: bool = False  # Use hubs in the country of the destination (for example, ATH for SKG).
+    min_connection: int = 150  # In minutes.
+    airport_change: int | None = (
+        120  # Extra minutes to go to a different airport in the city. None: do not change airports.
+    )
     one_ticket: bool = True
     arrive_by: date | None = None
     back_by: date | None = None
-    # Time of day (local), None = any: first take-off no earlier than, final landing no later than.
+    # Local time of day. None: no limit. The first takeoff is not earlier, and the last landing is not later.
     out_leave_after: time | None = None
     out_land_by: time | None = None
     back_leave_after: time | None = None
     back_land_by: time | None = None
     max_price: int | None = None
-    cabin_bag: bool = False  # only fares whose price includes a carry-on (cabin) bag
+    cabin_bag: bool = False  # Only fares with a cabin bag in the price.
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
@@ -58,7 +60,7 @@ class SearchParams:
 
 @dataclass
 class Plan:
-    """Params resolved into concrete airports and days."""
+    """The search parameters, changed into airports and days."""
 
     origins: list[str]
     dests: list[str]
@@ -109,7 +111,7 @@ def _split_exclusions(spec: str) -> tuple[set[str], set[str]]:
 
 
 def airline_tokens(spec: str) -> list[str]:
-    """``"FR, Wizz Air"`` -> ``["FR", "Wizz Air"]`` (commas only: names can contain spaces)."""
+    """Divide ``"FR, Wizz Air"`` into ``["FR", "Wizz Air"]``. Only commas divide, because names can contain spaces."""
     return [t.strip() for t in spec.split(",") if t.strip()]
 
 
@@ -118,7 +120,7 @@ def _words(text: str) -> str:
 
 
 def flies(segment: Segment, token: str) -> bool:
-    """Is this flight on the airline ``token``: its IATA code (``FR``) or whole words of its name (``wizz``)."""
+    """Return True if this flight is on the airline ``token``: its IATA code (``FR``) or full words of its name (``wizz``)."""
     if segment.flight.split(" ", 1)[0].upper() == token.strip().upper():
         return True
     words = _words(token)
@@ -126,7 +128,7 @@ def flies(segment: Segment, token: str) -> bool:
 
 
 def drop_airlines(options: Sequence[Option], tokens: Sequence[str], matched: set[str] | None = None) -> list[Option]:
-    """Options with no flight on any of ``tokens``; tokens that hit something are added to ``matched``."""
+    """Return the options with no flight on the airlines in ``tokens``. Add each token that matches a flight to ``matched``."""
     kept = []
     for option in options:
         hits = {t for t in tokens for s in option.segments if flies(s, t)}
@@ -140,22 +142,22 @@ def drop_airlines(options: Sequence[Option], tokens: Sequence[str], matched: set
 def resolve(params: SearchParams) -> Plan:
     first, last = params.depart
     if last < first:
-        raise InvalidSearch("Outbound range ends before it starts")
+        raise InvalidSearch("The outbound date range ends before it starts")
     if params.ret:
         if params.ret[1] < params.ret[0]:
-            raise InvalidSearch("Return range ends before it starts")
+            raise InvalidSearch("The return date range ends before it starts")
         if params.ret[0] <= first:
             raise InvalidSearch("Return dates must be after the outbound dates")
     lo, hi = params.stay
     if lo < 0 or hi < lo:
-        raise InvalidSearch("Days at hub: minimum must be 0 or more and not above the maximum")
+        raise InvalidSearch("Days at the hub: the minimum must be 0 or more, and not more than the maximum")
     if hi > 14:
-        raise InvalidSearch("Days at hub: at most 14")
+        raise InvalidSearch("Days at the hub: the maximum is 14")
 
     origins = expand_airports(params.origin)
     dests = expand_airports(params.dest)
     if not origins or not dests:
-        raise InvalidSearch("Enter origin and destination airports")
+        raise InvalidSearch("Enter the origin airport and the destination airport")
     ex_countries, ex_airports = _split_exclusions(params.exclude)
     if not params.allow_dest_country:
         ex_countries |= {c for c in (country_of(d) for d in dests) if c}
@@ -165,13 +167,13 @@ def resolve(params: SearchParams) -> Plan:
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     if not hubs:
-        raise InvalidSearch("No hub airports left after exclusions")
+        raise InvalidSearch("After the exclusions, there are no hub airports")
     notes = []
     if params.any_hub:
         if odd := unknown_hubs(hubs):
-            notes.append(f"Not in the hub table (used anyway): {', '.join(odd)}")
+            notes.append(f"Not in the hub table (Bermuda uses them): {', '.join(odd)}")
     elif odd := non_schengen(hubs):
-        notes.append(f"Not in the Schengen table (used anyway): {', '.join(odd)}")
+        notes.append(f"Not in the Schengen table (Bermuda uses them): {', '.join(odd)}")
     return Plan(
         origins=origins,
         dests=dests,
@@ -184,7 +186,7 @@ def resolve(params: SearchParams) -> Plan:
 
 
 def time_limits(params: SearchParams) -> tuple[TimeLimits, TimeLimits]:
-    """(outbound, return) time-of-day limits."""
+    """Return the limits for the time of day: (outbound, return)."""
     return (
         TimeLimits(params.out_leave_after, params.out_land_by),
         TimeLimits(params.back_leave_after, params.back_land_by),
@@ -208,7 +210,10 @@ def run_search(
     backend: SearchBackend | GoogleFlights | None = None,
     plan: Plan | None = None,
 ) -> SearchOutcome:
-    """Fetch (or reuse cached) flights and build options. Raises RateLimited/ConsentRequired/Cancelled."""
+    """Read the flights from Google or from the cache, and make the options.
+
+    Raises RateLimited, ConsentRequired or Cancelled.
+    """
     plan = plan or resolve(params)
     reporter = reporter or NullReporter()
     backend = backend or make_backend(params)
@@ -272,7 +277,9 @@ def run_search(
         outbound = drop_airlines(outbound, airlines, matched)
         inbound = drop_airlines(inbound, airlines, matched) if inbound is not None else None
         if missing := [t for t in airlines if t not in matched]:
-            warnings.append(f"Excluded airline matched no results (check the spelling): {', '.join(missing)}")
+            warnings.append(
+                f"These excluded airlines are not in the results (make sure that the spelling is correct): {', '.join(missing)}"
+            )
     return SearchOutcome(
         params=params,
         plan=plan,

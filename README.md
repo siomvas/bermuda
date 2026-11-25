@@ -1,229 +1,300 @@
 # Bermuda
 
-Find the cheapest way to fly **A → B and back, always passing through a Schengen hub**:
+Bermuda finds the lowest price for a return trip from A to B through a hub in the Schengen area.
 
 ```
-London ──► Schengen hub ──► SKG        (stay 0–2 days at the hub)
+London ──► Schengen hub ──► SKG        (0–2 days at the hub)
 London ◄── Schengen hub ◄── SKG
 ```
 
-You enter and leave the Schengen area in a country other than the destination's.
-Flights between the hub and SKG are internal Schengen flights. By default no hub is
-in the destination's country, so for SKG no Greek airport is ever used as the connection.
+On this route, you enter and leave the Schengen area in a country that is not the country of
+your destination. The flights between the hub and SKG are internal Schengen flights.
+By default, Bermuda does not use a hub in the country of the destination.
+Thus, for SKG, Bermuda does not use an airport in Greece as a hub.
 
-Schengen hubs are the default. You can lift that restriction (GUI: untick **Schengen hubs
-only**; command line: `--any-hub`) to also use a curated set of non-Schengen hubs such as
-Istanbul, Belgrade, Tirana, Skopje, Larnaca or Dublin, and separately allow hubs in the
-destination's country (**Allow hubs in the destination's country**, `--allow-dest-country`).
+Bermuda examines two types of trip in each direction:
 
-For each direction it considers:
+- **Two tickets (self-transfer):** a nonstop flight to the hub, then a different nonstop flight
+  from the hub. The second flight leaves on the same day or after 1 or more nights at the hub.
+- **One ticket:** one booking with one connection at a hub. Example: LGW → CGN → SKG with Eurowings.
 
-- **2 tickets (self-transfer):** a nonstop to the hub, then a separate nonstop onward,
-  same day or after 1–N nights at the hub.
-- **1 ticket:** a single booking with exactly one connection at a Schengen hub, e.g.
-  LGW → CGN → SKG on Eurowings.
+The prices come from Google Flights. Google Flights shows low-cost airlines (Ryanair, easyJet,
+Wizz Air) and full-service airlines. You do not need an API key.
 
-Prices come from Google Flights, which covers low-cost carriers (Ryanair, easyJet, Wizz)
-as well as full-service ones. No API key is needed.
+> **CAUTION:** Bermuda reads the public web pages of Google Flights. It does not use an official
+> API. Google can change these pages at any time, and then Bermuda can stop. Google can also
+> block your IP address if you send too many requests. Make sure that your use of Bermuda obeys
+> the Google Terms of Service. Bermuda is not a Google product, and Google does not support it.
+
+## Hub modes
+
+By default, Bermuda uses only hubs in the Schengen area. You can change this:
+
+- To also use hubs out of the Schengen area, clear **Schengen hubs only** in the GUI, or use
+  `--any-hub` on the command line. Bermuda then also uses hubs such as Istanbul, Belgrade,
+  Tirana, Skopje, Larnaca and Dublin.
+- To also use hubs in the country of the destination, select
+  **Allow hubs in the destination's country** in the GUI, or use `--allow-dest-country`.
+
+> **NOTE:** With a hub out of the Schengen area, you enter the Schengen area at the destination.
+> For example, the flight Istanbul → SKG lands in Greece. For this reason, `--any-hub` is not the default.
 
 ## Install
 
-Python 3.10+.
+You must have Python 3.10 or later.
+
+To install the commands `bermuda` and `bermuda-gui` with [uv](https://docs.astral.sh/uv/), do this command:
 
 ```bash
-git clone https://github.com/siomvas/bermuda.git && cd bermuda
-uv sync            # or: python -m venv .venv && .venv/bin/pip install -e .
+uv tool install git+https://github.com/siomvas/bermuda
 ```
 
-## GUI
+To work on the code, clone the repository and install the dependencies:
 
 ```bash
-uv run bermuda-gui
+git clone https://github.com/siomvas/bermuda.git
+cd bermuda
+uv sync
 ```
 
-This opens the app in your browser at `http://127.0.0.1:8765`. It is a small local web page
-served by Python's standard library: no extra dependencies, and nothing is exposed beyond
-your machine. Stop it with Ctrl-C in the terminal.
-
-![bermuda GUI](docs/gui.png)
-
-- The form is prefilled with the next Christmas trip and remembers what you last searched.
-  Leave both date ranges set for a round trip, or untick **Return trip** for one way.
-- **Hubs**: **Schengen hubs only** is ticked by default and behaves as before. "Only these hubs"
-  narrows it (airports or countries, e.g. `DE, AT, MIL`). Untick it to pick hubs from a
-  checklist of every known hub, grouped by country with the non-Schengen ones first. A filter
-  box and a tick-the-whole-country box help. If you tick nothing, every hub in the list is
-  searched. **Allow hubs in the destination's country** adds e.g. Athens for SKG (never SKG
-  itself). **Never use these hubs** applies in both modes.
-- **More options** has "land by" dates, flight times (leave after and land by, for each
-  direction), connection times, max price, **Cabin suitcase in the price**, currency and
-  passengers. These are the same settings as the command-line flags below.
-- Results have four tabs:
-  - **Outbound** and **Return** list the options. Filter by hub, date, days at the hub,
-    ticket type or max price, and sort by price, departure time or duration.
-  - **By hub** shows the cheapest option through each hub. Click a row to see its flights.
-  - **By date** is a grid of outbound date × return date. Click a cell to show that trip at the top.
-- Two dropdown checklists in the results toolbar apply to every tab, and to the cheapest trip at the top:
-  - **Leave from** / **Land back at** picks the London airports. One choice covers both directions:
-    the airport you leave from on the Outbound tab and the one you land at on the Return tab. It only
-    works when you search from a city code such as `LON`, and is greyed out for a single airport.
-  - **Airlines** lists every airline in the results. Untick one (e.g. Ryanair) to hide every option
-    with a flight on it.
-- The **ⓘ** icons explain one-ticket connections (in **More options**) and what
-  **One row per date, hub and stay** hides.
-- Flight numbers link to the matching Google Flights search. **CSV** / **JSON** at the bottom
-  download every option.
-- A first search takes a few minutes, with progress shown as it runs. After that, results are
-  cached for 6 hours, so changing stays, dates within the same range, or filters is instant.
-
-## Command line
+In a clone, put `uv run` before each command, for example `uv run bermuda-gui`.
+Without uv, use a virtual environment and pip:
 
 ```bash
-uv run bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
+python3 -m venv .venv
+.venv/bin/pip install -e .
 ```
 
-- `--from LON` covers all six London airports (LHR LGW STN LTN LCY SEN). This is the default.
-- `--depart` is the date range for leaving London. `--return` is the date range for leaving SKG.
-- `--stay 0-2` is the number of calendar days at the hub: 0 is a same-day connection, 2 is two nights.
-  Landing at the hub between 00:00 and 05:59 counts as arriving the evening before, because you
-  spend that night there. Leave STN Wed 22:30, land MLA Thu 01:40, fly on Fri: 2 nights. Land at
-  01:00 and fly on at 18:00 the same day: 1 night, not a same-day connection. This works the same
-  way on the return.
-- Because of the stopover you can land after the date range ends. Leaving SKG on 15 Jan with
-  2 nights at the hub gets you home on 17 or 18 Jan. Use `--back-by "15 Jan"` to set the latest
-  date you land home, and `--arrive-by "23 Dec"` to set the latest date you reach SKG.
-- Flight times are optional limits by time of day, in each airport's local time:
+## Use the GUI
 
-  ```bash
-  uv run bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" \
-    --out-leave-after 07:00 --out-land-by 23:00 --back-leave-after 10:00 --back-land-by 22:00
-  ```
+1. Start the GUI:
 
-  `--out-leave-after` and `--out-land-by` cover the outbound: leave London no earlier than 07:00,
-  land in SKG no later than 23:00. `--back-leave-after` and `--back-land-by` cover the return.
-  They apply to the first take-off and the final landing only. The flights at the hub keep the
-  connection rules below. A landing between 00:00 and 05:59 counts as later than 23:59, so
-  `--out-land-by 23:00` also rules out landing at 00:45, and `--out-land-by 01:00` allows it.
-  Times can be written `07:00`, `7:30`, `0730` or `10pm`.
+   ```bash
+   bermuda-gui
+   ```
 
-Output, cheapest first:
+2. Bermuda opens the GUI in your browser at `http://127.0.0.1:8765`.
+3. To stop the GUI, push Ctrl-C in the terminal.
 
-1. **Outbound**, the cheapest options, one row per date × hub × stay length × ticket type.
-   `--all-rows` shows every flight time.
-2. **Return**, the same.
-3. **Cheapest per hub**, for both directions.
-4. **Cheapest round trip by date**, a grid of outbound date × return date.
-5. The single cheapest round trip, spelled out.
+The GUI is a small local web page. It uses only the Python standard library.
+Other computers cannot connect to it.
 
-Flight numbers are clickable links to the Google Flights page, in terminals that support links.
-`--csv trips.csv` and `--json trips.json` save every option, not just the top rows.
+![The Bermuda GUI](docs/gui.png)
 
-### Useful options
+### The search form
 
-| Option | What it does |
+- Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
+- For a return trip, set the two date ranges. For a one-way trip, clear **Return trip**.
+- **Hubs:**
+  - **Schengen hubs only** is selected by default.
+  - **Only these hubs** limits the search to some airports or countries, for example `DE, AT, MIL`.
+  - Clear **Schengen hubs only** to select hubs from a list of all known hubs. The list shows
+    the hubs by country. The hubs out of the Schengen area are first. Use the filter box to find
+    a hub. Use the box of a country to select all hubs in that country. If you select no hub,
+    Bermuda uses all hubs in the list.
+  - **Allow hubs in the destination's country** adds hubs such as Athens for SKG.
+    Bermuda never uses the destination airport as a hub.
+  - **Never use these hubs** applies in the two modes.
+- **More options** contains these settings: the "land by" dates, the flight times, the connection
+  times, the maximum price, **Cabin suitcase in the price**, the currency and the number of adults.
+  The command line has the same settings.
+
+### The results
+
+- The results have four tabs:
+  - **Outbound** and **Return** show the options. You can filter them by hub, date, days at the
+    hub, ticket type and maximum price. You can sort them by price, departure time or travel time.
+  - **By hub** shows the option with the lowest price through each hub. Click a row to see its flights.
+  - **By date** shows a grid of outbound dates and return dates. Click a cell to show that trip at the top.
+- Two dropdown lists with check boxes apply to all tabs and to the trip at the top:
+  - **Leave from** (on the **Return** tab: **Land back at**) selects the airports of your home city.
+    It applies to the departure airport of the outbound trip and to the arrival airport of the
+    return trip. It operates only when you search from a city code such as `LON`.
+  - **Airlines** shows all airlines in the results. Clear an airline (for example, Ryanair) to
+    hide all options with a flight on that airline.
+- The **ⓘ** buttons give an explanation of one-ticket connections and of
+  **One row per date, hub and stay**.
+- Each flight number is a link to the related search in Google Flights.
+- To download all options, use **CSV** or **JSON** at the bottom of the page.
+- The first search can take some minutes. The page shows the progress. Bermuda keeps the pages
+  from Google in a cache for 6 hours. Thus a new search with different filters, stays or dates
+  in the same range is immediate.
+
+## Use the command line
+
+```bash
+bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
+```
+
+- `--from LON` includes the six London airports (LHR, LGW, STN, LTN, LCY, SEN). This is the default.
+- `--depart` is the range of dates to leave home. `--return` is the range of dates to leave the destination.
+- `--stay 0-2` is the number of days at the hub. 0 is a connection on the same day. 2 is two nights.
+
+**Night landings:** If you land at the hub between 00:00 and 05:59, Bermuda counts that night
+as a night at the hub. The rule also applies to the return. Examples:
+
+- You leave STN on Wednesday at 22:30, land at MLA on Thursday at 01:40, and leave MLA on Friday.
+  This is 2 nights.
+- You land at 01:00 and leave at 18:00 on the same day. This is 1 night, not a connection on the same day.
+
+**Land-by dates:** Because of the stop at the hub, you can land after the end of the date range.
+For example, you leave SKG on 15 January and stay 2 nights at the hub. You then land at home on
+17 or 18 January.
+
+- To set the latest date to land at home, use `--back-by "15 Jan"`.
+- To set the latest date to arrive at SKG, use `--arrive-by "23 Dec"`.
+
+**Flight times:** These are optional limits for the time of day. They use the local time of each airport.
+
+```bash
+bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" \
+  --out-leave-after 07:00 --out-land-by 23:00 --back-leave-after 10:00 --back-land-by 22:00
+```
+
+- `--out-leave-after` and `--out-land-by` apply to the outbound trip. In this example, you leave
+  London at 07:00 or later, and you land at SKG at 23:00 or earlier.
+- `--back-leave-after` and `--back-land-by` apply to the return trip.
+- The limits apply only to the first takeoff and the last landing. The flights at the hub use
+  the connection rules.
+- A landing between 00:00 and 05:59 counts as later than 23:59. Thus `--out-land-by 23:00`
+  removes a landing at 00:45, but `--out-land-by 01:00` accepts it.
+- You can write a time as `07:00`, `7:30`, `0730` or `10pm`.
+
+### Output
+
+Bermuda shows these tables, with the lowest price first:
+
+1. **Outbound:** the options with the lowest price. Each row is one combination of date, hub,
+   stay and ticket type. To show all flight times, use `--all-rows`.
+2. **Return:** the same for the return trip.
+3. **Lowest price for each hub**, in the two directions.
+4. **Lowest-price round trip for each pair of dates:** a grid of outbound dates and return dates.
+5. The round trip with the lowest price, with all its flights.
+
+In terminals that support links, each flight number is a link to the Google Flights page.
+`--csv trips.csv` and `--json trips.json` save all options, not only the top rows.
+
+### Options
+
+| Option | Function |
 |---|---|
-| `--via DE,AT,MUC,MIL` | Only scan these hubs. Accepts country codes, airports and metro codes. Default: ~130 Schengen airports, see `--list-hubs` |
-| `--exclude IT,BVA` | Never use these as hubs. Applied after `--via`, in both hub modes. The destination's country is excluded unless `--allow-dest-country` |
-| `--any-hub` | Don't limit hubs to Schengen. Without `--via`, scans the Schengen table plus ~20 non-Schengen hubs (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO …). With `--via`, any airport or country code works, e.g. `--any-hub --via TR,BEG,DE` |
-| `--allow-dest-country` | Also allow hubs in the destination's country, e.g. ATH for SKG. The destination airport itself is never a hub |
-| `--min-connection 150` | Minimum minutes between two separate tickets on the same day (default 150) |
-| `--airport-change 120` | Extra minutes when the onward flight leaves another airport in the same city, e.g. land BGY, leave MXP (default 120). `--no-airport-change` disables this |
-| `--no-one-ticket` | Only self-transfer options |
-| `--exclude-airline FR,"Wizz Air"` | Drop every option with a flight on these airlines. IATA codes or names (whole words, any case). Repeatable |
-| `--max-price 250` | Drop options above this total, per direction |
-| `--cabin-bag` | Only fares with a cabin suitcase (large carry-on) in the price, one per adult. See [Bags](#bags) |
-| `--currency EUR`, `--adults 2` | Currency and passenger count. Prices are for all adults |
-| `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |
-| `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/bermuda/` |
+| `--via DE,AT,MUC,MIL` | Search only these hubs. You can use country codes, airport codes and metropolitan-area codes. The default is approximately 130 Schengen airports. To see them, use `--list-hubs`. |
+| `--exclude IT,BVA` | Do not use these hubs. This option applies after `--via`, in the two hub modes. Bermuda does not use the country of the destination, except with `--allow-dest-country`. |
+| `--any-hub` | Do not limit the hubs to the Schengen area. Without `--via`, Bermuda searches the Schengen table and approximately 20 hubs out of the Schengen area (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO and more). With `--via`, you can use all airport codes and country codes, for example `--any-hub --via TR,BEG,DE`. |
+| `--allow-dest-country` | Also use hubs in the country of the destination, for example ATH for SKG. Bermuda never uses the destination airport as a hub. |
+| `--min-connection 150` | The minimum number of minutes between two separate tickets on the same day (default: 150). |
+| `--airport-change 120` | Extra minutes when the next flight leaves from a different airport in the same city, for example land at BGY and leave from MXP (default: 120). To use only one airport, use `--no-airport-change`. |
+| `--no-one-ticket` | Show only self-transfer options. |
+| `--exclude-airline FR,"Wizz Air"` | Remove all options with a flight on these airlines. Use IATA codes or names (full words, upper case or lower case). You can use this option more than one time. |
+| `--max-price 250` | Remove the options with a higher total price than this, for each direction. |
+| `--cabin-bag` | Show only fares with a cabin suitcase (a large cabin bag) in the price, one for each adult. See [Bags](#bags). |
+| `--currency EUR`, `--adults 2` | The currency and the number of passengers. The prices are for all adults. |
+| `--workers 3 --interval 0.7` | The rate of requests. If Google limits the requests, decrease `--workers` or increase `--interval`. |
+| `--cache-hours 6`, `--refresh` | The cache for the Google pages is in `~/.cache/bermuda/`. |
 
-Because of the cache, you can re-run with a different `--stay`, `--min-connection`, `--top`,
-`--max-price` or flight times and get results instantly. An interrupted or rate-limited run
-picks up where it stopped. Flight times filter what Google returns rather than changing the
-query. A limit can skip some follow-up queries, though, so loosening it later may fetch a few
-more pages.
+Because of the cache, a new search with a different `--stay`, `--min-connection`, `--top`,
+`--max-price` or flight time shows the results immediately. If a search stops (for example,
+because Google limits the requests), the next search continues from that point.
+The flight times filter the results from Google. They do not change the query. But a limit can
+remove some queries that follow. Thus, if you make a limit wider, Bermuda can read some more pages.
 
-## How it works
+## How Bermuda searches
 
-1. **Scan the thin side first.** For the outbound, it asks Google for nonstop flights from
-   every candidate hub to SKG on each day you could fly onward. That's up to 10 airports per
-   query, which is Google's limit. Only ~15–20 Schengen airports fly to SKG in winter.
-2. **Then the London side**, only to the hubs found in step 1 plus same-city alternatives
-   (Milan MXP/LIN/BGY, Rome FCO/CIA, Paris CDG/ORY/BVA, Brussels BRU/CRL, …).
-3. **One-ticket connections**: London → SKG with max 1 stop, restricted to the hub list.
-4. The return works the same way, mirrored. It scans SKG → hubs first, then hubs → London
-   on exactly the days needed.
-5. Legs are joined into options: same city, a stay within `--stay`, enough connection time,
-   and within any land-by dates and flight times.
-   Outbound and return are independent tickets, so the best round trip for a pair of dates
-   is the cheapest outbound plus the cheapest return.
+1. **The side with fewer airports first.** For the outbound trip, Bermuda asks Google for the
+   nonstop flights from all possible hubs to SKG, on each day for the second flight. Each query
+   has a maximum of 10 airports, because this is the limit of Google. In winter, only
+   approximately 15 to 20 Schengen airports have flights to SKG.
+2. **Then the London side.** Bermuda searches only the hubs from step 1, and the other airports
+   in the same city (Milan MXP/LIN/BGY, Rome FCO/CIA, Paris CDG/ORY/BVA, Brussels BRU/CRL and more).
+3. **One-ticket connections.** Bermuda searches London → SKG with a maximum of 1 stop, at a hub in the hub list.
+4. **The return trip.** Bermuda uses the same procedure in the opposite direction. It searches
+   SKG → hubs first. Then it searches hubs → London, only on the necessary days.
+5. **Options.** Bermuda joins the legs into options. The two legs are in the same city, the
+   stay is in the `--stay` range, and the connection time is sufficient. The option must also
+   obey the land-by dates and the flight times.
+   The outbound trip and the return trip are separate tickets. Thus, for a pair of dates, the best
+   round trip is the lowest-price outbound option and the lowest-price return option.
 
-A full Christmas search (8 outbound days × 9 return days × 0–2 day stays × all London
-airports × 130 hubs) took 371 requests and about 7 minutes in testing. Re-runs come from the cache.
+A full search for Christmas (8 outbound days × 9 return days × stays of 0 to 2 days × all London
+airports × 130 hubs) sent 371 requests and took approximately 7 minutes. A new search uses the cache.
 
-Google returns at most 100 "other flights" per page. When that limit is hit, the query is
-split until every page is complete.
+Google shows a maximum of 100 "other flights" on each page. If a page has 100 results, Bermuda
+divides the query until each page is complete.
 
 ## Bags
 
-Google Flights' own **Bags** filter is passed through with `--cabin-bag`, or the
-**Cabin suitcase in the price** box in the GUI:
+`--cabin-bag` (in the GUI: **Cabin suitcase in the price**) uses the **Bags** filter of Google Flights.
 
-- **Cabin suitcase (large carry-on):** Google prices it for most airlines on these routes.
-  Ryanair's fee is added to the fare. Basic fares without a cabin bag (Air France, KLM,
-  Lufthansa, SWISS, Austrian, …) are replaced by the cheapest fare that includes one. Fares
-  that already include one (BA, Aegean, …) don't change. Google can't price the bag for easyJet,
-  Wizz Air, Transavia or Norwegian, so `--cabin-bag` leaves those flights out.
-- **Checked suitcase:** Google only has checked-bag fees for some carriers (e.g. US airlines).
-  On London–Europe routes it ignores the setting, so the tool can't add checked-bag fees. Check
-  them on the airline's site.
+- **Cabin suitcase (a large cabin bag):** Google gives the price with a cabin bag for most
+  airlines on these routes:
+  - Ryanair: Google adds the fee for the bag to the fare.
+  - Basic fares without a cabin bag (Air France, KLM, Lufthansa, SWISS, Austrian and more):
+    Google shows the lowest fare with a cabin bag.
+  - Fares that include a cabin bag (BA, Aegean and more): the price does not change.
+  - easyJet, Wizz Air, Transavia and Norwegian: Google cannot give a price with a bag.
+    Thus `--cabin-bag` removes these flights.
+- **Checked suitcase:** Google has fees for checked bags only for some airlines (for example,
+  US airlines). On routes between London and Europe, Google ignores this setting. Thus Bermuda
+  cannot add the fees for checked bags. Look at the website of the airline for these fees.
 
-With `--cabin-bag` the Google query is different, so it has its own cache entries and its own
-Google Flights links.
+With `--cabin-bag`, the Google query is different. Thus it has its own pages in the cache and
+its own Google Flights links.
 
-## Caveats
+## Limits
 
-- **Google Flights scraping, not an official API.** The page format can change and break the
-  parser. Any page that can't be read is saved to `~/.cache/bermuda/unreadable/`
-  (or `--debug-dir`), named by what went wrong: `verification`, `no-data`, `unparseable` or
-  `httpNNN`. Only the newest 50 are kept. If Google rate-limits (captcha page), the tool backs
-  off and then stops. Wait a while and re-run.
-- **"Verifying…" bot check.** Google sometimes answers a heavy query, such as the one-ticket
-  search from all six London airports through 130 hubs, with a bot-check page instead of
-  results, while lighter queries still work. The tool retries such a query once after a short
-  pause, then splits it into smaller queries, the same way it handles the 100-result cap.
-- **Prices are what Google shows** for the cheapest fare: typically hand luggage only on
-  low-cost airlines, with checked bags extra (see [Bags](#bags)). Always confirm on the airline's
-  site before booking.
-- **1 ticket** means Google lists the trip as a single result with one connection. That is
-  usually a through ticket, e.g. Aegean + Lufthansa or SWISS + SWISS. Google occasionally
-  combines carriers that sell separately, e.g. Transavia + KLM. Check that the booking page
-  shows one booking with a protected connection.
-- **2 tickets = self-transfer.** If the first flight is late and you miss the second, the
-  airline owes you nothing. Leave generous connections, or prefer an overnight stay.
-- Same-city airport changes (e.g. BGY → MXP) assume you can cross town within
-  `--airport-change` minutes. Check transfer times yourself.
-- The Schengen table (`src/bermuda/airports.py`) reflects membership as of late 2026,
-  including Bulgaria and Romania (full members since January 2025) and Croatia. Cyprus is
-  expected to join in 2027: until then LCA and PFO sit in the non-Schengen hub set. Both
-  tables are plain data, so edit them as needed. Internal Schengen flights still require ID,
-  and some member states temporarily reintroduce internal border checks.
-- With a non-Schengen hub you enter Schengen at the destination (e.g. Istanbul → SKG lands
-  in Greece), which is why `--any-hub` is opt-in.
+- **Bermuda reads web pages. It does not use an official API.** If Google changes its pages,
+  Bermuda can stop. Bermuda keeps each page that it cannot read in
+  `~/.cache/bermuda/unreadable/` (or in the `--debug-dir` directory). The file name shows the
+  problem: `verification`, `no-data`, `unparseable` or `httpNNN`. Bermuda keeps only the newest
+  50 files. If Google limits the requests (a captcha page), Bermuda waits and then stops.
+  Wait some minutes, and then do the search again.
+- **The "Verifying…" bot check.** Sometimes Google sends a bot-check page for a large query,
+  but not for smaller queries. An example of a large query is the one-ticket search from the six
+  London airports through 130 hubs. Bermuda sends such a query again one time, after a short
+  pause. Then it divides the query into smaller queries.
+- **The prices are the prices that Google shows** for the lowest fare. On low-cost airlines,
+  this fare usually includes only a small bag. Checked bags cost more (see [Bags](#bags)).
+  Before you book, make sure that the price is correct on the website of the airline.
+- **1 ticket** means that Google shows the trip as one result with one connection. Usually this
+  is one ticket for the full trip, for example Aegean + Lufthansa or SWISS + SWISS. Sometimes
+  Google joins airlines that sell separate tickets, for example Transavia + KLM. Make sure that
+  the booking page shows one booking with a protected connection.
+- **2 tickets is a self-transfer.** If the first flight is late and you miss the second flight,
+  the airline does not help you. Use long connection times, or stay one night at the hub.
+- For a change of airport in the same city (for example, BGY → MXP), Bermuda uses the
+  `--airport-change` time. Make sure that this time is sufficient.
+- The Schengen table (`src/bermuda/airports.py`) shows the members at the end of 2026.
+  These include Bulgaria and Romania (full members from January 2025) and Croatia.
+  Cyprus will possibly join in 2027. Until then, LCA and PFO are in the table of hubs out of the
+  Schengen area. The two tables contain only data, and you can change them.
+- On internal Schengen flights, you must have an identity document. Some member states use
+  border checks on internal borders for a limited time.
 
 ## Development
 
+To run the tests, do this command:
+
 ```bash
-uv run --group dev pytest
+uv run pytest
 ```
 
-The tests use a fake Google backend and recorded payload shapes, so they make no network calls.
+The tests use a fake Google backend and recorded data. They do not connect to the network.
+For the rules for contributions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Code map:
+The modules in `src/bermuda/` are:
 
-- `service.py`: one search end to end, shared by the CLI and the GUI
-- `gui.py` and `static/index.html`: the local web GUI, using only the standard library and vanilla JS
-- `google.py`: query encoding, page parsing and the rate-limited client
-- `search.py`: query planning, batching and splitting
-- `combine.py`: joining legs into options
-- `report.py`: tables and exports
-- `airports.py`: reference data
+- `service.py`: runs one full search. The CLI and the GUI use this module.
+- `gui.py` and `static/index.html`: the local web GUI. They use only the standard library and plain JavaScript.
+- `google.py`: encodes the queries, parses the pages and controls the rate of requests.
+- `search.py`: plans, groups and divides the queries.
+- `combine.py`: joins the legs into options.
+- `report.py`: makes the tables and the exports.
+- `airports.py`: the airport data.
+
+## License
+
+Copyright (C) 2026 Vasilis Siomos.
+
+Bermuda is free software. You can redistribute it and change it under the terms of the
+GNU General Public License, version 3 or (at your choice) any later version.
+Bermuda comes with no warranty. For the full terms, see [LICENSE](LICENSE).

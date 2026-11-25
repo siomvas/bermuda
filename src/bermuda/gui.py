@@ -1,7 +1,8 @@
-"""Lightweight local GUI: ``bermuda-gui`` serves one HTML page on 127.0.0.1 and opens it.
+"""A small local GUI. ``bermuda-gui`` serves one HTML page on 127.0.0.1 and opens it in the browser.
 
-Standard library only (http.server + threads). Searches run in a background thread;
-the page polls ``/api/job/<id>`` for progress and gets the results as compact JSON.
+The GUI uses only the standard library (http.server and threads). Each search runs in a
+background thread. The page asks ``/api/job/<id>`` for the progress at intervals, and it
+receives the results as compact JSON.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ KEEP_JOBS = 5
 
 
 class JobReporter:
-    """Collects progress from the fetcher threads for the page to poll."""
+    """Keep the progress from the fetcher threads. The page reads it at intervals."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -89,7 +90,7 @@ class Job:
     plan: Plan
     backend: Any
     reporter: JobReporter = field(default_factory=JobReporter)
-    state: str = "running"  # running | done | error | cancelled
+    state: str = "running"  # running, done, error or cancelled.
     error: str | None = None
     outcome: SearchOutcome | None = None
     result: dict[str, Any] | None = None
@@ -125,7 +126,7 @@ class App:
         params.cache_file = self.cache_file
         plan = resolve(params)
         with self._lock:
-            for job in self.jobs.values():  # one search at a time: a new one replaces the old
+            for job in self.jobs.values():  # One search at a time: a new search replaces the old search.
                 if job.state == "running":
                     self._cancel(job)
             job = Job(id=uuid.uuid4().hex[:12], params=params, plan=plan, backend=self.backend_factory(params))
@@ -169,9 +170,9 @@ class App:
             job.state = "cancelled"
         except (RateLimited, ConsentRequired) as exc:
             job.state, job.error = "error", str(exc)
-        except Exception as exc:  # show it in the page instead of dying silently
+        except Exception as exc:  # Show the error in the page. Do not stop without a message.
             traceback.print_exc()
-            job.state, job.error = "error", f"Unexpected error: {exc}"
+            job.state, job.error = "error", f"An error occurred: {exc}"
         finally:
             job.finished = job.finished or time.time()
 
@@ -182,7 +183,7 @@ class App:
 def _date(value: Any, name: str, required: bool = False) -> date | None:
     if value in (None, ""):
         if required:
-            raise InvalidSearch(f"{name} is required")
+            raise InvalidSearch(f"{name}: a value is necessary")
         return None
     try:
         return date.fromisoformat(str(value))
@@ -196,7 +197,7 @@ def _time(value: Any, name: str) -> dtime | None:
     try:
         return parse_time(str(value))
     except DateRangeError:
-        raise InvalidSearch(f"{name}: not a time ({value!r}), use HH:MM") from None
+        raise InvalidSearch(f"{name}: not a time ({value!r}). Use HH:MM.") from None
 
 
 def _int(value: Any, name: str, default: int | None, lo: int = 0, hi: int = 10_000) -> int | None:
@@ -214,16 +215,16 @@ def _int(value: Any, name: str, default: int | None, lo: int = 0, hi: int = 10_0
 def _text(value: Any, default: str = "") -> str:
     text = str(value or default).strip()
     if not re.fullmatch(r"[A-Za-z, ]*", text):
-        raise InvalidSearch(f"Use airport/country codes separated by commas, not {text!r}")
+        raise InvalidSearch(f"Use airport codes or country codes with commas between them, not {text!r}")
     return text
 
 
 def _hub_picks(value: Any) -> str | None:
-    """Hubs ticked in the GUI's any-hub checklist: a list of airport codes (empty = all)."""
+    """Return the hubs selected in the hub list of the GUI: a list of airport codes. An empty list means all hubs."""
     if value in (None, ""):
         return None
     if not isinstance(value, list) or len(value) > 500:
-        raise InvalidSearch("Hub list: expected a list of airport codes")
+        raise InvalidSearch("Hub list: the value must be a list of airport codes")
     codes = []
     for item in value:
         if not isinstance(item, str) or not re.fullmatch(r"[A-Za-z]{3}", item):
@@ -239,10 +240,10 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         ret = (_date(d.get("return_from"), "Return from", True), _date(d.get("return_to"), "Return to", True))
     currency = _text(d.get("currency"), "GBP").upper()
     if not re.fullmatch(r"[A-Z]{3}", currency):
-        raise InvalidSearch("Currency: use a 3-letter code like GBP or EUR")
+        raise InvalidSearch("Currency: use a 3-letter code, for example GBP or EUR")
     allow_change = d.get("airport_change_allowed", True)
-    # Ticked (default) = Schengen hubs, narrowed by the "Only these hubs" text. Unticked = any hub,
-    # chosen from the checklist; nothing ticked there means every hub in the table.
+    # Selected (the default): Schengen hubs, limited by the "Only these hubs" text. Clear: all hubs,
+    # from the hub list. If no hub is selected in the list, Bermuda uses all hubs in the table.
     any_hub = not d.get("schengen_only", True)
     return SearchParams(
         depart=depart,  # type: ignore[arg-type]
@@ -250,8 +251,8 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         origin=_text(d.get("origin"), "LON") or "LON",
         dest=_text(d.get("dest"), "SKG") or "SKG",
         stay=(
-            _int(d.get("stay_min"), "Days at hub (min)", 0, 0, 14),
-            _int(d.get("stay_max"), "Days at hub (max)", 2, 0, 14),
+            _int(d.get("stay_min"), "Days at the hub (minimum)", 0, 0, 14),
+            _int(d.get("stay_max"), "Days at the hub (maximum)", 2, 0, 14),
         ),  # type: ignore[arg-type]
         via=_hub_picks(d.get("hub_picks")) if any_hub else (_text(d.get("via")) or None),
         exclude=_text(d.get("exclude")),
@@ -266,7 +267,7 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         out_land_by=_time(d.get("out_land_by"), "Outbound: land by"),
         back_leave_after=_time(d.get("back_leave_after"), "Return: leave after"),
         back_land_by=_time(d.get("back_land_by"), "Return: land by"),
-        max_price=_int(d.get("max_price"), "Max price", None, 1, 100_000),
+        max_price=_int(d.get("max_price"), "Maximum price", None, 1, 100_000),
         cabin_bag=bool(d.get("cabin_bag", False)),
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
@@ -279,7 +280,7 @@ def _place(key: str) -> str:
 
 
 def serialize(outcome: SearchOutcome) -> dict[str, Any]:
-    """Compact result: shared leg table + options that reference legs by index."""
+    """Return a compact result: one table of legs, and options that refer to the legs by index."""
     legs: list[dict[str, Any]] = []
     index: dict[tuple, int] = {}
 
@@ -340,7 +341,7 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
 
 
 def default_form(today: date | None = None) -> dict[str, Any]:
-    """Prefill: the next Christmas trip (leave 15-22 Dec, come back 7-15 Jan)."""
+    """Return the default values for the form: the next Christmas trip (leave on 15-22 Dec, return on 7-15 Jan)."""
     today = today or date.today()
     year = today.year if today <= date(today.year, 12, 15) else today.year + 1
     return {
@@ -383,13 +384,13 @@ def _index_html() -> bytes:
 
 
 class Handler(BaseHTTPRequestHandler):
-    app: App  # set on the subclass created by make_server
+    app: App  # make_server sets this on the subclass that it makes.
     server_version = f"bermuda/{__version__}"
 
-    def log_message(self, format: str, *args: Any) -> None:  # keep the terminal quiet
+    def log_message(self, format: str, *args: Any) -> None:  # Do not write each request to the terminal.
         pass
 
-    # Only answer requests addressed to localhost (blocks DNS-rebinding tricks).
+    # Reply only to requests for localhost. This stops DNS-rebinding attacks.
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         return host in ("127.0.0.1", "localhost", "::1")
@@ -411,7 +412,9 @@ class Handler(BaseHTTPRequestHandler):
     def _job_or_404(self, job_id: str) -> Job | None:
         job = self.app.get(job_id)
         if job is None:
-            self._json(HTTPStatus.NOT_FOUND, {"error": "Search not found (the app may have restarted)"})
+            self._json(
+                HTTPStatus.NOT_FOUND, {"error": "Bermuda cannot find this search. Possibly the GUI started again."}
+            )
         return job
 
     def do_GET(self) -> None:
@@ -438,7 +441,7 @@ class Handler(BaseHTTPRequestHandler):
             if job is None:
                 return None
             if job.outcome is None:
-                return self._json(HTTPStatus.CONFLICT, {"error": "No results yet"})
+                return self._json(HTTPStatus.CONFLICT, {"error": "There are no results at this time"})
             o = job.outcome
             options = [*o.outbound, *(o.inbound or [])]
             name = f"trips-{'-'.join(o.plan.dests)}-{date.today().isoformat()}.{m.group(2)}"
@@ -454,9 +457,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._host_ok():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
-        # JSON-only API: a cross-site form post can't send this content type without a CORS preflight.
+        # The API accepts only JSON. A form on a different site cannot send this content type without a CORS preflight.
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
-            return self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "expected application/json"})
+            return self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "the content type must be application/json"})
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY:
             return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "request too large"})
@@ -467,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/search":
             if not isinstance(payload, dict):
-                return self._json(HTTPStatus.BAD_REQUEST, {"error": "expected an object"})
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": "the JSON must be an object"})
             try:
                 job = self.app.start(payload)
             except InvalidSearch as exc:
@@ -486,26 +489,31 @@ def make_server(app: App, port: int = 8765) -> ThreadingHTTPServer:
     except OSError:
         if port == 0:
             raise
-        return ThreadingHTTPServer(("127.0.0.1", 0), handler)  # port busy: take any free one
+        return ThreadingHTTPServer(("127.0.0.1", 0), handler)  # The port is in use. Use a free port.
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bermuda-gui", description="Open the Bermuda GUI in your browser.")
-    parser.add_argument("--port", type=int, default=8765, help="local port (default 8765; any free port if busy)")
-    parser.add_argument("--no-browser", action="store_true", help="don't open a browser window")
-    parser.add_argument("--cache-file", type=Path, help="page cache location (default: ~/.cache/bermuda)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="the local port (default: 8765). If this port is in use, the GUI uses a free port",
+    )
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    parser.add_argument("--cache-file", type=Path, help="the location of the page cache (default: ~/.cache/bermuda)")
     args = parser.parse_args(argv)
 
     app = App(cache_file=args.cache_file)
     server = make_server(app, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Bermuda GUI running at {url}  (Ctrl-C to stop)")
+    print(f"The Bermuda GUI runs at {url}. Push Ctrl-C to stop it.")
     if not args.no_browser:
         threading.Timer(0.3, webbrowser.open, args=(url,)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping.")
+        print("\nThe GUI stops.")
     finally:
         app.cancel_all()
         server.server_close()

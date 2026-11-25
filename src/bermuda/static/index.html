@@ -92,7 +92,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .filters select, .filters input { width: auto; min-width: 90px; }
 .filters label.check { flex-direction: row; color: var(--text); font-size: 14px; padding-bottom: 7px; }
 .filters input[type=checkbox] { min-width: 0; width: auto; }
-/* info tips: open on hover, keyboard focus and tap */
+/* Info tips: they open on hover, keyboard focus and tap. */
 .check-row { display: flex; align-items: center; gap: 2px; }
 .check-row label.check { margin: 6px 0; }
 .filters .check-row { padding-bottom: 5px; }
@@ -106,13 +106,13 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
   border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
 .tip { display: none; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 12px; font-size: 13px;
   line-height: 1.45; font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; text-align: left; }
-.tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* hover bridge */
+.tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* This area keeps the tip open when the pointer moves to it. */
 .tip.up::before { top: auto; bottom: -8px; }
 .tip.up, .dd-panel.up { top: auto; bottom: calc(100% + 6px); }
 .info.open .tip { display: block; }
 .tip p { margin: 0 0 6px; }
 .tip p:last-child { margin: 0; }
-/* dropdown checklists (result filters shared by every tab) */
+/* Dropdown lists with check boxes: the result filters for all tabs. */
 .dd { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .dd-head { display: flex; align-items: center; height: 17px; }
 .dd-head .info-btn { width: 18px; height: 18px; }
@@ -157,16 +157,16 @@ tr.clickable:hover td { background: var(--surface-2); }
 <body>
 <header>
   <h1>Bermuda</h1>
-  <p>Home → Schengen hub → destination and back, never entering Schengen in the destination's country.</p>
+  <p>Home → Schengen hub → destination, and back. You do not enter the Schengen area in the country of the destination.</p>
 </header>
 <main>
   <form class="panel" id="form" autocomplete="off">
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" aria-label="From" placeholder="LON" title="Origin airports or metro code (LON = all six London airports)">
+        <input type="text" name="origin" aria-label="From" placeholder="LON" title="Origin airports or a metropolitan-area code (LON = the six London airports)">
         <span class="sep">→</span>
-        <input type="text" name="dest" aria-label="To" placeholder="SKG" title="Destination airport(s)">
+        <input type="text" name="dest" aria-label="To" placeholder="SKG" title="Destination airports">
       </div>
     </fieldset>
     <fieldset>
@@ -189,11 +189,11 @@ tr.clickable:hover td { background: var(--surface-2); }
     <fieldset>
       <legend>Days at the hub</legend>
       <div class="row">
-        <input type="number" name="stay_min" min="0" max="14" aria-label="Minimum days at hub">
+        <input type="number" name="stay_min" min="0" max="14" aria-label="Minimum days at the hub">
         <span class="sep">to</span>
-        <input type="number" name="stay_max" min="0" max="14" aria-label="Maximum days at hub">
+        <input type="number" name="stay_max" min="0" max="14" aria-label="Maximum days at the hub">
       </div>
-      <small class="sub">0 = same-day connection, 2 = two nights. Landing at the hub 00:00–05:59 counts as the night before.</small>
+      <small class="sub">0 = a connection on the same day. 2 = two nights. A landing at the hub at 00:00–05:59 counts as the night before.</small>
     </fieldset>
     <fieldset>
       <legend>Hubs</legend>
@@ -201,8 +201,8 @@ tr.clickable:hover td { background: var(--surface-2); }
       <label class="check"><input type="checkbox" name="allow_dest_country"> Allow hubs in the destination's country</label>
       <div id="schengen-hubs">
         <label class="field"><span>Only these hubs</span>
-          <input type="text" name="via" placeholder="blank = all Schengen airports">
-          <small>Airports or countries, e.g. <code>DE, AT, MIL, ZRH</code></small></label>
+          <input type="text" name="via" placeholder="empty = all Schengen airports">
+          <small>Airports or countries, for example <code>DE, AT, MIL, ZRH</code></small></label>
       </div>
       <div id="any-hubs" hidden>
         <div class="row">
@@ -213,7 +213,7 @@ tr.clickable:hover td { background: var(--surface-2); }
         <small class="sub" id="hub-count"></small>
       </div>
       <label class="field"><span>Never use these hubs</span>
-        <input type="text" name="exclude" placeholder="e.g. IT, BVA"></label>
+        <input type="text" name="exclude" placeholder="for example IT, BVA"></label>
     </fieldset>
     <details>
       <summary>More options</summary>
@@ -224,43 +224,43 @@ tr.clickable:hover td { background: var(--surface-2); }
         <label><span>Back home by</span><input type="date" name="back_by"></label>
       </div>
       <div class="field">
-        <span>Flight times (blank = any)</span>
+        <span>Flight times (empty = all times)</span>
         <div class="times-grid">
           <span></span><small>Leave after</small><small>Land by</small>
           <span>Out</span>
-          <input type="time" name="out_leave_after" aria-label="Outbound: leave home no earlier than">
-          <input type="time" name="out_land_by" aria-label="Outbound: land at destination no later than">
+          <input type="time" name="out_leave_after" aria-label="Outbound: earliest time to leave home">
+          <input type="time" name="out_land_by" aria-label="Outbound: latest time to land at the destination">
           <span>Back</span>
-          <input type="time" name="back_leave_after" aria-label="Return: leave destination no earlier than">
-          <input type="time" name="back_land_by" aria-label="Return: land home no later than">
+          <input type="time" name="back_leave_after" aria-label="Return: earliest time to leave the destination">
+          <input type="time" name="back_land_by" aria-label="Return: latest time to land at home">
         </div>
-        <small>First take-off and final landing, local time. Landing 00:00–05:59 counts as later than 23:59.</small>
+        <small>The first takeoff and the last landing, in local time. A landing at 00:00–05:59 counts as later than 23:59.</small>
       </div>
-      <label class="field"><span>Minimum connection, separate tickets (min)</span>
+      <label class="field"><span>Minimum connection for separate tickets (minutes)</span>
         <input type="number" name="min_connection" min="0" max="1440" step="15"></label>
-      <label class="check"><input type="checkbox" name="airport_change_allowed"> Allow changing airports in a city</label>
-      <label class="field"><span>…extra minutes for that</span>
+      <label class="check"><input type="checkbox" name="airport_change_allowed"> Allow a change of airport in a city</label>
+      <label class="field"><span>…extra minutes for the change</span>
         <input type="number" name="airport_change" min="0" max="1440" step="15">
-        <small>e.g. land Bergamo, leave from Malpensa</small></label>
+        <small>For example, land at Bergamo and leave from Malpensa.</small></label>
       <div class="check-row">
         <label class="check"><input type="checkbox" name="one_ticket" aria-describedby="tip-one-ticket"> Include one-ticket connections</label>
         <div class="info"><button type="button" class="info-btn" aria-label="What is a one-ticket connection?" aria-describedby="tip-one-ticket"><span aria-hidden="true">i</span></button>
           <div class="tip" role="tooltip" id="tip-one-ticket">
-            <p><b>One ticket:</b> a single booking covers both flights, changing planes at the hub. If the first flight is late and you miss the second, getting you there is the airline's problem, and checked bags usually go straight through.</p>
-            <p><b>Two tickets</b> (self-transfer): two separate bookings. At the hub you collect your bags and check in again, and if the first flight is late, the missed connection is your risk.</p>
-            <p>Either way you enter Schengen at the hub. Untick to search two-ticket trips only.</p>
+            <p><b>One ticket:</b> one booking includes the two flights. You change aircraft at the hub. If the first flight is late and you miss the second flight, the airline must take you to your destination. Usually, the airline sends your checked bags to the destination.</p>
+            <p><b>Two tickets</b> (self-transfer): two separate bookings. At the hub, you collect your bags and check in again. If the first flight is late and you miss the connection, the airline does not help you.</p>
+            <p>With the two types, you enter the Schengen area at the hub. Clear this box to search only for trips with two tickets.</p>
           </div></div>
       </div>
       <label class="check"><input type="checkbox" name="cabin_bag"> Cabin suitcase in the price</label>
-      <small class="sub">Large carry-on, one each. Leaves out fares Google can't price with one (easyJet, Wizz Air…)</small>
+      <small class="sub">A large cabin bag for each passenger. Bermuda removes the fares that Google cannot price with a bag (easyJet, Wizz Air…).</small>
       <div class="row field">
-        <label><span>Max price per direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
+        <label><span>Maximum price for each direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
       <div class="row field">
         <label><span>Currency</span><input type="text" name="currency" maxlength="3"></label>
         <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
       </div>
-      <label class="check"><input type="checkbox" name="refresh"> Fetch fresh prices (ignore cache)</label>
+      <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
     </details>
     <div class="buttons">
       <button class="primary" type="submit" id="go">Search</button>
@@ -271,8 +271,8 @@ tr.clickable:hover td { background: var(--surface-2); }
 
   <section id="results" aria-live="polite">
     <div class="panel empty" id="intro">
-      Set your dates and press <b>Search</b>. A full Christmas search takes a few minutes the first time;
-      re-running with different filters or stay lengths is instant, because pages are cached for 6 hours.
+      Set your dates and push <b>Search</b>. The first full search for Christmas takes some minutes.
+      A new search with different filters or stays is immediate, because Bermuda keeps the pages in a cache for 6 hours.
     </div>
   </section>
 </main>
@@ -375,13 +375,13 @@ $("#stop").addEventListener("click", async () => {
 });
 function setRunning(running) {
   $("#go").disabled = running;
-  $("#go").textContent = running ? "Searching…" : "Search";
+  $("#go").textContent = running ? "Search in progress…" : "Search";
   $("#stop").hidden = !running;
 }
 
 // ------------------------------------------------------------------ hubs
-// "Schengen hubs only" ticked: the "Only these hubs" text applies, exactly as before.
-// Unticked: pick hubs from this checklist (Schengen and non-Schengen). Nothing ticked = every hub listed.
+// "Schengen hubs only" is selected: the "Only these hubs" text applies.
+// Clear: select hubs from this list (Schengen and not Schengen). No hub selected = all hubs in the list.
 const hubBoxes = () => [...document.querySelectorAll("#hub-list input[data-hub]")];
 const hubPicks = () => hubBoxes().filter(i => i.checked && !i.disabled).map(i => i.dataset.hub);
 function setHubPicks(codes) { for (const i of hubBoxes()) i.checked = codes.includes(i.dataset.hub); }
@@ -403,14 +403,14 @@ function buildHubList(hubs, countries) {
         data-search="${esc(`${h.code} ${h.city} ${cc} ${name(cc)}`.toLowerCase())}"><input type="checkbox"
         data-hub="${esc(h.code)}"><b>${esc(h.code)}</b> ${esc(h.city)}</label>`).join("")}</div></div>`).join("") + "</div>";
   };
-  $("#hub-list").innerHTML = section("Outside Schengen", false) + section("Schengen", true);
+  $("#hub-list").innerHTML = section("Not in the Schengen area", false) + section("Schengen area", true);
 }
 function syncHubs() {
   const anyHub = !form.elements.schengen_only.checked;
   $("#schengen-hubs").hidden = anyHub;
   $("#any-hubs").hidden = !anyHub;
-  // Mirror the server's rules: never the origin/destination airports, and nothing in the
-  // destination's country unless that's allowed (metro codes like MIL aren't resolved here).
+  // Use the same rules as the server: never the origin or destination airports, and no hub in the
+  // country of the destination if that is not allowed. This code does not expand metro codes such as MIL.
   const codes = el => el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
   const ends = new Set([...codes(form.elements.origin), ...codes(form.elements.dest)]);
   const destCountries = new Set(codes(form.elements.dest).map(c => hubCountry[c]).filter(Boolean));
@@ -434,8 +434,8 @@ function syncHubs() {
   for (const s of document.querySelectorAll(".hubsection")) s.hidden = !s.querySelector(".hubgroup:not([hidden])");
   const usable = hubBoxes().filter(i => !i.disabled).length, n = hubPicks().length;
   $("#hub-count").textContent = n
-    ? `${n} hub${n > 1 ? "s" : ""} ticked`
-    : `Nothing ticked: all ${usable} hubs listed are searched`;
+    ? `${n} hub${n > 1 ? "s" : ""} selected`
+    : `No hub selected: Bermuda searches all ${usable} hubs in the list`;
 }
 $("#hub-list").addEventListener("change", e => {
   const cc = e.target.dataset.group;
@@ -455,7 +455,7 @@ async function poll() {
   let status;
   try { status = await api(`/api/job/${job}`); }
   catch (err) { setRunning(false); return renderError(err.message); }
-  if (job !== state.job) return;  // a newer search replaced this one
+  if (job !== state.job) return;  // A newer search replaced this search.
   if (status.state === "running") {
     renderProgress(status);
     state.timer = setTimeout(poll, 700);
@@ -463,8 +463,8 @@ async function poll() {
   }
   setRunning(false);
   if (status.state === "done") { state.data = prepare(status.result); renderResults(); }
-  else if (status.state === "cancelled") renderError("Search cancelled. Pages fetched so far are cached, so searching again picks up where it stopped.");
-  else renderError(status.error || "Search failed");
+  else if (status.state === "cancelled") renderError("The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point.");
+  else renderError(status.error || "The search failed");
 }
 
 function renderProgress(status) {
@@ -473,7 +473,7 @@ function renderProgress(status) {
       <progress max="${p.total || 1}" value="${p.done}"></progress>
       <span>${p.done}/${p.total}</span></div>`).join("");
   const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
-  results.innerHTML = `<div class="panel"><div class="label">Searching · ${Math.round(status.elapsed)}s</div>
+  results.innerHTML = `<div class="panel"><div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
     ${phases || '<div class="sub">Starting…</div>'}${notes}</div>`;
 }
 function renderError(message) {
@@ -500,7 +500,7 @@ const place = hc => state.data.places[hc] || hc;
 const airportName = code => state.data.airports[code] || code;
 function cheapestBy(list, key) {
   const best = new Map();
-  for (const o of list) if (!best.has(key(o))) best.set(key(o), o);  // lists are cheapest-first
+  for (const o of list) if (!best.has(key(o))) best.set(key(o), o);  // The lists show the lowest price first.
   return best;
 }
 function bestPair(out, ret) {
@@ -516,32 +516,33 @@ function bestPair(out, ret) {
   return { best, cells, outDays: [...outBy.keys()].sort(), retDays: [...retBy.keys()].sort() };
 }
 // ------------------------------------------------------------------ result filters
-// Dropdown checklists shared by both direction tabs, By hub, By date and the summary. Each lists the
-// values found in the results, all ticked by default; an option is hidden if any of its values is unticked.
-// To add a filter, append { id, label(tab), help, values(option) -> [value], name(value) } to PICKERS;
-// optional: order(a, b) for the list and off() -> reason string when the filter doesn't apply to this search.
+// Dropdown lists with check boxes for the two direction tabs, By hub, By date and the summary.
+// Each list shows the values in the results. All values are selected by default.
+// If one value of an option is clear, the page hides the option.
+// To add a filter, add { id, label(tab), help, values(option) -> [value], name(value) } to PICKERS.
+// Optional: order(a, b) for the list, and off() -> a reason when the filter does not apply to this search.
 const HOME_NAMES = { LHR: "Heathrow", LGW: "Gatwick", STN: "Stansted", LTN: "Luton", LCY: "London City", SEN: "Southend" };
 const carrier = seg => seg[4].split(" ")[0];  // "FR 730" -> "FR"
 const PICKERS = [
   {
     id: "home",
     label: tab => ({ outbound: "Leave from", return: "Land back at" })[tab] || "Home airport",
-    help: "One choice for both directions: the airport you leave from on the way out and land at on the way back. Numbers are options per airport.",
+    help: "One selection for the two directions: the airport where the outbound trip starts and the return trip ends. The numbers show the options for each airport.",
     values: o => [o.dir === "outbound" ? o.segs[0][0] : o.segs[o.segs.length - 1][1]],
     name: code => HOME_NAMES[code] || airportName(code),
     order: (a, b) => state.data.query.from.indexOf(a.v) - state.data.query.from.indexOf(b.v),
     off: () => state.data.query.from.length < 2 &&
-      `You searched from ${state.data.query.from[0]} only. Search from a city code such as LON to compare its airports here.`,
+      `You searched only from ${state.data.query.from[0]}. To compare the airports of a city, search from a city code such as LON.`,
   },
   {
     id: "airline",
     label: () => "Airlines",
-    help: "Untick an airline to hide every option with a flight on it, in both directions. Numbers are options per airline.",
+    help: "Clear an airline to hide all options with a flight on that airline, in the two directions. The numbers show the options for each airline.",
     values: o => o.segs.map(carrier),
-    name: code => state.data.carriers[code] || code || "Unknown airline",
+    name: code => state.data.carriers[code] || code || "Airline not known",
   },
 ];
-function facet(f) {  // [{ v, name, n }] for every value in the results, n = options that have it
+function facet(f) {  // [{ v, name, n }] for each value in the results. n is the number of options with the value.
   if (!state.facets[f.id]) {
     const counts = new Map();
     for (const dir of ["outbound", "return"]) for (const o of state.data[dir] || []) {
@@ -553,7 +554,7 @@ function facet(f) {  // [{ v, name, n }] for every value in the results, n = opt
   return state.facets[f.id];
 }
 const keep = o => PICKERS.every(f => !state.picks[f.id].size || !f.values(o).some(v => state.picks[f.id].has(v)));
-const pool = dir => state.pools[dir] || (state.pools[dir] = (state.data[dir] || []).filter(keep));  // options left after PICKERS
+const pool = dir => state.pools[dir] || (state.pools[dir] = (state.data[dir] || []).filter(keep));  // The options that stay after the PICKERS filters.
 const activePickers = () => PICKERS.filter(f => state.picks[f.id].size);
 
 function infoTip(id, label, html) {
@@ -571,17 +572,17 @@ function picker(f, tab) {
     : off.size <= 2 && on.length > 2 ? `All but ${[...off].join(", ")}`
     : on.length <= 3 ? on.map(x => x.v).join(", ") : `${on.length} of ${items.length}`;
   return `<div class="dd${off.size ? " active" : ""}" data-dd="${f.id}">
-    <div class="dd-head"><span id="${id}-label">${esc(label)}</span>${why ? infoTip(`${id}-why`, `Why is ${label} unavailable?`, `<p>${esc(why)}</p>`) : ""}</div>
+    <div class="dd-head"><span id="${id}-label">${esc(label)}</span>${why ? infoTip(`${id}-why`, `Why is ${label} not available?`, `<p>${esc(why)}</p>`) : ""}</div>
     <button type="button" class="dd-btn" aria-expanded="false" aria-controls="${id}" aria-labelledby="${id}-label ${id}-value"${why ? ` disabled aria-describedby="${id}-why"` : ""}><span id="${id}-value">${esc(text)}</span></button>
     ${why ? "" : `<div class="dd-panel" id="${id}" role="group" aria-labelledby="${id}-label" hidden>
       <p class="sub">${esc(f.help)}</p>
-      <div class="dd-actions"><button type="button" data-set="all">Tick all</button><button type="button" data-set="none">Untick all</button></div>
+      <div class="dd-actions"><button type="button" data-set="all">Select all</button><button type="button" data-set="none">Clear all</button></div>
       <div class="dd-list">${items.map(x => `<label class="check"><input type="checkbox" value="${esc(x.v)}"${off.has(x.v) ? "" : " checked"}>
         <span>${esc(x.name)}${x.name !== x.v ? ` <span class="sub">${esc(x.v)}</span>` : ""}</span><span class="sub n">${x.n.toLocaleString()}</span></label>`).join("")}</div>
     </div>`}
   </div>`;
 }
-function applyPicks(f, focus) {  // re-render everything, then reopen the dropdown that changed
+function applyPicks(f, focus) {  // Show all again, then open the dropdown that changed.
   state.pools = {};
   state.pair = null;
   renderResults();
@@ -635,19 +636,19 @@ function renderSummary() {
   const d = state.data, el = $("#summary"), out = pool("outbound");
   const active = activePickers();
   const filters = active.length ? ` · filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))} · <a href="#" id="clear-picks">clear</a>` : "";
-  const hint = active.length ? "Try clearing the airline and airport filters." : "Try more days at the hub, more hubs or wider dates.";
+  const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
   if (!d.return) {
     const o = out[0];
-    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>cheapest one way${filters}</span></div>${tripLine("Out", o)}`
-                     : `<div class="sub">No options found${filters}. ${hint}</div>`;
+    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>lowest price, one way${filters}</span></div>${tripLine("Out", o)}`
+                     : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
   } else {
     const ret = pool("return");
     const { best } = bestPair(out, ret);
     const pair = state.pair || best;
-    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show cheapest</a>` : "cheapest round trip";
+    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show the lowest price</a>` : "lowest price for a round trip";
     el.innerHTML = pair
       ? `<div class="total">${money(pair.price)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}`
-      : `<div class="sub">No round trip found${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
+      : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
   }
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
   $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
@@ -663,9 +664,9 @@ function renderTab() {
 function options(values, selected, label) {
   return values.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(selected) ? " selected" : ""}>${esc(l ?? v)}</option>`).join("");
 }
-const DISTINCT_TIP = `<p><b>Ticked:</b> keeps only the cheapest option for each date, hub and number of nights at the hub
-  (one-ticket and two-ticket trips get a row each), so the list shows genuinely different trips.</p>
-  <p><b>Unticked:</b> shows every flight combination, such as other flight times on the same day.</p>`;
+const DISTINCT_TIP = `<p><b>Selected:</b> the list shows only the option with the lowest price for each date, hub and
+  number of nights at the hub. Trips with one ticket and trips with two tickets have different rows. Thus the list shows different trips.</p>
+  <p><b>Clear:</b> the list shows all flight combinations, for example other flight times on the same day.</p>`;
 function renderOptions(el, dir) {
   const v = state.view[dir], all = state.data[dir];
   const hubs = [...new Set(all.map(o => o.hc))].sort((a, b) => place(a).localeCompare(place(b)));
@@ -679,8 +680,8 @@ function renderOptions(el, dir) {
       <label>At hub<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
       <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
       ${pickers(dir)}
-      <label>Max price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
-      <label>Sort<select data-f="sort">${options([["price", "Cheapest"], ["depart", "Departure"], ["duration", "Shortest"]], v.sort)}</select></label>
+      <label>Maximum price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
+      <label>Sort<select data-f="sort">${options([["price", "Lowest price"], ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
       <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
         ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
     </div>
@@ -694,7 +695,7 @@ function renderOptions(el, dir) {
     v[f] = input.type === "checkbox" ? input.checked : input.value;
     v.limit = PAGE;
     renderOptions(el, dir);
-    if (input.type === "number") el.querySelector(`[data-f="${f}"]`).focus();  // keep typing after re-render
+    if (input.type === "number") el.querySelector(`[data-f="${f}"]`).focus();  // The user can continue to type.
   }));
   $("#more")?.addEventListener("click", () => { v.limit += PAGE; renderOptions(el, dir); });
 }
@@ -702,7 +703,7 @@ function renderOptions(el, dir) {
 function legCell(seg, price, link, showDate) {
   const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
   return `<div>${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
-    <div class="sub"><a href="${esc(link)}" target="_blank" rel="noopener" title="Open on Google Flights">${esc(seg[4])}</a>
+    <div class="sub"><a href="${esc(link)}" target="_blank" rel="noopener" title="Open in Google Flights">${esc(seg[4])}</a>
     ${esc(seg[5])}${price != null ? " · " + money(price) : ""}</div>`;
 }
 function row(o) {
@@ -725,7 +726,7 @@ function renderHubs(el) {
     .sort((x, y) => (x.o && x.r ? x.o.p + x.r.p : 1e9 + (x.o || x.r).p) - (y.o && y.r ? y.o.p + y.r.p : 1e9 + (y.o || y.r).p));
   const cell = o => o ? `${money(o.p)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">Cheapest option through each hub. Click a row to see its flights.</p>
+    <p class="sub">The option with the lowest price through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
       <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.o && x.r ? money(x.o.p + x.r.p) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
@@ -751,7 +752,7 @@ function renderGrid(el) {
       title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}">${c.price}</td>`;
   };
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">Cheapest round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
+    <p class="sub">The lowest-price round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
     Click a cell to see that trip at the top.</p>
     ${!cells.size ? `<div class="empty">No round trips match these filters.</div>`
     : `<div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
@@ -768,21 +769,21 @@ function renderFoot() {
   const d = state.data;
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
-    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from cache · ${d.query.hubs.length} candidate hubs
+    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache · ${d.query.hubs.length} possible hubs
     (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
-    Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (every option).</p>
-    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "including one cabin suitcase (large carry-on) each; checked bags extra" : "usually without checked bags on low-cost airlines"}.
-    <b>2 tickets</b> = self-transfer: a missed connection is not protected. <b>1 ticket</b> = one Google result; check the booking page shows a protected connection.
-    Flight numbers open the search on Google Flights.</p>`;
+    Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
+    <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
+    <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
+    Each flight number opens the search in Google Flights.</p>`;
 }
 
 // ------------------------------------------------------------------ popups: info tips and dropdown checklists
-function fit(el) {  // keep a popup inside its panel and the window: shift sideways, flip above if no room below
+function fit(el) {  // Keep a popup in its panel and in the window. Move it to the side, or above, if there is no space below.
   el.classList.remove("up");
-  el.style.left = "";  // CSS left: 0, under the anchor (a transform would still widen the page's scroll area)
+  el.style.left = "";  // CSS left: 0, below the anchor. (A transform makes the scroll area of the page wider.)
   const panel = el.closest(".panel"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   let box = { left: 0, right: vw, top: 0, bottom: vh };
-  if (panel) {  // the panel's inside, without its border and scrollbar
+  if (panel) {  // The inner area of the panel, without its border and scroll bar.
     const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
     box = { left: x, right: x + panel.clientWidth, top: y, bottom: y + panel.clientHeight };
   }
@@ -824,12 +825,12 @@ document.addEventListener("focusin", e => { const info = e.target.closest(".info
 document.addEventListener("focusout", e => {
   const info = e.target.closest(".info"), dd = e.target.closest(".dd.open");
   if (info && !info.contains(e.relatedTarget)) showTip(info, false);
-  if (dd && e.relatedTarget && !dd.contains(e.relatedTarget)) toggleDd(dd, false);  // tabbed out of the dropdown
+  if (dd && e.relatedTarget && !dd.contains(e.relatedTarget)) toggleDd(dd, false);  // The focus moved out of the dropdown.
 });
-document.addEventListener("pointerdown", e => closePopups(e.target));  // tap or click elsewhere closes
+document.addEventListener("pointerdown", e => closePopups(e.target));  // A tap or a click at a different location closes the popups.
 document.addEventListener("click", e => {
   const tipBtn = e.target.closest(".info-btn"), dd = e.target.closest(".dd");
-  if (tipBtn) {  // tap or click pins the tip open; again closes it
+  if (tipBtn) {  // A tap or a click keeps the tip open. A second tap or click closes it.
     const info = tipBtn.parentElement, pinned = info.dataset.pinned;
     showTip(info, !pinned);
     if (!pinned) info.dataset.pinned = "1"; else if (info.matches(":hover")) info.dataset.dismissed = "1";
@@ -846,7 +847,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   const dd = e.target.closest?.(".dd.open");
   for (const x of document.querySelectorAll(".info.open")) {
-    if (x.matches(":hover")) x.dataset.dismissed = "1";  // stays shut until the pointer leaves
+    if (x.matches(":hover")) x.dataset.dismissed = "1";  // It stays closed until the pointer moves away.
     showTip(x, false);
   }
   for (const x of document.querySelectorAll(".dd.open")) toggleDd(x, false);
@@ -863,7 +864,7 @@ results.addEventListener("change", e => {
 // ------------------------------------------------------------------ start
 (async function init() {
   let defaults = {};
-  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Can't reach the local server. Is bermuda-gui still running?"; }
+  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Bermuda cannot connect to the local server. Make sure that bermuda-gui runs."; }
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   fillForm({ has_return: true, ...defaults, ...saved });

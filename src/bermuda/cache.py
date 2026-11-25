@@ -1,7 +1,8 @@
-"""Tiny SQLite cache of parsed Google Flights pages, keyed by the query URL.
+"""A small SQLite cache of parsed Google Flights pages. The key of each page is its query URL.
 
-Lets you re-run with different stay lengths, sorting or filters without fetching
-everything again, and lets an interrupted (rate-limited) search resume.
+With the cache, you can do a search again with different stays, sort orders or filters.
+Bermuda does not send the same requests to Google again.
+If a search stops (for example, because Google limits the requests), the next search continues from that point.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ def default_cache_path() -> Path:
 
 
 def default_dump_dir() -> Path:
-    """Where Google pages that could not be read are kept, labelled by what went wrong."""
+    """Return the directory for the Google pages that Bermuda cannot read. Each file name shows the problem."""
     return default_cache_path().parent / "unreadable"
 
 

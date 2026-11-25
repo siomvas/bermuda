@@ -1,20 +1,20 @@
-"""Airport reference data: metro-area codes, same-city airport groups, hub candidates.
+"""Airport data: codes for metropolitan areas, airports in the same city, and possible hubs.
 
-Two hub tables:
+There are two tables of hubs:
 
-* ``SCHENGEN_AIRPORTS`` - the default hubs. Deliberately broad: when no ``--via`` list is
-  given, every airport here (minus excluded countries) is scanned for flights to/from the
-  destination, so a hub only shows up in results if it actually has a nonstop flight.
-* ``NON_SCHENGEN_HUBS`` - a curated set of airports outside Schengen that plausibly connect
-  London and the Balkans/Eastern Mediterranean. Only used with ``--any-hub`` (GUI: "Schengen
-  hubs only" unticked).
+* ``SCHENGEN_AIRPORTS``: the default hubs. This table is large on purpose. If there is no
+  ``--via`` list, Bermuda examines each airport in it (but not the excluded countries) for
+  flights to and from the destination. Thus a hub is in the results only if it has a nonstop flight.
+* ``NON_SCHENGEN_HUBS``: a selected set of airports out of the Schengen area. Each airport can
+  connect London with the Balkans or the east of the Mediterranean. Bermuda uses this table only
+  with ``--any-hub`` (in the GUI: "Schengen hubs only" is clear).
 
-Edit freely - it is plain data.
+You can change these tables. They contain only data.
 """
 
 from __future__ import annotations
 
-# Codes that expand to several airports when used with --from / --to.
+# Codes that include more than one airport, for use with --from and --to.
 METRO_CODES: dict[str, tuple[str, ...]] = {
     "LON": ("LHR", "LGW", "STN", "LTN", "LCY", "SEN"),
     "MIL": ("MXP", "LIN", "BGY"),
@@ -23,8 +23,8 @@ METRO_CODES: dict[str, tuple[str, ...]] = {
     "STO": ("ARN", "BMA", "NYO"),
 }
 
-# Airports you can reasonably change between on a stopover (same city, ground link).
-# Used when the stopover arrives at one airport and the onward flight leaves another.
+# Airports in the same city, with a ground connection between them.
+# Bermuda uses this table when you land at one airport and the next flight leaves from a different airport.
 CITY_GROUPS: dict[str, tuple[str, ...]] = {
     "Milan": ("MXP", "LIN", "BGY"),
     "Rome": ("FCO", "CIA"),
@@ -41,7 +41,7 @@ _CITY_OF: dict[str, str] = {code: name for name, group in CITY_GROUPS.items() fo
 
 
 def city_key(airport: str) -> str:
-    """Key shared by airports in the same city (the airport code itself otherwise)."""
+    """Return the same key for all airports in one city. For other airports, return the airport code."""
     return _CITY_OF.get(airport, airport)
 
 
@@ -50,17 +50,17 @@ def same_city_airports(airport: str) -> tuple[str, ...]:
 
 
 def place_label(key: str) -> str:
-    """Readable name for a city_key: "Milan (MXP/LIN/BGY)" or "VIE Vienna"."""
+    """Return a name for a city_key that persons can read: "Milan (MXP/LIN/BGY)" or "VIE Vienna"."""
     if key in CITY_GROUPS:
         return f"{key} ({'/'.join(CITY_GROUPS[key])})"
     return f"{key} {city_name(key)}"
 
 
-# IATA|City|Country (ISO 3166-1 alpha-2). Schengen members as of late 2026 (Bulgaria and
-# Romania fully since 1 Jan 2025): AT BE BG HR CZ DK EE FI FR DE GR HU IS IT LV LI LT LU MT
-# NL NO PL PT RO SK SI ES SE CH.
-# Not Schengen: UK, Ireland, Cyprus (expected to join in 2027: move LCA/PFO here when it
-# does), and everything outside the EU/EFTA.
+# IATA|City|Country (ISO 3166-1 alpha-2). The Schengen members at the end of 2026 are:
+# AT BE BG HR CZ DK EE FI FR DE GR HU IS IT LV LI LT LU MT NL NO PL PT RO SK SI ES SE CH.
+# Bulgaria and Romania are full members from 1 January 2025.
+# These are not in the Schengen area: the UK, Ireland, Cyprus and all countries out of the EU and EFTA.
+# Cyprus will possibly join in 2027. Then move LCA and PFO into this table.
 _SCHENGEN_RAW = """
 VIE|Vienna|AT
 SZG|Salzburg|AT
@@ -202,8 +202,8 @@ LUG|Lugano|CH
 """
 
 
-# Not Schengen: hub candidates for --any-hub. Each has flights to London and is a plausible
-# place to connect to SKG/the Balkans; the scan drops any that don't fly the route.
+# Possible hubs for --any-hub, out of the Schengen area. Each airport has flights to London and
+# can connect to SKG or the Balkans. The search removes the airports that do not fly the route.
 _NON_SCHENGEN_RAW = """
 IST|Istanbul|TR
 SAW|Istanbul Sabiha Gokcen|TR
@@ -239,7 +239,7 @@ def _parse_raw(raw: str) -> dict[str, tuple[str, str]]:
 
 SCHENGEN_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_SCHENGEN_RAW)
 NON_SCHENGEN_HUBS: dict[str, tuple[str, str]] = _parse_raw(_NON_SCHENGEN_RAW)
-# Every hub candidate, Schengen first: what --any-hub scans when there is no --via.
+# All possible hubs, with the Schengen airports first. --any-hub uses this table when there is no --via.
 HUB_AIRPORTS: dict[str, tuple[str, str]] = {**SCHENGEN_AIRPORTS, **NON_SCHENGEN_HUBS}
 
 SCHENGEN_COUNTRIES: frozenset[str] = frozenset(
@@ -333,7 +333,7 @@ def city_name(airport: str) -> str:
 
 
 def expand_airports(spec: str) -> list[str]:
-    """Expand ``"LON"`` / ``"LHR,STN"`` / ``"MIL,FCO"`` into a de-duplicated airport list."""
+    """Change ``"LON"``, ``"LHR,STN"`` or ``"MIL,FCO"`` into a list of airports. Each airport is in the list one time."""
     out: list[str] = []
     for token in _tokens(spec):
         for code in METRO_CODES.get(token, (token,)):
@@ -345,11 +345,11 @@ def expand_airports(spec: str) -> list[str]:
 def resolve_hubs(
     spec: str | None, exclude_countries: set[str], exclude_airports: set[str], any_hub: bool = False
 ) -> list[str]:
-    """Hub candidates: airports and/or 2-letter country codes, filtered by exclusions.
+    """Return the possible hubs from airport codes and 2-letter country codes, without the excluded ones.
 
-    ``None`` means "every Schengen airport in the table", or with ``any_hub`` every airport
-    in both tables. Country codes expand from the same table(s); airport codes are taken
-    as given either way.
+    ``None`` means "all Schengen airports in the table". With ``any_hub``, it means all airports in
+    the two tables. A country code changes into the airports of that country in the same tables.
+    Bermuda uses airport codes as you give them.
     """
     table = HUB_AIRPORTS if any_hub else SCHENGEN_AIRPORTS
     if spec is None:
@@ -357,12 +357,12 @@ def resolve_hubs(
     else:
         candidates = []
         for token in _tokens(spec):
-            if len(token) == 2:  # country code
+            if len(token) == 2:  # A country code.
                 if not any_hub and token not in SCHENGEN_COUNTRIES:
-                    raise ValueError(f"{token} is not a Schengen country (allow any hub to use it)")
+                    raise ValueError(f"{token} is not a Schengen country (to use it, let Bermuda use all hubs)")
                 in_country = [c for c, (_, cc) in table.items() if cc == token]
                 if not in_country:
-                    raise ValueError(f"No hub airports known in {token}")
+                    raise ValueError(f"Bermuda knows no hub airports in {token}")
                 candidates += in_country
             else:
                 candidates += list(METRO_CODES.get(token, (token,)))
@@ -378,12 +378,12 @@ def resolve_hubs(
 
 
 def non_schengen(airports: list[str]) -> list[str]:
-    """Airports not in the Schengen table (for warnings about --via input)."""
+    """Return the airports that are not in the Schengen table. Bermuda uses this for warnings about --via."""
     return [a for a in airports if a not in SCHENGEN_AIRPORTS]
 
 
 def unknown_hubs(airports: list[str]) -> list[str]:
-    """Airports in neither hub table (for warnings about --any-hub --via input)."""
+    """Return the airports that are not in the two hub tables. Bermuda uses this for warnings about --any-hub --via."""
     return [a for a in airports if a not in HUB_AIRPORTS]
 
 

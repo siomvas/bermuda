@@ -1,4 +1,4 @@
-"""Terminal tables and CSV / JSON export."""
+"""Tables for the terminal, and the export to CSV and JSON."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def options_table(title: str, options: Sequence[Option], currency: str, top: int
 def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table:
     best_out = cheapest_by(outbound, lambda o: o.hub_city)
     best_in = cheapest_by(inbound, lambda o: o.hub_city)
-    table = Table(title="Cheapest per hub", title_justify="left", title_style="bold")
+    table = Table(title="Lowest price for each hub", title_justify="left", title_style="bold")
     table.add_column("Hub")
     table.add_column("Outbound", justify="right")
     table.add_column("Return", justify="right")
@@ -140,7 +140,7 @@ def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency
     in_days = sorted({k[1] for k in matrix})
     cheapest = min(p.price for p in matrix.values())
     table = Table(
-        title="Cheapest round trip by date",
+        title="Lowest-price round trip for each pair of dates",
         caption=f"rows: outbound departure · columns: departure from {_end_label(inbound)}",
         title_justify="left",
         caption_justify="left",
@@ -186,9 +186,9 @@ def describe_option(option: Option, currency: str) -> str:
 
 
 def _listing_title(name: str, shown: Sequence[Option], total: int, top: int, collapsed: bool) -> str:
-    title = f"{name} — cheapest {min(top, len(shown))} of {total} options"
+    title = f"{name}: the {min(top, len(shown))} options with the lowest price, of {total}"
     if collapsed and len(shown) < total:
-        title += " (one row per date, hub, stay length and ticket type; --all-rows to list every flight time)"
+        title += " (one row for each date, hub, stay and ticket type. Use --all-rows to show all flight times.)"
     return title
 
 
@@ -216,7 +216,7 @@ def print_report(
         best = best_pairing(outbound, inbound)
         if best:
             console.print()
-            console.print(f"[bold]Cheapest round trip: [green]{money(best.price, currency)}[/green][/bold]")
+            console.print(f"[bold]Lowest-price round trip: [green]{money(best.price, currency)}[/green][/bold]")
             console.print(f"  Out:  {describe_option(best.outbound, currency)}")
             console.print(f"  Back: {describe_option(best.inbound, currency)}")
 
@@ -257,7 +257,7 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
 
 
 def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str) -> None:
-    """Write every option as one CSV row, to a path or an open text stream."""
+    """Write each option as one CSV row, to a path or to an open text stream."""
     if isinstance(dest, Path):
         with dest.open("w", newline="") as fh:
             write_csv(fh, options, currency)

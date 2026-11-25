@@ -16,7 +16,7 @@ LON = ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
 
 
 class FakeBackend:
-    """Serves itineraries from a list, honouring origins/destinations/day/stops like Google."""
+    """Return itineraries from a list. Use the origins, destinations, day and stops as Google does."""
 
     def __init__(self, flights, cap: int | None = None, reject_if=None):
         self.flights = flights
@@ -104,7 +104,11 @@ def test_outbound_scans_destination_side_first_and_prunes_hubs():
     assert {q.day for q in first_phase} == {date(2026, 12, 19), date(2026, 12, 20)}
     london_side = [q for q in backend.queries if q.origins == tuple(LON) and q.max_stops == 0]
     queried_hubs = {h for q in london_side for h in q.destinations}
-    assert queried_hubs == {"VIE", "MXP", "BGY"}  # BGY added as a Milan airport; CPH/MUC/ZRH skipped
+    assert queried_hubs == {
+        "VIE",
+        "MXP",
+        "BGY",
+    }  # BGY is added as a Milan airport. Bermuda does not search CPH, MUC and ZRH.
     assert {i.destination for i in result.first_legs} == {"VIE", "BGY"}
     assert [i.via for i in result.one_ticket] == [("MUC",)]
 
@@ -131,7 +135,7 @@ def test_night_landing_counts_the_night_before_when_planning_onward_days():
     flights = [
         leg("LTN", "OTP", "2026-12-22 21:30", "2026-12-23 02:30", 30),  # lands after midnight
         leg("OTP", "SKG", "2026-12-23 10:00", "2026-12-23 11:30", 30),  # 1 night (the night of the 22nd)
-        leg("OTP", "SKG", "2026-12-24 10:00", "2026-12-24 11:30", 30),  # 2 nights: outside --stay 0-1
+        leg("OTP", "SKG", "2026-12-24 10:00", "2026-12-24 11:30", 30),  # 2 nights: not in --stay 0-1
     ]
     backend = FakeBackend(flights)
     result = search_direction(
@@ -140,15 +144,17 @@ def test_night_landing_counts_the_night_before_when_planning_onward_days():
         travel_days=[date(2026, 12, 22)], stay_min=0, stay_max=1, one_ticket=False,
     )  # fmt: skip
     onward = {q.day for q in backend.queries if q.destinations == ("SKG",)}
-    assert onward == {date(2026, 12, 22), date(2026, 12, 23)}  # the scanned window; no extra day
+    assert onward == {date(2026, 12, 22), date(2026, 12, 23)}  # The searched range. No extra day.
     assert result.second_legs == [flights[1]]
 
 
 def test_after_midnight_takeoff_fetches_an_earlier_onward_day():
     flights = [
-        leg("LTN", "OTP", "2026-12-22 00:30", "2026-12-22 05:45", 30),  # counts as arriving on the 21st
-        leg("OTP", "SKG", "2026-12-23 10:00", "2026-12-23 11:30", 30),  # makes OTP a known hub
-        leg("OTP", "SKG", "2026-12-22 15:00", "2026-12-22 16:30", 30),  # 1 night: before the 23-only window
+        leg("LTN", "OTP", "2026-12-22 00:30", "2026-12-22 05:45", 30),  # Counts as an arrival on the 21st.
+        leg("OTP", "SKG", "2026-12-23 10:00", "2026-12-23 11:30", 30),  # This flight makes OTP a known hub.
+        leg(
+            "OTP", "SKG", "2026-12-22 15:00", "2026-12-22 16:30", 30
+        ),  # 1 night: before the range, which contains only the 23rd.
     ]
     backend = FakeBackend(flights)
     result = search_direction(
@@ -168,7 +174,10 @@ def test_return_night_landing_fetches_onward_days_from_the_night_before():
         travel_days=[date(2027, 1, 9)], stay_min=0, stay_max=2, one_ticket=False,
     )  # fmt: skip
     onward_days = {q.day for q in backend.queries if q.destinations == tuple(LON)}
-    assert onward_days == {date(2027, 1, 10), date(2027, 1, 11)}  # 1 and 2 nights; the 9th can't connect
+    assert onward_days == {
+        date(2027, 1, 10),
+        date(2027, 1, 11),
+    }  # 1 and 2 nights. No connection is possible on the 9th.
 
 
 def test_time_limits_prune_follow_up_queries():
@@ -200,7 +209,7 @@ def test_time_limits_prune_follow_up_queries():
     )  # fmt: skip
     assert [i.origin for i in result.second_legs] == ["MXP"]
     london_side = {h for q in backend.queries if q.origins == tuple(LON) for h in q.destinations}
-    assert london_side == {"BGY", "MXP"}  # Milan airports only; VIE never asked
+    assert london_side == {"BGY", "MXP"}  # Only Milan airports. Bermuda does not search VIE.
 
 
 def test_transient_rejection_is_retried_before_splitting():
@@ -208,7 +217,7 @@ def test_transient_rejection_is_retried_before_splitting():
     flights = [leg("MUC", "SKG", "2026-12-19 10:00", "2026-12-19 13:00")]
     seen: set = set()
 
-    def flaky(q):  # reject each distinct query the first time only
+    def flaky(q):  # Refuse each different query only the first time.
         if q in seen:
             return False
         seen.add(q)
@@ -218,12 +227,12 @@ def test_transient_rejection_is_retried_before_splitting():
     fetcher = LegFetcher(backend, workers=1)
     got = fetcher.fetch(plan([day], ["MUC", "VIE"], ["SKG"]), "t")
     assert got == flights
-    assert len(backend.queries) == 2  # same query twice, never split
+    assert len(backend.queries) == 2  # The same query two times, not divided.
     assert fetcher.warnings == []
 
 
 class BotCheckedBackend(FakeBackend):
-    """Shows Google's bot check for any query with more than `limit` airports on a side."""
+    """Show the Google bot check for each query with more than `limit` airports on one side."""
 
     def __init__(self, flights, limit: int):
         super().__init__(flights)
@@ -270,11 +279,13 @@ def test_resolve_hub_modes():
     assert resolve(SearchParams(depart=DEC19, any_hub=True, via="TR,BEG", exclude="SAW")).hubs == ["IST", "BEG"]
     with pytest.raises(InvalidSearch, match="not a Schengen country"):
         resolve(SearchParams(depart=DEC19, via="TR"))
-    # Schengen mode keeps today's note for a non-Schengen airport; any-hub mode only flags unknown codes.
-    assert resolve(SearchParams(depart=DEC19, via="IST")).notes == ["Not in the Schengen table (used anyway): IST"]
+    # The Schengen mode shows a note for an airport out of the Schengen area. The any-hub mode shows a note only for unknown codes.
+    assert resolve(SearchParams(depart=DEC19, via="IST")).notes == [
+        "Not in the Schengen table (Bermuda uses them): IST"
+    ]
     assert resolve(SearchParams(depart=DEC19, via="IST", any_hub=True)).notes == []
     assert resolve(SearchParams(depart=DEC19, via="XYZ", any_hub=True)).notes == [
-        "Not in the hub table (used anyway): XYZ"
+        "Not in the hub table (Bermuda uses them): XYZ"
     ]
 
 
@@ -291,7 +302,7 @@ ISTANBUL_FLIGHTS = [
 def test_any_hub_search_batches_and_scans_destination_side_first():
     hubs = resolve(SearchParams(depart=DEC19, any_hub=True)).hubs
     assert len(hubs) > 150
-    backend = FakeBackend(ISTANBUL_FLIGHTS)  # asserts at most 10 airports per side
+    backend = FakeBackend(ISTANBUL_FLIGHTS)  # Makes sure that each side has a maximum of 10 airports.
     result = search_direction(
         LegFetcher(backend, workers=3),
         direction="outbound", starts=LON, ends=["SKG"], hubs=hubs,
@@ -301,7 +312,7 @@ def test_any_hub_search_batches_and_scans_destination_side_first():
     london = [i for i, q in enumerate(backend.queries) if q.origins == tuple(LON) and q.max_stops == 0]
     assert len(scan) == 2 * 16  # 2 onward days x ceil(151 hubs / 10)
     assert {h for i in scan for h in backend.queries[i].origins} == set(hubs)
-    assert max(scan) < min(london)  # every hub -> SKG first, then London -> only the hubs found
+    assert max(scan) < min(london)  # First all hubs -> SKG, then London -> only the hubs found.
     assert {h for i in london for h in backend.queries[i].destinations} == {"IST", "SAW", "BEG"}
     assert {i.destination for i in result.first_legs} == {"SAW", "BEG"}
     one_ticket = [q for q in backend.queries if q.max_stops == 1]
@@ -315,6 +326,6 @@ def test_any_hub_run_search_end_to_end(tmp_path):
     params = SearchParams(depart=DEC19, stay=(0, 1), any_hub=True, via="TR,BEG", cache_file=tmp_path / "c.sqlite3")
     outcome = run_search(params, backend=backend)
     found = sorted((o.hub_city, o.hub, o.price, len(o.legs)) for o in outcome.outbound)
-    # Two tickets via Istanbul change airports (land SAW, leave IST); the one ticket connects at IST.
+    # The two tickets through Istanbul change airports (land at SAW, leave from IST). The one ticket connects at IST.
     assert found == [("BEG", "BEG", 90, 2), ("Istanbul", "IST", 200, 1), ("Istanbul", "SAW/IST", 130, 2)]
     assert outcome.query_summary()["schengen_only"] is False

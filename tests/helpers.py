@@ -1,4 +1,4 @@
-"""Builders for fake Google payloads and itineraries."""
+"""Functions that make fake Google payloads and itineraries for the tests."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from bermuda.models import Itinerary, Segment
 
 
 def raw_segment(origin: str, dest: str, dep: datetime, arr: datetime, carrier: str = "FR", number: str = "1") -> list:
-    """A segment laid out like Google's ds:1 payload (only the indices we read are filled)."""
+    """Return a segment with the layout of the Google ds:1 payload. Only the indices that Bermuda reads have values."""
     seg: list = [None] * 30
     seg[3], seg[4] = origin, f"{origin} Airport"
     seg[5], seg[6] = f"{dest} Airport", dest
@@ -42,7 +42,7 @@ def html_for(data: list | str, error: bool = False) -> str:
 
 
 def leg(origin: str, dest: str, dep: str, arr: str, price: int | None = 50, flight: str = "FR 1") -> Itinerary:
-    """Nonstop itinerary. ``dep``/``arr`` like ``"2026-12-19 08:15"``."""
+    """Return a nonstop itinerary. ``dep`` and ``arr`` have the format ``"2026-12-19 08:15"``."""
     return Itinerary(
         segments=(Segment(origin, dest, datetime.fromisoformat(dep), datetime.fromisoformat(arr), flight, "Ryanair"),),
         price=price,
@@ -52,7 +52,7 @@ def leg(origin: str, dest: str, dep: str, arr: str, price: int | None = 50, flig
 
 
 def connection(origin: str, via: str, dest: str, times: tuple[str, str, str, str], price: int = 200) -> Itinerary:
-    """One-ticket itinerary with a single stop."""
+    """Return a one-ticket itinerary with one stop."""
     d1, a1, d2, a2 = (datetime.fromisoformat(t) for t in times)
     return Itinerary(
         segments=(

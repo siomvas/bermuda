@@ -1,18 +1,17 @@
-"""Minimal Google Flights client: build the ``tfs`` query, fetch the page, parse results.
+"""A small Google Flights client. It makes the ``tfs`` query, reads the page and parses the results.
 
-Google Flights encodes the search in a base64 protobuf (``?tfs=``) and ships results
-inside the page as a JSON blob (``<script class="ds:1">``). Nothing here needs an
-API key. Observed limits (Nov 2026):
+Google Flights puts the search in a base64 protobuf (``?tfs=``). It sends the results in the
+page as a JSON block (``<script class="ds:1">``). This client does not need an API key.
+Limits of Google Flights (November 2026):
 
-* at most 10 airports per side of a query (11+ returns an error payload);
-* the "other flights" list stops at 100 results, so a full list may be truncated;
-* bursts of requests get redirected to a captcha page (HTTP 429) - we back off;
-* the "Bags" filter prices in a carry-on (cabin) bag on European routes, but a checked
-  bag is ignored there: Google only has checked-bag fees for some (e.g. US) carriers.
+* A query can have a maximum of 10 airports on each side. With 11 or more, Google sends an error.
+* The "other flights" list stops at 100 results. Thus a full list can be incomplete.
+* If many requests arrive in a short time, Google sends a captcha page (HTTP 429). The client then waits.
+* On routes in Europe, the "Bags" filter adds a cabin bag to the price. Google ignores a checked bag
+  there, because it has fees for checked bags only for some airlines (for example, US airlines).
 
-Message layout adapted from the open-source ``fast-flights`` project (MIT); the
-encoder here additionally repeats the airport fields, which Google accepts as a
-multi-airport search.
+The message layout comes from the open-source ``fast-flights`` project (MIT license).
+This encoder also repeats the airport fields. Google accepts this as a search with more than one airport.
 """
 
 from __future__ import annotations
@@ -72,11 +71,11 @@ def encode_query(
     adults: int = 1,
     carry_on_bags: int = 0,
 ) -> str:
-    """Base64 ``tfs`` value for a one-way economy search.
+    """Return the base64 ``tfs`` value for a one-way search in economy class.
 
-    ``carry_on_bags`` sets Google's "Bags" filter, so shown prices include that many
-    carry-on (cabin) bags in total, not per passenger: the airline's fee, or the cheapest
-    fare that includes one.
+    ``carry_on_bags`` sets the "Bags" filter of Google. The prices then include this number of
+    cabin bags for all passengers together, not for each passenger. The price includes the fee
+    of the airline, or the lowest fare with a cabin bag.
     """
     leg = _bytes_field(2, day.isoformat().encode())
     if max_stops is not None:
@@ -88,10 +87,10 @@ def encode_query(
     for code in connecting:
         leg += _bytes_field(15, code.encode())
     info = _bytes_field(3, leg)
-    info += _bytes_field(8, _varint(1) * adults)  # packed repeated Passenger.ADULT
+    info += _bytes_field(8, _varint(1) * adults)  # Passenger.ADULT, packed and repeated.
     info += _int_field(9, 1)  # Seat.ECONOMY
     if carry_on_bags:
-        # Bags filter: field 2 = carry-on bags, field 3 = checked bags (left at 0, see module doc).
+        # Bags filter: field 2 is the cabin bags, field 3 is the checked bags (always 0, see the module docstring).
         info += _bytes_field(13, _int_field(2, carry_on_bags) + _int_field(3, 0))
     info += _int_field(19, 2)  # Trip.ONE_WAY
     return base64.b64encode(info).decode()
@@ -105,42 +104,42 @@ def search_url(tfs: str, currency: str, language: str) -> str:
 
 
 class ParseError(Exception):
-    """The page did not contain the data blob we expect (layout change, captcha, ...)."""
+    """The page does not contain the data block. Possible causes are a new page layout or a captcha."""
 
 
 class QueryRejected(Exception):
-    """Google answered with an error payload (too many airports, unknown code, ...)."""
+    """Google sent an error. For example, there are too many airports, or Google does not know an airport code."""
 
 
 @dataclass
 class ParsedPage:
     itineraries: list[Itinerary]
-    truncated: bool  # the 100-result cap was hit; some flights may be missing
+    truncated: bool  # The page has the maximum of 100 results. Some flights can be missing.
 
 
 _DS1 = re.compile(r'<script class="ds:1"[^>]*>(.*?)</script>', re.S)
 
 
 def extract_payload(html: str) -> Any:
-    """Return the decoded ``ds:1`` JSON payload. Raises ParseError / QueryRejected."""
+    """Return the decoded ``ds:1`` JSON payload. Raises ParseError or QueryRejected."""
     match = _DS1.search(html)
     if not match:
-        raise ParseError("no flight data block (ds:1) in page")
+        raise ParseError("the page has no flight data block (ds:1)")
     js = match.group(1)
     start = js.find("data:")
     if start < 0:
-        raise ParseError("ds:1 block has no data")
+        raise ParseError("the ds:1 block has no data")
     try:
         payload, _ = json.JSONDecoder().raw_decode(js, start + len("data:"))
     except json.JSONDecodeError as exc:
-        raise ParseError(f"could not decode ds:1 data: {exc}") from exc
+        raise ParseError(f"cannot decode the ds:1 data: {exc}") from exc
     if "errorHasStatus: true" in js:
-        raise QueryRejected("Google returned an error for this query")
+        raise QueryRejected("Google sent an error for this query")
     return payload
 
 
 def _hm(value: list[int | None] | None) -> tuple[int, int]:
-    # Google drops zero components: [8] = 08:00, [None, 31] = 00:31, None = 00:00.
+    # Google does not send the parts that are zero: [8] is 08:00, [None, 31] is 00:31, None is 00:00.
     padded = [*(value or []), None, None]
     return padded[0] or 0, padded[1] or 0
 
@@ -162,26 +161,26 @@ def _segment(raw: list[Any]) -> Segment:
     )
 
 
-# Each result's bag block (item[4]) is
-# [_, _, checked-bag status, _, carry-on status, _, [checked bags, carry-on bags in the price]]
-# with status 1 = included in the fare, 2 = fee added to the shown price, 3 = not included,
-# 4 = only in a dearer fare, None = unknown. With the carry-on filter on, Google moves the
-# price to 1 or 2 where it can; easyJet, Wizz Air, Transavia, Norwegian... stay at 3.
+# The bag block of each result (item[4]) is:
+# [_, _, checked-bag status, _, cabin-bag status, _, [checked bags, cabin bags in the price]]
+# The status values are: 1 = in the fare, 2 = the fee is in the price, 3 = not in the fare,
+# 4 = only in a more expensive fare, None = not known. With the cabin-bag filter, Google changes
+# the status to 1 or 2 when it can. For easyJet, Wizz Air, Transavia and Norwegian, it stays at 3.
 _BAG_IN_PRICE = (1, 2)
 
 
 def carry_on_in_price(item: list[Any]) -> bool:
-    """Whether a ``ds:1`` result's shown price covers a carry-on bag."""
+    """Return True if the price of a ``ds:1`` result includes a cabin bag."""
     bags = item[4] if len(item) > 4 else None
     return isinstance(bags, list) and len(bags) > 4 and bags[4] in _BAG_IN_PRICE
 
 
 def parse_payload(payload: Any, link: str, *, cabin_bag: bool = False) -> ParsedPage:
-    """Turn the ``ds:1`` payload into itineraries.
+    """Change the ``ds:1`` payload into itineraries.
 
-    ``payload[2]`` holds Google's "best" picks and ``payload[3]`` the other flights;
-    they don't overlap and both are needed. With ``cabin_bag``, results whose price
-    doesn't cover a carry-on bag are dropped.
+    ``payload[2]`` contains the "best" flights of Google, and ``payload[3]`` contains the other
+    flights. The two lists are different, and Bermuda needs both. With ``cabin_bag``, Bermuda
+    removes the results whose price does not include a cabin bag.
     """
     itineraries: list[Itinerary] = []
     truncated = False
@@ -202,7 +201,7 @@ def parse_payload(payload: Any, link: str, *, cabin_bag: bool = False) -> Parsed
                 segments = tuple(_segment(s) for s in flight[2])
                 airline = ", ".join(flight[1]) if flight[1] else segments[0].airline
             except (IndexError, TypeError, ValueError):
-                continue  # skip one malformed result rather than the whole page
+                continue  # Ignore one incorrect result, not the full page.
             itineraries.append(Itinerary(segments=segments, price=price, airline=airline, link=link))
     return ParsedPage(itineraries=itineraries, truncated=truncated)
 
@@ -211,51 +210,51 @@ def parse_payload(payload: Any, link: str, *, cabin_bag: bool = False) -> Parsed
 
 
 class RateLimited(Exception):
-    """Google kept refusing requests even after backing off."""
+    """Google refused the requests again after the client waited."""
 
 
 class ConsentRequired(Exception):
-    """Google redirected to its cookie-consent page."""
+    """Google sent its page for cookie consent."""
 
 
 class Cancelled(Exception):
-    """The search was stopped (Ctrl-C or another query failed)."""
+    """The search stopped, because of Ctrl-C or because a different query failed."""
 
 
 class VerificationRequired(Exception):
-    """Google answered a query with its "Verifying…" bot check instead of results.
+    """Google sent its "Verifying…" bot check for a query, not the results.
 
-    Seen on heavy queries (all six London airports, one stop, 130 allowed hubs) while lighter
-    queries from the same connection still work, so the caller should split the query.
+    This occurs with large queries (six London airports, one stop, 130 hubs). Smaller queries
+    from the same connection continue to work. Thus the caller must divide the query.
     """
 
 
 def is_verification_page(final_url: str, text: str) -> bool:
-    """Google's JavaScript bot check: a redirect to /sgsync serving a page titled "Verifying…"."""
+    """Return True for the JavaScript bot check of Google: a redirect to /sgsync, with a page titled "Verifying…"."""
     return "/sgsync" in final_url or "sgsync-verification" in text
 
 
-_DUMP_NAME = re.compile(r"^\d{8}-\d{6}-\d{6}-")  # our own dump files, the only ones pruned
+_DUMP_NAME = re.compile(r"^\d{8}-\d{6}-\d{6}-")  # Bermuda deletes only its own dump files.
 
 _IMPERSONATE = ("chrome_146", "chrome_145", "chrome")
-# Answer Google's cookie banner with "reject all" so EU/UK users get results, not a consent page.
+# Reply "reject all" to the cookie banner of Google. Thus users in the EU and the UK receive results, not a consent page.
 _COOKIES = {"SOCS": "CAI"}
 
 
 @dataclass
 class GoogleFlights:
-    """Thread-safe, rate-limited fetcher. One HTTP client per thread."""
+    """A fetcher that is safe for threads and limits the rate of requests. Each thread has its own HTTP client."""
 
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
-    cabin_bag: bool = False  # price in one carry-on bag per passenger; drop fares Google can't
-    min_interval: float = 0.7  # seconds between request starts, across all threads
+    cabin_bag: bool = False  # Add one cabin bag for each passenger to the price. Remove the fares that Google cannot price with a bag.
+    min_interval: float = 0.7  # Seconds between the starts of two requests, for all threads.
     max_retries: int = 5
     timeout: float = 30.0
-    verify_pause: float = 8.0  # seconds to wait before retrying a query that got the bot check
-    debug_dir: Path | None = None  # unreadable pages are saved here, labelled by what went wrong
-    max_dumps: int = 50  # keep only the newest saved pages
+    verify_pause: float = 8.0  # Seconds to wait before Bermuda sends a query again after a bot check.
+    debug_dir: Path | None = None  # Bermuda keeps the pages that it cannot read here. Each file name shows the problem.
+    max_dumps: int = 50  # Keep only this number of the newest pages.
     on_wait: Callable[[str], None] | None = None
     requests_made: int = 0
 
@@ -266,7 +265,7 @@ class GoogleFlights:
     _stop: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def cancel(self) -> None:
-        """Wake every waiting thread and make in-flight searches stop."""
+        """Wake all threads that wait, and stop the searches that run."""
         self._stop.set()
 
     def url_for(
@@ -310,7 +309,7 @@ class GoogleFlights:
         max_stops: int | None,
         connecting: Iterable[str],
     ) -> str:
-        bags = self.adults if self.cabin_bag else 0  # Google counts bags for the whole booking
+        bags = self.adults if self.cabin_bag else 0  # Google counts the bags for the full booking.
         return encode_query(
             day,
             origins,
@@ -338,7 +337,7 @@ class GoogleFlights:
                         cookies=_COOKIES,
                     )
                     break
-                except Exception as exc:  # unknown impersonation profile in this primp version
+                except Exception as exc:  # This primp version does not know the impersonation profile.
                     last_error = exc
             if client is None:
                 raise RuntimeError(f"could not create HTTP client: {last_error}")
@@ -362,10 +361,10 @@ class GoogleFlights:
         with self._lock:
             until = time.monotonic() + delay
             if until <= self._pause_until:
-                return  # another thread already paused everyone
+                return  # A different thread already paused all threads.
             self._pause_until = until
         if self.on_wait:
-            self.on_wait(f"{reason}; pausing {delay}s (attempt {attempt + 1}/{self.max_retries})")
+            self.on_wait(f"{reason}. Pause of {delay} s (attempt {attempt + 1} of {self.max_retries})")
 
     def _fetch(self, tfs: str) -> str:
         params = {"tfs": tfs, "hl": self.language, "curr": self.currency}
@@ -378,7 +377,7 @@ class GoogleFlights:
             self._wait_turn()
             try:
                 response = self._client().get(GOOGLE_FLIGHTS_URL, params=params)
-            except Exception as exc:  # network hiccup
+            except Exception as exc:  # A network problem.
                 self._back_off(attempt, f"network error ({type(exc).__name__})")
                 continue
             with self._lock:
@@ -387,40 +386,43 @@ class GoogleFlights:
             text = response.text
             if "consent.google" in final_url:
                 raise ConsentRequired(
-                    "Google redirected to its cookie-consent page. Open google.com/travel/flights "
-                    "once in a browser from this network, or report the issue."
+                    "Google sent its cookie-consent page. Open google.com/travel/flights one time "
+                    "in a browser on this network, or report the problem."
                 )
             if response.status_code == 429 or "/sorry/" in final_url:
-                self._back_off(attempt, "Google is rate-limiting (429)")
+                self._back_off(attempt, "Google limits the request rate (HTTP 429)")
                 continue
             if is_verification_page(final_url, text):
-                # HTTP 200 but a bot check aimed at this query: one retry after a pause, then let the
-                # caller split it into lighter queries (other queries keep going meanwhile).
+                # HTTP 200, but a bot check for this query. Send the query again one time after a pause.
+                # Then the caller divides it into smaller queries. The other queries continue.
                 saved = self._dump(tfs, text, "verification", link, response.status_code)
                 verification_pages += 1
                 if verification_pages >= 2:
-                    raise VerificationRequired(_with_saved('Google showed its "Verifying…" bot check', saved))
+                    raise VerificationRequired(_with_saved('Google sent its "Verifying…" bot check', saved))
                 self._sleep(self.verify_pause * random.uniform(0.8, 1.3))
                 continue
             if response.status_code != 200:
                 self._dump(tfs, text, f"http{response.status_code}", link, response.status_code)
-                self._back_off(attempt, f"unexpected response (HTTP {response.status_code})")
+                self._back_off(attempt, f"incorrect reply (HTTP {response.status_code})")
                 continue
             if 'class="ds:1"' not in text:
-                # A normal page without flight data: retry once, then give up on this query only.
+                # A usual page, but with no flight data. Send the query again one time. Then stop only this query.
                 saved = self._dump(tfs, text, "no-data", link, response.status_code)
                 pages_without_data += 1
                 if pages_without_data >= 2:
-                    raise ParseError(_with_saved("page had no flight data", saved))
+                    raise ParseError(_with_saved("the page has no flight data", saved))
                 continue
             return text
         raise RateLimited(
-            "Google kept refusing requests. Results fetched so far are cached; "
-            "wait a while and re-run (or lower --workers / raise --interval)."
+            "Google refused the requests again and again. The cache keeps the results that Bermuda received. "
+            "Wait some minutes and do the search again. You can also decrease --workers or increase --interval."
         )
 
     def _dump(self, tfs: str, text: str, kind: str, url: str, status: int) -> Path | None:
-        """Save an unreadable page as ``<time>-<kind>-<query>.html``; return its path (None if not saved)."""
+        """Save a page that Bermuda cannot read as ``<time>-<kind>-<query>.html``.
+
+        Return the path of the file, or None if Bermuda cannot save it.
+        """
         if self.debug_dir is None:
             return None
         name = re.sub(r"[^A-Za-z0-9]", "", tfs)[:40]
@@ -437,4 +439,4 @@ class GoogleFlights:
 
 
 def _with_saved(message: str, saved: Path | None) -> str:
-    return f"{message} (page saved as {saved})" if saved else message
+    return f"{message} (Bermuda saved the page as {saved})" if saved else message

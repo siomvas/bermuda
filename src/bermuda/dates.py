@@ -1,4 +1,6 @@
-"""Parse human date ranges like ``15-22 Dec``, ``28 Dec - 3 Jan`` or ``2026-12-15..2026-12-22``."""
+"""Parse date ranges in the formats that persons use, for example ``15-22 Dec``, ``28 Dec - 3 Jan`` or
+``2026-12-15..2026-12-22``.
+"""
 
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ def _month(name: str | None) -> int | None:
     try:
         return _MONTHS[name.lower()]
     except KeyError:
-        raise DateRangeError(f"unknown month {name!r}") from None
+        raise DateRangeError(f"{name!r} is not a month") from None
 
 
 def _next_occurrence(day: int, month: int, today: date) -> date:
@@ -44,7 +46,10 @@ def _next_occurrence(day: int, month: int, today: date) -> date:
 
 
 def parse_range(text: str, today: date | None = None) -> tuple[date, date]:
-    """Return (first, last) inclusive. Years default to the next upcoming occurrence."""
+    """Return the first date and the last date. The range includes the two dates.
+
+    If the text has no year, use the next date in the future.
+    """
     today = today or date.today()
     text = text.strip()
 
@@ -56,7 +61,7 @@ def parse_range(text: str, today: date | None = None) -> tuple[date, date]:
         month2 = _month(mon2)
         month1 = _month(mon1) or month2
         if month1 is None:
-            raise DateRangeError(f"no month in {text!r}")
+            raise DateRangeError(f"there is no month in {text!r}")
         try:
             first = date(int(y1), month1, int(d1)) if y1 else None
             if d2 is None:
@@ -65,7 +70,7 @@ def parse_range(text: str, today: date | None = None) -> tuple[date, date]:
             else:
                 month2 = month2 or month1
                 if first is None and y2:
-                    # "28 Dec - 3 Jan 2027": anchor on the explicit year of the end date
+                    # "28 Dec - 3 Jan 2027": use the year of the end date.
                     last = date(int(y2), month2, int(d2))
                     first = date(last.year if month1 <= month2 else last.year - 1, month1, int(d1))
                 else:
@@ -74,24 +79,24 @@ def parse_range(text: str, today: date | None = None) -> tuple[date, date]:
                     if last < first and not y2 and month2 < month1:  # "28 Dec - 3 Jan"
                         last = date(first.year + 1, month2, int(d2))
         except ValueError as exc:
-            raise DateRangeError(f"bad date in {text!r}: {exc}") from None
+            raise DateRangeError(f"incorrect date in {text!r}: {exc}") from None
     else:
-        raise DateRangeError(f"can't read date range {text!r} (try '15-22 Dec' or '2026-12-15..2026-12-22')")
+        raise DateRangeError(f"cannot read the date range {text!r}. Use '15-22 Dec' or '2026-12-15..2026-12-22'.")
 
     if last < first:
-        raise DateRangeError(f"range {text!r} ends before it starts")
+        raise DateRangeError(f"the range {text!r} ends before it starts")
     return first, last
 
 
 def parse_stay(text: str) -> tuple[int, int]:
-    """``"0-2"`` -> (0, 2); ``"1"`` -> (1, 1)."""
+    """Parse a stay range: ``"0-2"`` -> (0, 2), ``"1"`` -> (1, 1)."""
     m = re.fullmatch(r"\s*(\d+)\s*(?:(?:-|–|\.\.|to)\s*(\d+))?\s*", text)
     if not m:
-        raise DateRangeError(f"can't read stay {text!r} (try '0-2')")
+        raise DateRangeError(f"cannot read the stay {text!r}. Use a range such as '0-2'.")
     lo = int(m.group(1))
     hi = int(m.group(2)) if m.group(2) else lo
     if hi < lo:
-        raise DateRangeError(f"stay range {text!r} is backwards")
+        raise DateRangeError(f"the stay range {text!r} starts with the larger number")
     return lo, hi
 
 
@@ -99,15 +104,15 @@ _TIME = re.compile(r"\s*(\d{1,2})(?:[:.h]?(\d{2}))?\s*([ap]m?)?\s*", re.IGNORECA
 
 
 def parse_time(text: str) -> time:
-    """Time of day: ``"07:00"``, ``"7:30"``, ``"0730"``, ``"7"``, ``"10pm"`` -> ``time``."""
+    """Parse a time of day: ``"07:00"``, ``"7:30"``, ``"0730"``, ``"7"``, ``"10pm"`` -> ``time``."""
     m = _TIME.fullmatch(text)
     if not m:
-        raise DateRangeError(f"can't read time {text!r} (try '07:00' or '22:30')")
+        raise DateRangeError(f"cannot read the time {text!r}. Use a time such as '07:00' or '22:30'.")
     hour, minute = int(m.group(1)), int(m.group(2) or 0)
     if m.group(3):
         if not 1 <= hour <= 12:
-            raise DateRangeError(f"bad time {text!r}: use 1-12 with am/pm")
+            raise DateRangeError(f"incorrect time {text!r}: with am or pm, use an hour from 1 to 12")
         hour = hour % 12 + (12 if m.group(3).lower().startswith("p") else 0)
     if hour > 23 or minute > 59:
-        raise DateRangeError(f"bad time {text!r}: use 00:00 to 23:59")
+        raise DateRangeError(f"incorrect time {text!r}: use a time from 00:00 to 23:59")
     return time(hour, minute)

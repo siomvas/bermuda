@@ -43,7 +43,7 @@ def _varint(buf: bytes, i: int) -> tuple[int, int]:
 
 
 def test_encode_matches_reference_single_airport_query():
-    # Same query as fast-flights' create_query(STN -> BGY, 2026-12-18, nonstop, 1 adult, economy, one-way).
+    # The same query as create_query(STN -> BGY, 2026-12-18, nonstop, 1 adult, economy, one-way) in fast-flights.
     assert encode_query(date(2026, 12, 18), ["STN"], ["BGY"], max_stops=0) == (
         "GhwSCjIwMjYtMTItMTgoAGoFEgNTVE5yBRIDQkdZQgEBSAGYAQI="
     )
@@ -65,15 +65,15 @@ def test_encode_repeats_airport_fields_and_connecting_airports():
 
 def test_encode_bags_filter_only_when_asked():
     plain = _fields(base64.b64decode(encode_query(date(2026, 12, 10), ["STN"], ["MLA"], adults=2)))
-    assert 13 not in dict(plain)  # no bags filter: same query (and cache key) as before
+    assert 13 not in dict(plain)  # No bags filter: the same query (and cache key) as before.
     tfs = encode_query(date(2026, 12, 10), ["STN"], ["MLA"], adults=2, carry_on_bags=2)
     info = _fields(base64.b64decode(tfs))
-    assert [f for f, _ in info] == [3, 8, 9, 13, 19]  # same order as Google's own URLs
-    assert _fields(dict(info)[13]) == [(2, 2), (3, 0)]  # 2 carry-on bags, 0 checked
+    assert [f for f, _ in info] == [3, 8, 9, 13, 19]  # The same order as in the URLs of Google.
+    assert _fields(dict(info)[13]) == [(2, 2), (3, 0)]  # 2 cabin bags, 0 checked bags.
 
 
 def _with_bags(item: list, carry_on_status: int | None) -> list:
-    """Add Google's per-result bag block (item[4]) and flags (item[5])."""
+    """Add the bag block (item[4]) and the flags (item[5]) of Google to one result."""
     in_price = carry_on_status in (1, 2)
     bags = [None, None, None, None, carry_on_status, None, [None, int(in_price)]]
     return [*item, None, None, bags, [int(not in_price), 0, int(carry_on_status == 3)]]
@@ -82,11 +82,11 @@ def _with_bags(item: list, carry_on_status: int | None) -> list:
 def test_parse_cabin_bag_keeps_fares_with_a_carry_on_in_the_price():
     seg = raw_segment("STN", "MLA", datetime(2026, 12, 10, 5, 55), datetime(2026, 12, 10, 10, 10))
     items = [
-        _with_bags(raw_item([seg], 78, "KM"), 1),  # included in the fare
-        _with_bags(raw_item([seg], 67, "FR"), 2),  # Ryanair: fee added to the price
-        _with_bags(raw_item([seg], 34, "U2"), 3),  # easyJet: Google can't price the bag
-        _with_bags(raw_item([seg], 60, "SK"), None),  # unknown
-        raw_item([seg], 50),  # no bag block at all
+        _with_bags(raw_item([seg], 78, "KM"), 1),  # In the fare.
+        _with_bags(raw_item([seg], 67, "FR"), 2),  # Ryanair: the fee is in the price.
+        _with_bags(raw_item([seg], 34, "U2"), 3),  # easyJet: Google cannot price the bag.
+        _with_bags(raw_item([seg], 60, "SK"), None),  # Not known.
+        raw_item([seg], 50),  # No bag block.
     ]
     assert len(parse_payload(payload(items[:2], items[2:]), "x").itineraries) == 5
     page = parse_payload(payload(items[:2], items[2:]), "x", cabin_bag=True)
@@ -134,7 +134,7 @@ def test_parse_flags_truncated_lists_and_empty_pages():
 
 
 def test_parse_real_layout_sample():
-    """A one-ticket itinerary copied from a live response (fields we don't read trimmed)."""
+    """A one-ticket itinerary from a live response. The fields that Bermuda does not read are removed."""
     flight = [
         "EW", ["Eurowings"],
         [
@@ -191,7 +191,7 @@ def test_client_backs_off_on_429_then_succeeds(monkeypatch):
     page = client.search(date(2026, 12, 18), ["STN"], ["BGY"])
     assert [i.price for i in page.itineraries] == [79]
     assert http.calls == 2 and client.requests_made == 2
-    assert waits and "rate-limiting" in waits[0]
+    assert waits and "limits the request rate" in waits[0]
 
 
 def test_client_cabin_bag_asks_for_one_bag_per_adult_and_filters(monkeypatch):
@@ -205,7 +205,7 @@ def test_client_cabin_bag_asks_for_one_bag_per_adult_and_filters(monkeypatch):
     info = dict(_fields(base64.b64decode(http.params[0]["tfs"])))
     assert _fields(info[13]) == [(2, 2), (3, 0)]
     assert result.itineraries[0].link == client.url_for(date(2026, 12, 10), ["STN"], ["MLA"])
-    # The URL is the page-cache key, so bag-less pages are never reused for a cabin-bag search.
+    # The URL is the key of the page cache. Thus a search with a cabin bag never uses pages without bags.
     plain = GoogleFlights(adults=2).url_for(date(2026, 12, 10), ["STN"], ["MLA"])
     assert plain != client.url_for(date(2026, 12, 10), ["STN"], ["MLA"])
 
@@ -241,7 +241,7 @@ def test_cancel_wakes_sleepers(monkeypatch):
     from bermuda.google import Cancelled, GoogleFlights
 
     client = GoogleFlights(min_interval=0)
-    client._pause_until = time.monotonic() + 600  # as if Google had asked us to wait 10 minutes
+    client._pause_until = time.monotonic() + 600  # As if Google told the client to wait 10 minutes.
     errors = []
 
     def worker():
@@ -288,14 +288,18 @@ def test_bot_check_that_clears_on_retry_returns_results(monkeypatch):
 def test_unreadable_pages_are_labelled(monkeypatch, tmp_path):
     no_data = _Resp(200, "<html>new layout</html>")
     client, _, _ = _client_with(monkeypatch, [no_data, no_data], debug_dir=tmp_path)
-    with pytest.raises(ParseError, match=r"page had no flight data \(page saved as"):
+    with pytest.raises(ParseError, match=r"the page has no flight data \(Bermuda saved the page as"):
         client.search(date(2026, 12, 18), ["STN"], ["BGY"])
     empty_block = _Resp(200, '<script class="ds:1" nonce="x">AF_initDataCallback({key: \'ds:1\'});</script>')
     client, _, _ = _client_with(monkeypatch, [empty_block], debug_dir=tmp_path)
     with pytest.raises(ParseError, match="ds:1 block has no data"):
         client.search(date(2026, 12, 18), ["STN"], ["BGY"])
     kinds = sorted(p.name.split("-")[3] for p in tmp_path.iterdir())
-    assert kinds == ["no", "no", "unparseable"]  # "no-data" twice (first try and retry), then "unparseable"
+    assert kinds == [
+        "no",
+        "no",
+        "unparseable",
+    ]  # "no-data" two times (the first request and the second request), then "unparseable".
 
 
 def test_saved_pages_are_pruned_without_touching_other_files(tmp_path):

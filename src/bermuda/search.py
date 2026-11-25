@@ -1,14 +1,14 @@
 """Plan and run the Google Flights queries for one direction of the trip.
 
-A direction (e.g. London -> SKG) is built from three kinds of results:
+Bermuda makes one direction (for example, London -> SKG) from three types of results:
 
-* leg 1: start airports -> hub, nonstop
-* leg 2: hub -> end airports, nonstop
-* one-ticket: start -> end with exactly one stop, restricted to the hub list
+* leg 1: nonstop flights from the start airports to a hub
+* leg 2: nonstop flights from a hub to the end airports
+* one ticket: flights from the start to the end with one stop, at a hub in the hub list
 
-To keep the request count down, the side touching the *smaller* airport set (usually
-the single destination, SKG) is scanned first against every candidate hub; only hubs
-that actually have flights there are then queried on the other side.
+To send fewer requests, Bermuda first searches the side with *fewer* airports (usually the
+destination, SKG) against all possible hubs. Then it searches the other side only for the
+hubs that have flights.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class Query:
     connecting: tuple[str, ...] = ()
 
     def split(self) -> list[Query] | None:
-        """Halve the larger airport side; None when both sides are single airports."""
+        """Divide the side with more airports into two halves. Return None if each side has one airport."""
         if len(self.destinations) >= len(self.origins) and len(self.destinations) > 1:
             mid = len(self.destinations) // 2
             parts = [self.destinations[:mid], self.destinations[mid:]]
@@ -95,7 +95,7 @@ class NullReporter:
 
 
 class SearchBackend(Protocol):
-    """What the fetcher needs from Google (lets tests plug in a fake)."""
+    """The functions that the fetcher uses from Google. Tests can use a fake backend with the same functions."""
 
     def url_for(
         self,
@@ -127,7 +127,10 @@ class LegFetcher:
     warnings: list[str] = field(default_factory=list)
 
     def fetch(self, queries: list[Query], label: str) -> list[Itinerary]:
-        """Run queries (splitting truncated/rejected ones), return de-duplicated itineraries."""
+        """Run the queries and return each itinerary one time.
+
+        Divide each query that is incomplete or that Google does not accept.
+        """
         best: dict[tuple, Itinerary] = {}
         rejected_once: set[Query] = set()
         self.reporter.start(label, len(queries))
@@ -144,7 +147,7 @@ class LegFetcher:
                     try:
                         page = fut.result()
                     except QueryRejected:
-                        # Google's error payload is sometimes transient: retry once as-is first.
+                        # Sometimes the error from Google is temporary. Thus, send the same query again one time.
                         if q not in rejected_once:
                             rejected_once.add(q)
                             self._submit(executor, pending, [q])
@@ -153,25 +156,29 @@ class LegFetcher:
                         if parts:
                             self._submit(executor, pending, parts)
                         else:
-                            self.warnings.append(f"Google rejected query {q.describe()} (unknown airport?)")
+                            self.warnings.append(
+                                f"Google did not accept the query {q.describe()}. Make sure that the airport codes are correct."
+                            )
                         continue
                     except VerificationRequired as exc:
-                        # The bot check targets heavy queries; lighter halves usually get results.
+                        # Google uses the bot check on large queries. Smaller queries usually receive results.
                         parts = q.split()
                         if parts:
                             self._submit(executor, pending, parts)
                         else:
-                            self.warnings.append(f"Could not read results for {q.describe()}: {exc}")
+                            self.warnings.append(f"Bermuda cannot read the results for {q.describe()}: {exc}")
                         continue
                     except ParseError as exc:
-                        self.warnings.append(f"Could not read results for {q.describe()}: {exc}")
+                        self.warnings.append(f"Bermuda cannot read the results for {q.describe()}: {exc}")
                         continue
                     if page.truncated:
                         parts = q.split()
-                        if parts:  # children cover the same ground without hitting the cap
+                        if parts:  # The smaller queries find the same flights, with fewer than 100 results each.
                             self._submit(executor, pending, parts)
                             continue
-                        self.warnings.append(f"Results capped at 100 for {q.describe()}; some flights may be missing")
+                        self.warnings.append(
+                            f"Google shows a maximum of 100 results for {q.describe()}. Some flights can be missing."
+                        )
                     for itin in page.itineraries:
                         key = itin.identity()
                         if key not in best or (itin.price or 10**9) < (best[key].price or 10**9):
@@ -181,7 +188,7 @@ class LegFetcher:
                 fut.cancel()
             cancel = getattr(self.backend, "cancel", None)
             if cancel is not None:
-                cancel()  # wake threads sleeping in a back-off so shutdown is quick
+                cancel()  # Wake the threads that wait after a back-off. Thus the shutdown is quick.
             raise
         finally:
             executor.shutdown(wait=True, cancel_futures=True)
@@ -221,10 +228,11 @@ def _with_same_city(airports: Iterable[str], allowed: set[str]) -> list[str]:
 
 
 def onward_days(leg: Itinerary, stays: Iterable[int]) -> set[date]:
-    """Days the flight out of the hub can leave on after ``leg`` lands there.
+    """Return the days on which the flight from the hub can leave after ``leg`` lands there.
 
-    Stays count from ``hub_day``, so a night landing (00:00-05:59) already counts one
-    night; days before the landing date can't connect and are skipped.
+    Bermuda counts the stay from ``hub_day``. Thus a landing in the night (00:00-05:59) already
+    counts as one night. Bermuda ignores the days before the landing date, because no connection
+    is possible on those days.
     """
     start, landed = hub_day(leg.arrive), leg.arrive.date()
     return {day for s in stays if (day := start + timedelta(days=s)) >= landed}
@@ -251,15 +259,16 @@ def search_direction(
     dst_label = _label(ends)
 
     def nonstop_via_hub(itins: list[Itinerary], hub_end: str) -> list[Itinerary]:
-        # A leg outside the time limits can't start (leg 1) or end (leg 2) a trip, so it is
-        # dropped here and plans no follow-up queries. One-ticket results are filtered in combine.
+        # A leg out of the time limits cannot start a trip (leg 1) or end a trip (leg 2).
+        # Thus Bermuda removes it here, and it causes no more queries.
+        # The module combine filters the one-ticket results.
         def in_time(i: Itinerary) -> bool:
             return times.leaves_ok(i.depart) if hub_end == "destination" else times.lands_ok(i.arrive)
 
         return [i for i in itins if i.stops == 0 and getattr(i, hub_end) in hub_set and in_time(i)]
 
     if len(starts) <= len(ends):
-        # Scan start -> every hub first, then only the hubs that turned up -> end.
+        # First, search from the start to all hubs. Then search from the hubs found to the end.
         leg1 = fetcher.fetch(plan(travel_days, starts, hubs), f"{direction}: {src_label} -> {len(hubs)} hubs")
         leg1 = nonstop_via_hub(leg1, "destination")
         found = {i.destination for i in leg1}
@@ -268,7 +277,7 @@ def search_direction(
         leg2 = fetcher.fetch(plan(need, onward, ends), f"{direction}: {len(onward)} hubs -> {dst_label}")
         leg2 = nonstop_via_hub(leg2, "origin")
     else:
-        # Scan every hub -> end first, then start -> only the hubs that turned up.
+        # First, search from all hubs to the end. Then search from the start to the hubs found.
         days2 = day_range(min(travel_days) + timedelta(days=stay_min), max(travel_days) + timedelta(days=stay_max))
         leg2 = fetcher.fetch(plan(days2, hubs, ends), f"{direction}: {len(hubs)} hubs -> {dst_label}")
         leg2 = nonstop_via_hub(leg2, "origin")
@@ -276,9 +285,9 @@ def search_direction(
         arrival = _with_same_city(found, hub_set) if airport_change else sorted(found)
         leg1 = fetcher.fetch(plan(travel_days, starts, arrival), f"{direction}: {src_label} -> {len(arrival)} hubs")
         leg1 = nonstop_via_hub(leg1, "destination")
-        # Onward days outside the scanned window: a flight that takes off after midnight and
-        # lands before 06:00 counts the night before (one day earlier), and one landing the
-        # next day after 06:00 needs a day later.
+        # Find the days for leg 2 that are not in the searched range.
+        # A flight that takes off after midnight and lands before 06:00 counts as the night before
+        # (one day earlier). A flight that lands on the next day after 06:00 needs one day later.
         extra = {d for i in leg1 for d in onward_days(i, stays)} - set(days2)
         if extra:
             more = fetcher.fetch(plan(extra, sorted(found), ends), f"{direction}: late arrivals")

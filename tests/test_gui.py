@@ -29,7 +29,7 @@ def test_default_form_targets_next_christmas():
     assert (form["return_from"], form["return_to"]) == ("2027-01-07", "2027-01-15")
     assert default_form(date(2026, 12, 20))["depart_from"] == "2027-12-15"
     for key in ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by"):
-        assert form[key] == ""  # blank = any time
+        assert form[key] == ""  # Empty = all times.
 
 
 def test_params_from_json():
@@ -56,9 +56,9 @@ def test_params_from_json():
 def test_params_from_json_hub_modes():
     default = params_from_json(FORM)
     assert not default.any_hub and not default.allow_dest_country and default.via is None
-    # Ticked (default): the "Only these hubs" text applies and the checklist is ignored.
+    # Selected (the default): the "Only these hubs" text applies, and Bermuda ignores the hub list.
     assert params_from_json({**FORM, "via": "DE", "hub_picks": ["IST"]}).via == "DE"
-    # Unticked: the checklist replaces the text; nothing ticked means every hub.
+    # Clear: the hub list replaces the text. If no hub is selected, Bermuda uses all hubs.
     picked = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": ["ist", "BEG"]})
     assert picked.any_hub and picked.via == "IST,BEG"
     everything = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": []})
@@ -120,9 +120,9 @@ def test_hub_counts_per_mode(server):
         return len(resolve(params_from_json({**FORM, **extra})).hubs)
 
     greek = sum(cc == "GR" for _, cc in HUB_AIRPORTS.values())
-    assert hubs() == len(SCHENGEN_AIRPORTS) - greek  # today's default: Schengen, no Greek airports
+    assert hubs() == len(SCHENGEN_AIRPORTS) - greek  # The default: Schengen hubs, but no airports in Greece.
     assert hubs(schengen_only=False) == len(HUB_AIRPORTS) - greek
-    assert hubs(schengen_only=False, allow_dest_country=True) == len(HUB_AIRPORTS) - 1  # all but SKG itself
+    assert hubs(schengen_only=False, allow_dest_country=True) == len(HUB_AIRPORTS) - 1  # All hubs, but not SKG.
     status, _, body = request(server, "POST", "/api/search", {**FORM, "schengen_only": False, "hub_picks": ["IST"]})
     assert status == 200 and json.loads(body)["hubs"] == 1
     status, _, body = request(server, "POST", "/api/search", {**FORM, "via": "TR"})
@@ -209,9 +209,9 @@ def _result(srv, form):
 
 
 def test_result_has_what_the_page_filters_read(server):
-    """The home-airport and airline checklists in the page are built from these compact fields."""
+    """The page makes the home-airport list and the airline list from these compact fields."""
     result = _result(server, FORM)
-    assert result["query"]["from"] == ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]  # >1 airport: checklist on
+    assert result["query"]["from"] == ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]  # More than 1 airport: the list is on.
     assert result["query"]["excluded_airlines"] == []
     out, ret = result["outbound"][0], result["return"][0]
     out_segs = [s for i in out["l"] for s in result["legs"][i]["segs"]]
@@ -219,14 +219,14 @@ def test_result_has_what_the_page_filters_read(server):
     assert out_segs[0][0] == "STN" and ret_segs[-1][1] == "STN"  # leave from / land back at
     assert {(s[4].split(" ")[0], s[5]) for s in out_segs + ret_segs} == {("FR", "Ryanair")}  # code, name
 
-    assert _result(server, {**FORM, "origin": "STN"})["query"]["from"] == ["STN"]  # one airport: checklist off
+    assert _result(server, {**FORM, "origin": "STN"})["query"]["from"] == ["STN"]  # One airport: the list is off.
 
     page = request(server, "GET", "/")[2].decode()
-    assert page.count('aria-describedby="tip-one-ticket"') == 2  # the checkbox and its info button
+    assert page.count('aria-describedby="tip-one-ticket"') == 2  # The check box and its info button.
     assert 'role="tooltip" id="tip-one-ticket"' in page and "const PICKERS" in page
 
 
 def test_search_with_time_limits(server):
     result = _result(server, {**FORM, "out_leave_after": "20:00", "back_land_by": "19:00"})
-    assert result["outbound"] == []  # the only outbound leaves STN at 19:40
-    assert [o["p"] for o in result["return"]] == [104]  # lands STN 19:00
+    assert result["outbound"] == []  # The only outbound flight leaves STN at 19:40.
+    assert [o["p"] for o in result["return"]] == [104]  # Lands at STN at 19:00.

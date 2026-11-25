@@ -53,7 +53,7 @@ def test_city_groups():
 
 
 def test_schengen_table_is_current():
-    # Bulgaria and Romania: full members since 1 Jan 2025. Cyprus and Ireland: still outside.
+    # Bulgaria and Romania: full members from 1 January 2025. Cyprus and Ireland: not in the Schengen area.
     for code in ("SOF", "VAR", "BOJ", "OTP", "CLJ"):
         assert SCHENGEN_AIRPORTS[code][1] in SCHENGEN_COUNTRIES
     assert {"BG", "RO", "HR"} <= SCHENGEN_COUNTRIES
@@ -79,7 +79,7 @@ def test_any_hub_mode_adds_non_schengen_hubs():
     assert "ATH" not in everything
     picked = resolve_hubs("TR, BEG, AT", {"GR"}, set(), any_hub=True)
     assert picked == ["IST", "SAW", "BEG", "VIE", "SZG", "INN", "GRZ", "LNZ"]
-    # --exclude applies after --via, with countries and airports, in either mode
+    # --exclude applies after --via, with countries and airports, in the two modes.
     assert resolve_hubs("TR, BEG, CY", {"GR", "CY"}, {"SAW"}, any_hub=True) == ["IST", "BEG"]
     assert "DUB" not in resolve_hubs(None, {"IE"}, set(), any_hub=True)
 
@@ -87,8 +87,8 @@ def test_any_hub_mode_adds_non_schengen_hubs():
 def test_country_codes_need_the_right_mode():
     with pytest.raises(ValueError, match="not a Schengen country"):
         resolve_hubs("TR", set(), set())
-    with pytest.raises(ValueError, match="No hub airports known in GB"):
+    with pytest.raises(ValueError, match="knows no hub airports in GB"):
         resolve_hubs("GB", set(), set(), any_hub=True)
-    # Airport codes are taken as given in both modes (as before).
+    # In the two modes, Bermuda uses the airport codes as you give them.
     assert resolve_hubs("IST", set(), set()) == ["IST"]
     assert resolve_hubs("XYZ", set(), set(), any_hub=True) == ["XYZ"]

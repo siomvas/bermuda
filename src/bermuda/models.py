@@ -1,4 +1,4 @@
-"""Plain data types shared by the fetcher, the combiner and the report."""
+"""Data types for the search, the combination of legs and the report."""
 
 from __future__ import annotations
 
@@ -9,33 +9,35 @@ from typing import Any
 from .airports import city_key
 
 NIGHT_ENDS = time(6)
-"""Landing before this (local time) counts as part of the night before."""
+"""A landing before this local time counts as part of the night before."""
 
 
 def hub_day(arrive: datetime) -> date:
-    """The date a stay at the hub counts from.
+    """Return the date from which Bermuda counts the stay at the hub.
 
-    Landing between 00:00 and 05:59 counts as arriving the evening before, so that
-    night counts as a night at the hub: land Thu 01:40, leave Fri = 2 nights.
+    A landing between 00:00 and 05:59 counts as an arrival on the evening before.
+    Thus that night counts as a night at the hub.
+    Example: land on Thursday at 01:40 and leave on Friday. This is 2 nights.
     """
     day = arrive.date()
     return day - timedelta(days=1) if arrive.time() < NIGHT_ENDS else day
 
 
 def _evening_minutes(t: time) -> int:
-    """Minutes since midnight, with 00:00-05:59 placed after 23:59 (late at night)."""
+    """Return the minutes after midnight. The times from 00:00 to 05:59 come after 23:59."""
     minutes = t.hour * 60 + t.minute
     return minutes + 24 * 60 if t < NIGHT_ENDS else minutes
 
 
 @dataclass(frozen=True)
 class TimeLimits:
-    """Optional time-of-day limits for one direction, in each airport's local time.
+    """Optional limits for the time of day in one direction. The times are local to each airport.
 
-    ``leave_after``: the first flight takes off no earlier than this.
-    ``land_by``: the last flight lands no later than this. Landing between 00:00 and 05:59
-    counts as later than 23:59, so ``land_by=23:00`` also rules out landing at 01:30,
-    and ``land_by=01:00`` allows 23:30 and 00:45 but not 02:00.
+    ``leave_after``: the first flight must not take off before this time.
+    ``land_by``: the last flight must not land after this time.
+    A landing between 00:00 and 05:59 counts as later than 23:59.
+    Thus ``land_by=23:00`` also removes a landing at 01:30.
+    ``land_by=01:00`` accepts 23:30 and 00:45, but not 02:00.
     """
 
     leave_after: time | None = None
@@ -61,14 +63,14 @@ class TimeLimits:
 
 @dataclass(frozen=True)
 class Segment:
-    """One flight (takeoff to landing). Times are local to each airport."""
+    """One flight, from the takeoff to the landing. The times are local to each airport."""
 
     origin: str
     destination: str
     depart: datetime
     arrive: datetime
-    flight: str  # e.g. "FR 1234"
-    airline: str  # e.g. "Ryanair"
+    flight: str  # For example, "FR 1234".
+    airline: str  # For example, "Ryanair".
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -94,12 +96,12 @@ class Segment:
 
 @dataclass(frozen=True)
 class Itinerary:
-    """One priced result from Google Flights: one ticket, one or more segments."""
+    """One result with a price from Google Flights: one ticket with one or more segments."""
 
     segments: tuple[Segment, ...]
-    price: int | None  # whole units of the search currency
+    price: int | None  # In whole units of the currency of the search.
     airline: str
-    link: str  # Google Flights page that lists this itinerary
+    link: str  # The Google Flights page that shows this itinerary.
 
     @property
     def origin(self) -> str:
@@ -152,13 +154,14 @@ class Itinerary:
 
 @dataclass(frozen=True)
 class Option:
-    """One way of getting from A to B through a Schengen hub.
+    """One route from A to B through a hub.
 
-    Either two separate tickets (``legs`` has 2 items, you self-transfer at the hub,
-    possibly staying a few nights) or one ticket with a single connection at the hub.
+    An option has two separate tickets or one ticket:
+    - Two tickets: ``legs`` has 2 items. You do a self-transfer at the hub. You can stay some nights there.
+    - One ticket: ``legs`` has 1 item, with one connection at the hub.
     """
 
-    direction: str  # "outbound" | "return"
+    direction: str  # "outbound" or "return".
     legs: tuple[Itinerary, ...]
 
     @property
@@ -179,12 +182,12 @@ class Option:
 
     @property
     def _in(self) -> Segment:
-        """Segment arriving at the hub."""
+        """Return the segment that lands at the hub."""
         return self.segments[0]
 
     @property
     def _out(self) -> Segment:
-        """Segment leaving the hub."""
+        """Return the segment that leaves the hub."""
         return self.segments[1]
 
     @property
@@ -202,7 +205,7 @@ class Option:
 
     @property
     def stay_days(self) -> int:
-        """Nights at the hub by calendar date; a landing at 00:00-05:59 adds one (see ``hub_day``)."""
+        """Return the nights at the hub, by calendar date. A landing at 00:00-05:59 adds one night (see ``hub_day``)."""
         return (self._out.depart.date() - hub_day(self._in.arrive)).days
 
     @property
@@ -215,7 +218,7 @@ class Option:
 
     @property
     def duration(self) -> timedelta:
-        """Door-to-door time, departure to final arrival (ignores time zones)."""
+        """Return the time from the first departure to the last arrival. This time ignores time zones."""
         return self.arrive - self.legs[0].depart
 
     def sort_key(self) -> tuple:

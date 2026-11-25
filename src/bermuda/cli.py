@@ -1,4 +1,4 @@
-"""Command line entry point: ``bermuda --from LON --to SKG --depart '15-22 Dec' ...``."""
+"""The entry point for the command line: ``bermuda --from LON --to SKG --depart '15-22 Dec' ...``."""
 
 from __future__ import annotations
 
@@ -24,21 +24,25 @@ examples:
   bermuda --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
   bermuda --to SKG --depart "15-22 Dec" --any-hub --via IST,BEG,TIA,DE
 
-Dates: --depart is when you leave the --from airports, --return is when you leave the --to
-airport(s). --stay counts calendar days spent at the hub between the two flights (0 = same
-day connection). Landing at the hub between 00:00 and 05:59 counts as arriving the evening
-before: land Thu 01:40 and leave Fri is 2 nights. Hubs default to every Schengen airport the
-tool knows, minus the destination's country (so for SKG, no Greek airports): you always enter
-and leave Schengen elsewhere.
---any-hub lifts the Schengen restriction: hubs come from the Schengen table plus a curated
-non-Schengen set (Istanbul, Belgrade, Tirana, Larnaca, Dublin, ...), and --via takes any
-country or airport code. --exclude applies in both modes, after --via.
---allow-dest-country also allows hubs in the destination's country (e.g. ATH for SKG).
+Dates: --depart is the date range to leave the --from airports. --return is the date range to
+leave the --to airports. --stay is the number of calendar days at the hub between the two
+flights (0 = a connection on the same day). A landing at the hub between 00:00 and 05:59 counts
+as an arrival on the evening before. Example: land on Thursday at 01:40 and leave on Friday.
+This is 2 nights.
+
+Hubs: by default, Bermuda uses all Schengen airports that it knows, but not the airports in the
+country of the destination (for SKG, no airports in Greece). Thus you enter and leave the
+Schengen area in a different country.
+--any-hub removes the Schengen limit. Bermuda then also uses a selected set of hubs out of the
+Schengen area (Istanbul, Belgrade, Tirana, Larnaca, Dublin and more), and --via accepts all
+country codes and airport codes. --exclude applies in the two modes, after --via.
+--allow-dest-country also lets Bermuda use hubs in the country of the destination (for example,
+ATH for SKG).
 """
 
 
 class RichReporter:
-    """Progress bars per search phase."""
+    """Show a progress bar for each phase of the search."""
 
     def __init__(self, console: Console):
         self.console = console
@@ -81,8 +85,8 @@ class RichReporter:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="bermuda",
-        description="Find the cheapest way to fly A -> B and back with a stop in a Schengen country "
-        "on both legs (separate tickets with a 0-N day stopover, or one ticket with a connection).",
+        description="Find the lowest-price return trip from A to B with a stop at a Schengen hub in each "
+        "direction. Bermuda examines two separate tickets with 0 to N days at the hub, and one ticket with a connection.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -91,93 +95,107 @@ def build_parser() -> argparse.ArgumentParser:
         "--from",
         dest="origin",
         default="LON",
-        help="origin airports or metro code (default: LON = all 6 London airports)",
+        help="the origin airports or a metropolitan-area code (default: LON, the 6 London airports)",
     )
-    trip.add_argument("--to", dest="dest", required=True, help="destination airport(s), e.g. SKG")
-    trip.add_argument("--depart", required=True, help='outbound date range, e.g. "15-22 Dec"')
-    trip.add_argument("--return", dest="ret", help='return date range, e.g. "7-15 Jan" (omit for one way)')
-    trip.add_argument("--stay", default="0-2", help="days at the hub, e.g. 0-2 (default: 0-2)")
-    trip.add_argument("--arrive-by", help='outbound must land at the destination by this date, e.g. "23 Dec"')
-    trip.add_argument("--back-by", help='return must land back home by this date, e.g. "15 Jan"')
+    trip.add_argument("--to", dest="dest", required=True, help="the destination airports, for example SKG")
+    trip.add_argument("--depart", required=True, help='the date range to leave home, for example "15-22 Dec"')
+    trip.add_argument(
+        "--return",
+        dest="ret",
+        help='the date range to leave the destination, for example "7-15 Jan" (not for a one-way trip)',
+    )
+    trip.add_argument("--stay", default="0-2", help="the number of days at the hub, for example 0-2 (default: 0-2)")
+    trip.add_argument("--arrive-by", help='the latest date to land at the destination, for example "23 Dec"')
+    trip.add_argument("--back-by", help='the latest date to land at home, for example "15 Jan"')
     trip.add_argument(
         "--cabin-bag",
         action="store_true",
-        help="only fares with a cabin suitcase (large carry-on) in the price; drops fares Google "
-        "can't price with one (easyJet, Wizz Air, Transavia...)",
+        help="show only fares with a cabin suitcase (a large cabin bag) in the price. Bermuda removes the fares "
+        "that Google cannot price with a bag (easyJet, Wizz Air, Transavia and more)",
     )
 
     times = p.add_argument_group(
         "flight times",
-        "Time of day, local to each airport; omit for any time. They apply to the first take-off "
-        "and the final landing of each direction (connections at the hub keep the rules below). "
-        "A landing at 00:00-05:59 counts as later than 23:59.",
+        "The local time of day at each airport. Without an option, all times are possible. The limits apply "
+        "to the first takeoff and the last landing in each direction. The connections at the hub use the rules "
+        "below. A landing at 00:00-05:59 counts as later than 23:59.",
     )
-    times.add_argument("--out-leave-after", metavar="HH:MM", help="leave home no earlier than this, e.g. 07:00")
-    times.add_argument("--out-land-by", metavar="HH:MM", help="land at the destination no later than this, e.g. 23:00")
-    times.add_argument("--back-leave-after", metavar="HH:MM", help="leave the destination no earlier than this")
-    times.add_argument("--back-land-by", metavar="HH:MM", help="land back home no later than this, e.g. 22:00")
+    times.add_argument("--out-leave-after", metavar="HH:MM", help="the earliest time to leave home, for example 07:00")
+    times.add_argument(
+        "--out-land-by", metavar="HH:MM", help="the latest time to land at the destination, for example 23:00"
+    )
+    times.add_argument("--back-leave-after", metavar="HH:MM", help="the earliest time to leave the destination")
+    times.add_argument("--back-land-by", metavar="HH:MM", help="the latest time to land at home, for example 22:00")
 
     hubs = p.add_argument_group("hubs and connections")
-    hubs.add_argument("--via", help="only these hubs: airports and/or country codes, e.g. MUC,VIE or DE,IT")
-    hubs.add_argument("--exclude", default="", help="never use these hubs: airports and/or country codes")
+    hubs.add_argument("--via", help="use only these hubs: airport codes or country codes, for example MUC,VIE or DE,IT")
+    hubs.add_argument("--exclude", default="", help="do not use these hubs: airport codes or country codes")
     hubs.add_argument(
         "--any-hub",
         action="store_true",
-        help="don't limit hubs to Schengen: scan the curated non-Schengen hubs too (IST, BEG, LCA, DUB, ...), "
-        "and let --via name any airport or country",
+        help="do not limit the hubs to the Schengen area. Also search the selected hubs out of the Schengen area "
+        "(IST, BEG, LCA, DUB and more), and accept all airports and countries in --via",
     )
     hubs.add_argument(
         "--allow-dest-country",
         action="store_true",
-        help="allow hubs in the destination's country, e.g. ATH for SKG (excluded by default)",
+        help="also use hubs in the country of the destination, for example ATH for SKG (not by default)",
     )
     hubs.add_argument(
         "--min-connection",
         type=int,
         default=150,
         metavar="MIN",
-        help="minimum minutes between two separate tickets at the hub (default: 150)",
+        help="the minimum number of minutes between two separate tickets at the hub (default: 150)",
     )
     hubs.add_argument(
         "--airport-change",
         type=int,
         default=120,
         metavar="MIN",
-        help="extra minutes when the onward flight leaves another airport in the same city, "
-        "e.g. arrive BGY, leave MXP (default: 120)",
+        help="extra minutes when the next flight leaves from a different airport in the same city, "
+        "for example land at BGY and leave from MXP (default: 120)",
     )
-    hubs.add_argument("--no-airport-change", action="store_true", help="never switch airports at the hub")
-    hubs.add_argument("--no-one-ticket", action="store_true", help="skip single-ticket connecting flights")
+    hubs.add_argument("--no-airport-change", action="store_true", help="do not change airports at the hub")
+    hubs.add_argument("--no-one-ticket", action="store_true", help="do not search for one-ticket connections")
     hubs.add_argument(
         "--exclude-airline",
         action="append",
         default=[],
         metavar="AIRLINES",
-        help="drop every option with a flight on these airlines: IATA codes or names, comma-separated, "
-        'e.g. FR or "Ryanair,Wizz Air" (repeatable)',
+        help="remove all options with a flight on these airlines. Use IATA codes or names, with commas "
+        'between them, for example FR or "Ryanair,Wizz Air". You can use this option more than one time',
     )
 
     out = p.add_argument_group("output")
-    out.add_argument("--top", type=int, default=15, help="rows per direction (default: 15)")
+    out.add_argument("--top", type=int, default=15, help="the number of rows for each direction (default: 15)")
     out.add_argument(
-        "--all-rows", action="store_true", help="list every flight-time variant instead of one row per date/hub/stay"
+        "--all-rows", action="store_true", help="show all flight times, not one row for each date, hub and stay"
     )
-    out.add_argument("--max-price", type=int, help="drop options above this price (per direction)")
+    out.add_argument(
+        "--max-price", type=int, help="remove the options with a higher price than this (for each direction)"
+    )
     out.add_argument("--currency", default="GBP")
-    out.add_argument("--lang", default="en-GB", help="Google Flights language (default: en-GB)")
+    out.add_argument("--lang", default="en-GB", help="the language for Google Flights (default: en-GB)")
     out.add_argument("--adults", type=int, default=1)
-    out.add_argument("--csv", type=Path, help="write every option to this CSV file")
-    out.add_argument("--json", type=Path, help="write every option to this JSON file")
-    out.add_argument("--list-hubs", action="store_true", help="print the hub airports that would be scanned and exit")
+    out.add_argument("--csv", type=Path, help="write all options to this CSV file")
+    out.add_argument("--json", type=Path, help="write all options to this JSON file")
+    out.add_argument("--list-hubs", action="store_true", help="show the hub airports for the search, then stop")
 
-    net = p.add_argument_group("fetching")
-    net.add_argument("--workers", type=int, default=3, help="parallel requests (default: 3)")
+    net = p.add_argument_group("requests to Google")
+    net.add_argument("--workers", type=int, default=3, help="the number of requests at the same time (default: 3)")
     net.add_argument("--interval", type=float, default=0.7, help="seconds between requests (default: 0.7)")
-    net.add_argument("--cache-hours", type=float, default=6, help="reuse fetched pages for this long (default: 6)")
-    net.add_argument("--refresh", action="store_true", help="ignore cached pages (still saves new ones)")
+    net.add_argument(
+        "--cache-hours", type=float, default=6, help="the number of hours to keep pages in the cache (default: 6)"
+    )
+    net.add_argument(
+        "--refresh", action="store_true", help="ignore the pages in the cache (Bermuda still saves the new pages)"
+    )
     net.add_argument("--cache-file", type=Path, default=None, help=f"default: {default_cache_path()}")
     net.add_argument(
-        "--debug-dir", type=Path, help="save unreadable Google pages here (default: ~/.cache/bermuda/unreadable)"
+        "--debug-dir",
+        type=Path,
+        help="the directory for the Google pages that Bermuda cannot read (default: ~/.cache/bermuda/unreadable)",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
@@ -227,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.list_hubs:
-        console.print(f"{len(plan.hubs)} hubs (excluding countries: {', '.join(plan.excluded_countries) or 'none'}):")
+        console.print(f"{len(plan.hubs)} hubs (excluded countries: {', '.join(plan.excluded_countries) or 'none'}):")
         console.print(", ".join(f"{h} {city_name(h)}" for h in plan.hubs))
         return 0
 
@@ -257,7 +275,9 @@ def main(argv: list[str] | None = None) -> int:
         console.print(f"[red]{exc}[/]")
         return 3
     except KeyboardInterrupt:
-        console.print("[yellow]Interrupted - pages fetched so far are cached; re-run to continue.[/]")
+        console.print(
+            "[yellow]The search stopped. The cache keeps the pages that Bermuda received. Do the search again to continue.[/]"
+        )
         return 130
 
     outbound, inbound, currency = outcome.outbound, outcome.inbound, params.currency
@@ -266,23 +286,23 @@ def main(argv: list[str] | None = None) -> int:
     for warning in outcome.warnings:
         console.print(f"[yellow]warning:[/] {warning}")
     if not outbound:
-        console.print("[yellow]No outbound options found - try a wider --stay, --via or date range.[/]")
+        console.print("[yellow]Bermuda found no outbound options. Try a wider --stay, --via or date range.[/]")
     if inbound is not None and not inbound:
-        console.print("[yellow]No return options found - try a wider --stay, --via or date range.[/]")
+        console.print("[yellow]Bermuda found no return options. Try a wider --stay, --via or date range.[/]")
 
     if args.csv:
         write_csv(args.csv, [*outbound, *(inbound or [])], currency)
-        console.print(f"CSV written to {args.csv}")
+        console.print(f"Bermuda wrote the CSV file {args.csv}")
     if args.json:
         write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency)
-        console.print(f"JSON written to {args.json}")
+        console.print(f"Bermuda wrote the JSON file {args.json}")
 
-    bags = "including a cabin bag; checked bags extra" if params.cabin_bag else "bags extra on low-cost airlines"
+    bags = "with a cabin bag; checked bags cost more" if params.cabin_bag else "bags cost more on low-cost airlines"
     console.print(
-        f"\n[dim]{outcome.requests} Google Flights requests, {outcome.cache_hits} pages from cache. "
-        f"Prices are Google's displayed fares per search ({bags}). "
-        "'2 tickets' means a self-transfer: a missed connection is not protected. "
-        "'1 ticket' is one Google result; check the booking page confirms a protected connection.[/]"
+        f"\n[dim]{outcome.requests} Google Flights requests, {outcome.cache_hits} pages from the cache. "
+        f"The prices are the fares that Google shows for each search ({bags}). "
+        "'2 tickets' is a self-transfer: if you miss the connection, the airline does not help you. "
+        "'1 ticket' is one Google result: make sure that the booking page shows a protected connection.[/]"
     )
     return 0
 

@@ -1,4 +1,4 @@
-"""Turn fetched legs into priced options and pick the best combinations."""
+"""Join the legs from Google into options with a price, and find the best combinations."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from .search import DirectionResult
 
 @dataclass(frozen=True)
 class Rules:
-    stay_min: int  # nights at the hub, by calendar date (0 = same-day connection); see models.hub_day
+    stay_min: int  # Nights at the hub, by calendar date. 0 is a connection on the same day. See models.hub_day.
     stay_max: int
-    min_connection: timedelta  # self-transfer between two separate tickets
-    airport_change_buffer: timedelta | None  # extra time when changing airports; None = never
+    min_connection: timedelta  # The minimum time for a self-transfer between two tickets.
+    airport_change_buffer: timedelta | None  # Extra time to go to a different airport. None: do not change airports.
     max_price: int | None = None
 
 
@@ -28,10 +28,10 @@ def build_options(
     arrive_by: date | None = None,
     times: TimeLimits | None = None,
 ) -> list[Option]:
-    """All valid options for one direction, cheapest first.
+    """Return all valid options for one direction, with the lowest price first.
 
-    ``arrive_by`` drops options landing at the final airport after that date. ``times``
-    limits the first take-off and the final landing by time of day.
+    ``arrive_by`` removes the options that land at the last airport after that date.
+    ``times`` sets limits for the time of day of the first departure and the last landing.
     """
     days = set(travel_days)
     options: list[Option] = []
@@ -73,18 +73,19 @@ def build_options(
 
 
 def distinct(options: Sequence[Option]) -> list[Option]:
-    """Keep the cheapest option per (date, hub city, days at hub, ticket type).
+    """Keep the option with the lowest price for each date, hub city, stay and ticket type.
 
-    Hides near-duplicates (same trip shape, a slightly pricier flight time) so the top
-    of the list shows genuinely different choices. ``options`` must be sorted.
+    This removes options that are almost the same (the same route, but a flight time with a
+    slightly higher price). The top of the list then shows different trips.
+    ``options`` must be in order of price.
     """
     return list(cheapest_by(options, lambda o: (o.travel_date, o.hub_city, o.stay_days, o.one_ticket)).values())
 
 
 def cheapest_by(options: Sequence[Option], key) -> dict:
-    """Cheapest option per key(option)."""
+    """Return the option with the lowest price for each value of key(option)."""
     best: dict = {}
-    for option in options:  # options are sorted cheapest first
+    for option in options:  # The options are in order of price, lowest first.
         best.setdefault(key(option), option)
     return best
 
@@ -100,7 +101,7 @@ class Pairing:
 
 
 def date_matrix(outbound: Sequence[Option], inbound: Sequence[Option]) -> dict[tuple[date, date], Pairing]:
-    """Cheapest round trip for every (outbound date, return date) pair."""
+    """Return the round trip with the lowest price for each pair of outbound date and return date."""
     best_out = cheapest_by(outbound, lambda o: o.travel_date)
     best_in = cheapest_by(inbound, lambda o: o.travel_date)
     return {

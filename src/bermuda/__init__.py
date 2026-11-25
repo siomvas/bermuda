@@ -1,3 +1,3 @@
-"""Find cheap A -> hub -> B flight "triangles" through Schengen hubs, using Google Flights."""
+"""Find low-cost return flights from A to B through a hub. The prices come from Google Flights."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
