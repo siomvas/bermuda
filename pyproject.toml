@@ -1,6 +1,6 @@
 [project]
 name = "triangle-fares"
-version = "0.1.0"
+version = "1.0.0"
 description = "Find cheap flight triangles (A -> Schengen hub -> B and back) using Google Flights"
 readme = "README.md"
 requires-python = ">=3.10"
