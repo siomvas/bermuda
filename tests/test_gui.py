@@ -136,3 +136,34 @@ def test_cancel_marks_job_cancelled(tmp_path):
             break
         time.sleep(0.05)
     assert job.state == "cancelled"
+
+
+def _result(srv, form):
+    status, _, body = request(srv, "POST", "/api/search", form)
+    assert status == 200, body
+    job = json.loads(body)["job"]
+    for _ in range(100):
+        data = json.loads(request(srv, "GET", f"/api/job/{job}")[2])
+        if data["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert data["state"] == "done", data
+    return data["result"]
+
+
+def test_result_has_what_the_page_filters_read(server):
+    """The home-airport and airline checklists in the page are built from these compact fields."""
+    result = _result(server, FORM)
+    assert result["query"]["from"] == ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]  # >1 airport: checklist on
+    assert result["query"]["excluded_airlines"] == []
+    out, ret = result["outbound"][0], result["return"][0]
+    out_segs = [s for i in out["l"] for s in result["legs"][i]["segs"]]
+    ret_segs = [s for i in ret["l"] for s in result["legs"][i]["segs"]]
+    assert out_segs[0][0] == "STN" and ret_segs[-1][1] == "STN"  # leave from / land back at
+    assert {(s[4].split(" ")[0], s[5]) for s in out_segs + ret_segs} == {("FR", "Ryanair")}  # code, name
+
+    assert _result(server, {**FORM, "origin": "STN"})["query"]["from"] == ["STN"]  # one airport: checklist off
+
+    page = request(server, "GET", "/")[2].decode()
+    assert page.count('aria-describedby="tip-one-ticket"') == 2  # the checkbox and its info button
+    assert 'role="tooltip" id="tip-one-ticket"' in page and "const PICKERS" in page

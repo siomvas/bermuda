@@ -81,6 +81,43 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .filters select, .filters input { width: auto; min-width: 90px; }
 .filters label.check { flex-direction: row; color: var(--text); font-size: 14px; padding-bottom: 7px; }
 .filters input[type=checkbox] { min-width: 0; width: auto; }
+/* info tips: open on hover, keyboard focus and tap */
+.check-row { display: flex; align-items: center; gap: 2px; }
+.check-row label.check { margin: 6px 0; }
+.filters .check-row { padding-bottom: 5px; }
+.filters .check-row label.check { padding-bottom: 0; margin: 0; }
+.info { position: relative; display: inline-flex; flex: 0 0 auto; }
+.info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent);
+  display: inline-grid; place-items: center; }
+.info-btn span { width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; display: grid; place-items: center;
+  font: italic 700 11px/1 Georgia, "Times New Roman", serif; }
+.tip, .dd-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.tip { display: none; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 12px; font-size: 13px;
+  line-height: 1.45; font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; text-align: left; }
+.tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* hover bridge */
+.tip.up::before { top: auto; bottom: -8px; }
+.tip.up, .dd-panel.up { top: auto; bottom: calc(100% + 6px); }
+.info.open .tip { display: block; }
+.tip p { margin: 0 0 6px; }
+.tip p:last-child { margin: 0; }
+/* dropdown checklists (result filters shared by every tab) */
+.dd { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.dd-head { display: flex; align-items: center; height: 17px; }
+.dd-head .info-btn { width: 18px; height: 18px; }
+.dd-btn { position: relative; min-width: 110px; padding: 7px 28px 7px 8px; border-radius: 7px; background: var(--surface);
+  text-align: left; line-height: 1.45; }
+.dd-btn::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); }
+.dd.active .dd-btn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dd-panel { width: min(300px, calc(100vw - 32px)); padding: 8px; font-size: 13.5px; }
+.dd-panel > .sub { margin: 2px 4px 8px; white-space: normal; }
+.dd-actions { display: flex; gap: 6px; padding: 0 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.dd-actions button { padding: 3px 10px; font-size: 12.5px; }
+.dd-list { max-height: 280px; overflow-y: auto; }
+.dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 6px; color: var(--text); font-size: 13.5px; cursor: pointer; }
+.dd-panel label.check:hover { background: var(--surface-2); }
+.dd-panel label.check .n { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
@@ -166,7 +203,15 @@ tr.clickable:hover td { background: var(--surface-2); }
       <label class="field"><span>…extra minutes for that</span>
         <input type="number" name="airport_change" min="0" max="1440" step="15">
         <small>e.g. land Bergamo, leave from Malpensa</small></label>
-      <label class="check"><input type="checkbox" name="one_ticket"> Include one-ticket connections</label>
+      <div class="check-row">
+        <label class="check"><input type="checkbox" name="one_ticket" aria-describedby="tip-one-ticket"> Include one-ticket connections</label>
+        <div class="info"><button type="button" class="info-btn" aria-label="What is a one-ticket connection?" aria-describedby="tip-one-ticket"><span aria-hidden="true">i</span></button>
+          <div class="tip" role="tooltip" id="tip-one-ticket">
+            <p><b>One ticket:</b> a single booking covers both flights, changing planes at the hub. If the first flight is late and you miss the second, getting you there is the airline's problem, and checked bags usually go straight through.</p>
+            <p><b>Two tickets</b> (self-transfer): two separate bookings. At the hub you collect your bags and check in again, and if the first flight is late, the missed connection is your risk.</p>
+            <p>Either way you enter Schengen at the hub. Untick to search two-ticket trips only.</p>
+          </div></div>
+      </div>
       <div class="row field">
         <label><span>Max price per direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
@@ -202,7 +247,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const SYMBOLS = { GBP: "£", EUR: "€", USD: "$" };
 const PAGE = 50;
 
-const state = { job: null, timer: null, data: null, tab: "outbound", pair: null, view: {} };
+const state = { job: null, timer: null, data: null, tab: "outbound", pair: null, view: {}, picks: {}, pools: {}, facets: {} };
 
 // ------------------------------------------------------------------ helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -330,7 +375,12 @@ function prepare(res) {
     state.view[dir] = { hub: "", date: "", stay: "", tickets: "", max: "", distinct: true, sort: "price", limit: PAGE };
   }
   state.tab = "outbound";
-  return { ...res, outbound: out, return: ret };
+  state.picks = Object.fromEntries(PICKERS.map(f => [f.id, new Set()]));
+  state.pools = {};
+  state.facets = {};
+  const carriers = {};  // "FR" -> "Ryanair"
+  for (const leg of res.legs) for (const s of leg.segs) if (!(carrier(s) in carriers)) carriers[carrier(s)] = s[5];
+  return { ...res, outbound: out, return: ret, carriers };
 }
 const place = hc => state.data.places[hc] || hc;
 const airportName = code => state.data.airports[code] || code;
@@ -351,9 +401,83 @@ function bestPair(out, ret) {
   }
   return { best, cells, outDays: [...outBy.keys()].sort(), retDays: [...retBy.keys()].sort() };
 }
+// ------------------------------------------------------------------ result filters
+// Dropdown checklists shared by both direction tabs, By hub, By date and the summary. Each lists the
+// values found in the results, all ticked by default; an option is hidden if any of its values is unticked.
+// To add a filter, append { id, label(tab), help, values(option) -> [value], name(value) } to PICKERS;
+// optional: order(a, b) for the list and off() -> reason string when the filter doesn't apply to this search.
+const HOME_NAMES = { LHR: "Heathrow", LGW: "Gatwick", STN: "Stansted", LTN: "Luton", LCY: "London City", SEN: "Southend" };
+const carrier = seg => seg[4].split(" ")[0];  // "FR 730" -> "FR"
+const PICKERS = [
+  {
+    id: "home",
+    label: tab => ({ outbound: "Leave from", return: "Land back at" })[tab] || "Home airport",
+    help: "One choice for both directions: the airport you leave from on the way out and land at on the way back. Numbers are options per airport.",
+    values: o => [o.dir === "outbound" ? o.segs[0][0] : o.segs[o.segs.length - 1][1]],
+    name: code => HOME_NAMES[code] || airportName(code),
+    order: (a, b) => state.data.query.from.indexOf(a.v) - state.data.query.from.indexOf(b.v),
+    off: () => state.data.query.from.length < 2 &&
+      `You searched from ${state.data.query.from[0]} only. Search from a city code such as LON to compare its airports here.`,
+  },
+  {
+    id: "airline",
+    label: () => "Airlines",
+    help: "Untick an airline to hide every option with a flight on it, in both directions. Numbers are options per airline.",
+    values: o => o.segs.map(carrier),
+    name: code => state.data.carriers[code] || code || "Unknown airline",
+  },
+];
+function facet(f) {  // [{ v, name, n }] for every value in the results, n = options that have it
+  if (!state.facets[f.id]) {
+    const counts = new Map();
+    for (const dir of ["outbound", "return"]) for (const o of state.data[dir] || []) {
+      for (const v of new Set(f.values(o))) counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    state.facets[f.id] = [...counts].map(([v, n]) => ({ v, n, name: f.name(v) }))
+      .sort(f.order || ((a, b) => a.name.localeCompare(b.name)));
+  }
+  return state.facets[f.id];
+}
+const keep = o => PICKERS.every(f => !state.picks[f.id].size || !f.values(o).some(v => state.picks[f.id].has(v)));
+const pool = dir => state.pools[dir] || (state.pools[dir] = (state.data[dir] || []).filter(keep));  // options left after PICKERS
+const activePickers = () => PICKERS.filter(f => state.picks[f.id].size);
+
+function infoTip(id, label, html) {
+  return `<div class="info"><button type="button" class="info-btn" aria-label="${esc(label)}" aria-describedby="${id}"><span aria-hidden="true">i</span></button>
+    <div class="tip" role="tooltip" id="${id}">${html}</div></div>`;
+}
+function pickers(tab) { return PICKERS.map(f => picker(f, tab)).join(""); }
+function picker(f, tab) {
+  const items = facet(f), off = state.picks[f.id], id = `dd-${f.id}`, label = f.label(tab);
+  const why = f.off && f.off();
+  const on = items.filter(x => !off.has(x.v));
+  const text = why ? items.map(x => x.v).join(", ") || "—"
+    : on.length === items.length ? "All"
+    : !on.length ? "None"
+    : off.size <= 2 && on.length > 2 ? `All but ${[...off].join(", ")}`
+    : on.length <= 3 ? on.map(x => x.v).join(", ") : `${on.length} of ${items.length}`;
+  return `<div class="dd${off.size ? " active" : ""}" data-dd="${f.id}">
+    <div class="dd-head"><span id="${id}-label">${esc(label)}</span>${why ? infoTip(`${id}-why`, `Why is ${label} unavailable?`, `<p>${esc(why)}</p>`) : ""}</div>
+    <button type="button" class="dd-btn" aria-expanded="false" aria-controls="${id}" aria-labelledby="${id}-label ${id}-value"${why ? ` disabled aria-describedby="${id}-why"` : ""}><span id="${id}-value">${esc(text)}</span></button>
+    ${why ? "" : `<div class="dd-panel" id="${id}" role="group" aria-labelledby="${id}-label" hidden>
+      <p class="sub">${esc(f.help)}</p>
+      <div class="dd-actions"><button type="button" data-set="all">Tick all</button><button type="button" data-set="none">Untick all</button></div>
+      <div class="dd-list">${items.map(x => `<label class="check"><input type="checkbox" value="${esc(x.v)}"${off.has(x.v) ? "" : " checked"}>
+        <span>${esc(x.name)}${x.name !== x.v ? ` <span class="sub">${esc(x.v)}</span>` : ""}</span><span class="sub n">${x.n.toLocaleString()}</span></label>`).join("")}</div>
+    </div>`}
+  </div>`;
+}
+function applyPicks(f, focus) {  // re-render everything, then reopen the dropdown that changed
+  state.pools = {};
+  state.pair = null;
+  renderResults();
+  const dd = f && $(`#tab [data-dd="${f.id}"]`);
+  if (dd) { toggleDd(dd, true); dd.querySelector(focus)?.focus(); }
+}
+
 function view(dir) {
   const v = state.view[dir];
-  let list = state.data[dir].filter(o =>
+  let list = pool(dir).filter(o =>
     (!v.hub || o.hc === v.hub) && (!v.date || o.d === v.date) && (v.stay === "" || o.s === +v.stay) &&
     (!v.tickets || o.t === +v.tickets) && (!v.max || o.p <= +v.max));
   if (v.distinct) {
@@ -369,8 +493,8 @@ function view(dir) {
 // ------------------------------------------------------------------ results
 function renderResults() {
   const d = state.data;
-  const tabs = [["outbound", `Outbound (${d.outbound.length.toLocaleString()})`]];
-  if (d.return) tabs.push(["return", `Return (${d.return.length.toLocaleString()})`], ["hubs", "By hub"], ["grid", "By date"]);
+  const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
+  if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"], ["grid", "By date"]);
   results.innerHTML = `
     <div class="panel summary" id="summary"></div>
     <div class="panel">
@@ -394,23 +518,25 @@ function tripLine(label, o) {
     <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span><span class="p">${money(o.p)}</span></div>`;
 }
 function renderSummary() {
-  const d = state.data, el = $("#summary");
+  const d = state.data, el = $("#summary"), out = pool("outbound");
+  const active = activePickers();
+  const filters = active.length ? ` · filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))} · <a href="#" id="clear-picks">clear</a>` : "";
+  const hint = active.length ? "Try clearing the airline and airport filters." : "Try more days at the hub, more hubs or wider dates.";
   if (!d.return) {
-    const o = d.outbound[0];
-    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>cheapest one way</span></div>${tripLine("Out", o)}`
-                     : `<div class="sub">No options found. Try more days at the hub, more hubs or wider dates.</div>`;
-    return;
+    const o = out[0];
+    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>cheapest one way${filters}</span></div>${tripLine("Out", o)}`
+                     : `<div class="sub">No options found${filters}. ${hint}</div>`;
+  } else {
+    const ret = pool("return");
+    const { best } = bestPair(out, ret);
+    const pair = state.pair || best;
+    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show cheapest</a>` : "cheapest round trip";
+    el.innerHTML = pair
+      ? `<div class="total">${money(pair.price)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}`
+      : `<div class="sub">No round trip found${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
   }
-  const { best } = bestPair(d.outbound, d.return);
-  const pair = state.pair || best;
-  if (!pair) {
-    el.innerHTML = `<div class="sub">No round trip found. Try more days at the hub, more hubs or wider dates.</div>
-      ${tripLine("Out", d.outbound[0])}${tripLine("Back", d.return[0])}`;
-    return;
-  }
-  const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show cheapest</a>` : "cheapest round trip";
-  el.innerHTML = `<div class="total">${money(pair.price)}<span>${label}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}`;
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
+  $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
 }
 
 function renderTab() {
@@ -423,6 +549,9 @@ function renderTab() {
 function options(values, selected, label) {
   return values.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(selected) ? " selected" : ""}>${esc(l ?? v)}</option>`).join("");
 }
+const DISTINCT_TIP = `<p><b>Ticked:</b> keeps only the cheapest option for each date, hub and number of nights at the hub
+  (one-ticket and two-ticket trips get a row each), so the list shows genuinely different trips.</p>
+  <p><b>Unticked:</b> shows every flight combination, such as other flight times on the same day.</p>`;
 function renderOptions(el, dir) {
   const v = state.view[dir], all = state.data[dir];
   const hubs = [...new Set(all.map(o => o.hc))].sort((a, b) => place(a).localeCompare(place(b)));
@@ -435,9 +564,11 @@ function renderOptions(el, dir) {
       <label>Date<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
       <label>At hub<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
       <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
+      ${pickers(dir)}
       <label>Max price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
       <label>Sort<select data-f="sort">${options([["price", "Cheapest"], ["depart", "Departure"], ["duration", "Shortest"]], v.sort)}</select></label>
-      <label class="check"><input type="checkbox" data-f="distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
+      <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
+        ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
     </div>
     ${list.length ? `<div class="scroll"><table>
       <thead><tr><th style="text-align:right">Total</th><th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
@@ -475,14 +606,15 @@ function row(o) {
 
 function renderHubs(el) {
   const d = state.data;
-  const out = cheapestBy(d.outbound, o => o.hc), ret = cheapestBy(d.return, o => o.hc);
+  const out = cheapestBy(pool("outbound"), o => o.hc), ret = cheapestBy(pool("return"), o => o.hc);
   const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h) }))
     .sort((x, y) => (x.o && x.r ? x.o.p + x.r.p : 1e9 + (x.o || x.r).p) - (y.o && y.r ? y.o.p + y.r.p : 1e9 + (y.o || y.r).p));
   const cell = o => o ? `${money(o.p)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
-  el.innerHTML = `<p class="sub">Cheapest option through each hub. Click a row to see its flights.</p>
-    <div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
+  el.innerHTML = `<div class="filters">${pickers("both")}</div>
+    <p class="sub">Cheapest option through each hub. Click a row to see its flights.</p>
+    ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
-      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.o && x.r ? money(x.o.p + x.r.p) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.o && x.r ? money(x.o.p + x.r.p) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
   el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", () => {
     for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
     state.tab = "outbound";
@@ -492,7 +624,7 @@ function renderHubs(el) {
 
 function renderGrid(el) {
   const d = state.data;
-  const { cells, outDays, retDays, best } = bestPair(d.outbound, d.return);
+  const { cells, outDays, retDays, best } = bestPair(pool("outbound"), pool("return"));
   const prices = [...cells.values()].map(c => c.price);
   const lo = Math.min(...prices), hi = Math.max(...prices);
   const sel = state.pair ? state.pair.out.d + "|" + state.pair.ret.d : null;
@@ -504,10 +636,12 @@ function renderGrid(el) {
     return `<td class="${cls}" data-pair="${d1}|${d2}" style="background: rgba(var(--heat), ${strength.toFixed(2)})"
       title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}">${c.price}</td>`;
   };
-  el.innerHTML = `<p class="sub">Cheapest round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
+  el.innerHTML = `<div class="filters">${pickers("both")}</div>
+    <p class="sub">Cheapest round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
     Click a cell to see that trip at the top.</p>
-    <div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
-    <tbody>${outDays.map(d1 => `<tr><th>${fmtDay(d1)}</th>${retDays.map(d2 => td(d1, d2)).join("")}</tr>`).join("")}</tbody></table></div>`;
+    ${!cells.size ? `<div class="empty">No round trips match these filters.</div>`
+    : `<div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
+    <tbody>${outDays.map(d1 => `<tr><th>${fmtDay(d1)}</th>${retDays.map(d2 => td(d1, d2)).join("")}</tr>`).join("")}</tbody></table></div>`}`;
   el.querySelectorAll("[data-pair]").forEach(cell => cell.addEventListener("click", () => {
     state.pair = cells.get(cell.dataset.pair);
     renderSummary();
@@ -527,6 +661,90 @@ function renderFoot() {
     <b>2 tickets</b> = self-transfer: a missed connection is not protected. <b>1 ticket</b> = one Google result; check the booking page shows a protected connection.
     Flight numbers open the search on Google Flights.</p>`;
 }
+
+// ------------------------------------------------------------------ popups: info tips and dropdown checklists
+function fit(el) {  // keep a popup inside its panel and the window: shift sideways, flip above if no room below
+  el.classList.remove("up");
+  el.style.left = "";  // CSS left: 0, under the anchor (a transform would still widen the page's scroll area)
+  const panel = el.closest(".panel"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  let box = { left: 0, right: vw, top: 0, bottom: vh };
+  if (panel) {  // the panel's inside, without its border and scrollbar
+    const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
+    box = { left: x, right: x + panel.clientWidth, top: y, bottom: y + panel.clientHeight };
+  }
+  const left = Math.max(0, box.left) + pad, right = Math.min(vw, box.right) - pad;
+  const clips = panel && getComputedStyle(panel).overflowY !== "visible";
+  const bottom = Math.min(vh, clips ? box.bottom : vh) - pad, top = Math.max(0, clips ? box.top : 0) + pad;
+  const r = el.getBoundingClientRect(), anchor = el.parentElement.getBoundingClientRect();
+  const dx = r.right > right ? Math.max(left - r.left, right - r.right) : r.left < left ? left - r.left : 0;
+  if (dx) el.style.left = `${Math.round(dx)}px`;
+  if (r.bottom > bottom && anchor.top - r.height - 6 >= top) el.classList.add("up");
+}
+function showTip(info, open) {
+  info.classList.toggle("open", open);
+  if (open) fit(info.querySelector(".tip")); else delete info.dataset.pinned;
+}
+function toggleDd(dd, open) {
+  const panel = dd.querySelector(".dd-panel");
+  if (!panel) return;
+  dd.classList.toggle("open", open);
+  dd.querySelector(".dd-btn").setAttribute("aria-expanded", open);
+  panel.hidden = !open;
+  if (open) fit(panel);
+}
+function closePopups(keep) {
+  for (const x of document.querySelectorAll(".info.open")) if (!x.contains(keep)) showTip(x, false);
+  for (const x of document.querySelectorAll(".dd.open")) if (!x.contains(keep)) toggleDd(x, false);
+}
+document.addEventListener("mouseover", e => {
+  const info = e.target.closest(".info");
+  if (info && !info.classList.contains("open") && !info.dataset.dismissed) showTip(info, true);
+});
+document.addEventListener("mouseout", e => {
+  const info = e.target.closest(".info");
+  if (!info || info.contains(e.relatedTarget)) return;
+  delete info.dataset.dismissed;
+  if (!info.dataset.pinned && !info.contains(document.activeElement)) showTip(info, false);
+});
+document.addEventListener("focusin", e => { const info = e.target.closest(".info"); if (info) showTip(info, true); });
+document.addEventListener("focusout", e => {
+  const info = e.target.closest(".info"), dd = e.target.closest(".dd.open");
+  if (info && !info.contains(e.relatedTarget)) showTip(info, false);
+  if (dd && e.relatedTarget && !dd.contains(e.relatedTarget)) toggleDd(dd, false);  // tabbed out of the dropdown
+});
+document.addEventListener("pointerdown", e => closePopups(e.target));  // tap or click elsewhere closes
+document.addEventListener("click", e => {
+  const tipBtn = e.target.closest(".info-btn"), dd = e.target.closest(".dd");
+  if (tipBtn) {  // tap or click pins the tip open; again closes it
+    const info = tipBtn.parentElement, pinned = info.dataset.pinned;
+    showTip(info, !pinned);
+    if (!pinned) info.dataset.pinned = "1"; else if (info.matches(":hover")) info.dataset.dismissed = "1";
+  }
+  if (e.target.closest(".dd-btn")) toggleDd(dd, !dd.classList.contains("open"));
+  const set = e.target.closest("[data-set]");
+  if (set && dd) {
+    const f = PICKERS.find(p => p.id === dd.dataset.dd);
+    state.picks[f.id] = new Set(set.dataset.set === "all" ? [] : facet(f).map(x => x.v));
+    applyPicks(f, `[data-set="${set.dataset.set}"]`);
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const dd = e.target.closest?.(".dd.open");
+  for (const x of document.querySelectorAll(".info.open")) {
+    if (x.matches(":hover")) x.dataset.dismissed = "1";  // stays shut until the pointer leaves
+    showTip(x, false);
+  }
+  for (const x of document.querySelectorAll(".dd.open")) toggleDd(x, false);
+  dd?.querySelector(".dd-btn").focus();
+});
+results.addEventListener("change", e => {
+  const dd = e.target.closest(".dd");
+  if (!dd || e.target.type !== "checkbox") return;
+  const f = PICKERS.find(p => p.id === dd.dataset.dd), off = state.picks[f.id];
+  if (e.target.checked) off.delete(e.target.value); else off.add(e.target.value);
+  applyPicks(f, `input[value="${CSS.escape(e.target.value)}"]`);
+});
 
 // ------------------------------------------------------------------ start
 (async function init() {
