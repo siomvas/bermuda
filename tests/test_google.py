@@ -63,6 +63,36 @@ def test_encode_repeats_airport_fields_and_connecting_airports():
     assert passengers == b"\x01\x01"  # two adults, packed
 
 
+def test_encode_bags_filter_only_when_asked():
+    plain = _fields(base64.b64decode(encode_query(date(2026, 12, 10), ["STN"], ["MLA"], adults=2)))
+    assert 13 not in dict(plain)  # no bags filter: same query (and cache key) as before
+    tfs = encode_query(date(2026, 12, 10), ["STN"], ["MLA"], adults=2, carry_on_bags=2)
+    info = _fields(base64.b64decode(tfs))
+    assert [f for f, _ in info] == [3, 8, 9, 13, 19]  # same order as Google's own URLs
+    assert _fields(dict(info)[13]) == [(2, 2), (3, 0)]  # 2 carry-on bags, 0 checked
+
+
+def _with_bags(item: list, carry_on_status: int | None) -> list:
+    """Add Google's per-result bag block (item[4]) and flags (item[5])."""
+    in_price = carry_on_status in (1, 2)
+    bags = [None, None, None, None, carry_on_status, None, [None, int(in_price)]]
+    return [*item, None, None, bags, [int(not in_price), 0, int(carry_on_status == 3)]]
+
+
+def test_parse_cabin_bag_keeps_fares_with_a_carry_on_in_the_price():
+    seg = raw_segment("STN", "MLA", datetime(2026, 12, 10, 5, 55), datetime(2026, 12, 10, 10, 10))
+    items = [
+        _with_bags(raw_item([seg], 78, "KM"), 1),  # included in the fare
+        _with_bags(raw_item([seg], 67, "FR"), 2),  # Ryanair: fee added to the price
+        _with_bags(raw_item([seg], 34, "U2"), 3),  # easyJet: Google can't price the bag
+        _with_bags(raw_item([seg], 60, "SK"), None),  # unknown
+        raw_item([seg], 50),  # no bag block at all
+    ]
+    assert len(parse_payload(payload(items[:2], items[2:]), "x").itineraries) == 5
+    page = parse_payload(payload(items[:2], items[2:]), "x", cabin_bag=True)
+    assert [i.price for i in page.itineraries] == [78, 67]
+
+
 def test_extract_payload_variants():
     assert extract_payload(html_for([1, 2, 3])) == [1, 2, 3]
     with pytest.raises(QueryRejected):
@@ -134,9 +164,11 @@ class _ScriptedHTTP:
     def __init__(self, responses):
         self.responses = list(responses)
         self.calls = 0
+        self.params = []
 
     def get(self, url, params=None):
         self.calls += 1
+        self.params.append(params)
         return self.responses.pop(0)
 
 
@@ -160,6 +192,22 @@ def test_client_backs_off_on_429_then_succeeds(monkeypatch):
     assert [i.price for i in page.itineraries] == [79]
     assert http.calls == 2 and client.requests_made == 2
     assert waits and "rate-limiting" in waits[0]
+
+
+def test_client_cabin_bag_asks_for_one_bag_per_adult_and_filters(monkeypatch):
+    from triangle_fares.google import GoogleFlights
+
+    seg = raw_segment("STN", "MLA", datetime(2026, 12, 10, 5, 55), datetime(2026, 12, 10, 10, 10))
+    page = payload([_with_bags(raw_item([seg], 134), 2), _with_bags(raw_item([seg], 68, "U2"), 3)], None)
+    client, http, _ = _client_with(monkeypatch, [_Resp(200, html_for(page))], adults=2, cabin_bag=True)
+    result = client.search(date(2026, 12, 10), ["STN"], ["MLA"])
+    assert [i.price for i in result.itineraries] == [134]
+    info = dict(_fields(base64.b64decode(http.params[0]["tfs"])))
+    assert _fields(info[13]) == [(2, 2), (3, 0)]
+    assert result.itineraries[0].link == client.url_for(date(2026, 12, 10), ["STN"], ["MLA"])
+    # The URL is the page-cache key, so bag-less pages are never reused for a cabin-bag search.
+    plain = GoogleFlights(adults=2).url_for(date(2026, 12, 10), ["STN"], ["MLA"])
+    assert plain != client.url_for(date(2026, 12, 10), ["STN"], ["MLA"])
 
 
 def test_client_gives_up_when_rate_limited(monkeypatch):

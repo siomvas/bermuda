@@ -251,6 +251,8 @@ tr.clickable:hover td { background: var(--surface-2); }
             <p>Either way you enter Schengen at the hub. Untick to search two-ticket trips only.</p>
           </div></div>
       </div>
+      <label class="check"><input type="checkbox" name="cabin_bag"> Cabin suitcase in the price</label>
+      <small class="sub">Large carry-on, one each. Leaves out fares Google can't price with one (easyJet, Wizz Air…)</small>
       <div class="row field">
         <label><span>Max price per direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
@@ -769,7 +771,7 @@ function renderFoot() {
     <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from cache · ${d.query.hubs.length} candidate hubs
     (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (every option).</p>
-    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, usually without checked bags on low-cost airlines.
+    <p>Prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "including one cabin suitcase (large carry-on) each; checked bags extra" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: a missed connection is not protected. <b>1 ticket</b> = one Google result; check the booking page shows a protected connection.
     Flight numbers open the search on Google Flights.</p>`;
 }

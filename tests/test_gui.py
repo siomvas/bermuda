@@ -38,6 +38,8 @@ def test_params_from_json():
     assert params.ret == (date(2027, 1, 8), date(2027, 1, 10))
     assert params.stay == (0, 2) and params.airport_change == 120 and params.max_price is None
     assert params_from_json({**FORM, "airport_change_allowed": False}).airport_change is None
+    assert params.cabin_bag is False and params_from_json({**FORM, "cabin_bag": True}).cabin_bag is True
+    assert default_form()["cabin_bag"] is False
     assert params_from_json({**FORM, "return_from": "", "return_to": ""}).ret is None
     assert params.out_leave_after is None and params.back_land_by is None
     timed = params_from_json({**FORM, "out_leave_after": "07:00", "out_land_by": "23:00",

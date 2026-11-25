@@ -44,6 +44,7 @@ class SearchParams:
     back_leave_after: time | None = None
     back_land_by: time | None = None
     max_price: int | None = None
+    cabin_bag: bool = False  # only fares whose price includes a carry-on (cabin) bag
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
@@ -92,6 +93,7 @@ class SearchOutcome:
             "stay": list(p.stay),
             "currency": p.currency.upper(),
             "adults": p.adults,
+            "cabin_bag": p.cabin_bag,
             "fetched": date.today().isoformat(),
         }
 
@@ -194,6 +196,7 @@ def make_backend(params: SearchParams) -> GoogleFlights:
         currency=params.currency.upper(),
         language=params.language,
         adults=params.adults,
+        cabin_bag=params.cabin_bag,
         min_interval=params.interval,
         debug_dir=params.debug_dir or default_dump_dir(),
     )
