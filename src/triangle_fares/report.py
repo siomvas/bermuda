@@ -1,0 +1,281 @@
+"""Terminal tables and CSV / JSON export."""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections.abc import Sequence
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
+from .airports import CITY_GROUPS, city_name, place_label
+from .combine import Pairing, cheapest_by, date_matrix, distinct
+from .models import Option, Segment
+
+SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
+
+
+def money(amount: int, currency: str) -> str:
+    symbol = SYMBOLS.get(currency)
+    return f"{symbol}{amount:,}" if symbol else f"{amount:,} {currency}"
+
+
+def short_day(d: date) -> str:
+    return d.strftime("%a %d %b")
+
+
+def hhmm(delta: timedelta) -> str:
+    minutes = int(delta.total_seconds() // 60)
+    return f"{minutes // 60}h{minutes % 60:02d}"
+
+
+def route(option: Option) -> str:
+    segs = option.segments
+    return f"{segs[0].origin}→{option.hub}→{segs[-1].destination}"
+
+
+def at_hub(option: Option) -> str:
+    if option.stay_days == 0:
+        text = f"{hhmm(option.connection)} connection"
+    else:
+        nights = option.stay_days
+        place = option.hub_city if option.hub_city in CITY_GROUPS else city_name(option.hub_city)
+        text = f"{nights} night{'s' if nights > 1 else ''} in {place}"
+    if option.changes_airport:
+        text += f"\nchange airport {option.hub.replace('/', '→')}"
+    return text
+
+
+def segment_cell(seg: Segment, price: int | None, currency: str, link: str | None, show_date: bool) -> Text:
+    when = f"{short_day(seg.depart.date())} " if show_date else ""
+    text = Text(f"{when}{seg.depart:%H:%M}→{seg.arrive:%H:%M}")
+    if seg.arrive.date() != seg.depart.date():
+        text.append("+1", style="yellow")
+    text.append("\n")
+    text.append(seg.flight, style=f"link {link}" if link else "")
+    text.append(f" {seg.airline}", style="dim")
+    if price is not None:
+        text.append(f" · {money(price, currency)}")
+    return text
+
+
+def option_cells(option: Option, currency: str) -> tuple[Text, Text]:
+    if option.one_ticket:
+        leg = option.legs[0]
+        first, second = leg.segments
+        return (
+            segment_cell(first, None, currency, leg.link, show_date=False),
+            segment_cell(second, None, currency, leg.link, show_date=second.depart.date() != first.depart.date()),
+        )
+    a, b = option.legs
+    return (
+        segment_cell(a.segments[0], a.price, currency, a.link, show_date=False),
+        segment_cell(b.segments[0], b.price, currency, b.link, show_date=option.stay_days > 0),
+    )
+
+
+def options_table(title: str, options: Sequence[Option], currency: str, top: int) -> Table:
+    table = Table(title=title, title_justify="left", title_style="bold", show_lines=True, expand=False)
+    table.add_column("#", justify="right", style="dim")
+    table.add_column("Total", justify="right", style="bold green")
+    table.add_column("Date")
+    table.add_column("Route")
+    table.add_column("Leg 1")
+    table.add_column("At hub")
+    table.add_column("Leg 2")
+    table.add_column("Ticket")
+    for n, option in enumerate(options[:top], 1):
+        leg1, leg2 = option_cells(option, currency)
+        table.add_row(
+            str(n),
+            money(option.price, currency),
+            short_day(option.travel_date),
+            route(option),
+            leg1,
+            at_hub(option),
+            leg2,
+            "1 ticket" if option.one_ticket else "2 tickets",
+        )
+    return table
+
+
+def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table:
+    best_out = cheapest_by(outbound, lambda o: o.hub_city)
+    best_in = cheapest_by(inbound, lambda o: o.hub_city)
+    table = Table(title="Cheapest per hub", title_justify="left", title_style="bold")
+    table.add_column("Hub")
+    table.add_column("Outbound", justify="right")
+    table.add_column("Return", justify="right")
+    table.add_column("Both", justify="right", style="bold")
+
+    def cell(option: Option | None) -> str:
+        if option is None:
+            return "—"
+        return f"{money(option.price, currency)}  {option.travel_date:%d %b}"
+
+    hubs = sorted(set(best_out) | set(best_in), key=lambda h: _hub_sort(best_out.get(h), best_in.get(h)))
+    for hub in hubs:
+        o, i = best_out.get(hub), best_in.get(hub)
+        both = money(o.price + i.price, currency) if o and i else "—"
+        table.add_row(place_label(hub), cell(o), cell(i), both)
+    return table
+
+
+def _hub_sort(o: Option | None, i: Option | None) -> tuple[int, int]:
+    if o and i:
+        return (0, o.price + i.price)
+    return (1, (o or i).price if (o or i) else 0)
+
+
+def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table | None:
+    matrix = date_matrix(outbound, inbound)
+    if not matrix:
+        return None
+    out_days = sorted({k[0] for k in matrix})
+    in_days = sorted({k[1] for k in matrix})
+    cheapest = min(p.price for p in matrix.values())
+    table = Table(
+        title="Cheapest round trip by date",
+        caption=f"rows: outbound departure · columns: departure from {_end_label(inbound)}",
+        title_justify="left",
+        caption_justify="left",
+        title_style="bold",
+    )
+    table.add_column("Out \\ Back")
+    for d in in_days:
+        table.add_column(d.strftime("%a\n%d %b"), justify="right")
+    for d_out in out_days:
+        row = [d_out.strftime("%a %d %b")]
+        for d_in in in_days:
+            pairing = matrix.get((d_out, d_in))
+            if pairing is None:
+                row.append("—")
+            elif pairing.price == cheapest:
+                row.append(f"[bold green]{pairing.price}[/]")
+            else:
+                row.append(str(pairing.price))
+        table.add_row(*row)
+    return table
+
+
+def _end_label(inbound: Sequence[Option]) -> str:
+    return inbound[0].segments[0].origin if inbound else "destination"
+
+
+def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option]) -> Pairing | None:
+    matrix = date_matrix(outbound, inbound)
+    return min(matrix.values(), key=lambda p: p.price) if matrix else None
+
+
+def describe_option(option: Option, currency: str) -> str:
+    parts = []
+    for leg in option.legs:
+        for seg in leg.segments:
+            parts.append(
+                f"{short_day(seg.depart.date())} {seg.origin} {seg.depart:%H:%M} → {seg.destination} "
+                f"{seg.arrive:%H:%M} ({seg.flight})"
+            )
+    stay = at_hub(option).replace("\n", ", ")
+    tickets = "one ticket" if option.one_ticket else "two tickets"
+    return f"{money(option.price, currency)}: " + f"  ⟶  [{stay}]  ".join(parts) + f"  · {tickets}"
+
+
+def _listing_title(name: str, shown: Sequence[Option], total: int, top: int, collapsed: bool) -> str:
+    title = f"{name} — cheapest {min(top, len(shown))} of {total} options"
+    if collapsed and len(shown) < total:
+        title += " (one row per date, hub, stay length and ticket type; --all-rows to list every flight time)"
+    return title
+
+
+def print_report(
+    console: Console,
+    outbound: Sequence[Option] | None,
+    inbound: Sequence[Option] | None,
+    currency: str,
+    top: int,
+    all_rows: bool = False,
+) -> None:
+    for name, options in (("Outbound", outbound), ("Return", inbound)):
+        if options is None:
+            continue
+        shown = list(options) if all_rows else distinct(options)
+        console.print()
+        console.print(options_table(_listing_title(name, shown, len(options), top, not all_rows), shown, currency, top))
+    if outbound and inbound:
+        console.print()
+        console.print(hub_table(outbound, inbound, currency))
+        matrix = matrix_table(outbound, inbound, currency)
+        if matrix is not None:
+            console.print()
+            console.print(matrix)
+        best = best_pairing(outbound, inbound)
+        if best:
+            console.print()
+            console.print(f"[bold]Cheapest round trip: [green]{money(best.price, currency)}[/green][/bold]")
+            console.print(f"  Out:  {describe_option(best.outbound, currency)}")
+            console.print(f"  Back: {describe_option(best.inbound, currency)}")
+
+
+# --------------------------------------------------------------------------- export
+
+CSV_FIELDS = [
+    "direction", "total", "currency", "travel_date", "tickets", "hub", "stay_days", "connection",
+    "leg1_flights", "leg1_from", "leg1_depart", "leg1_to", "leg1_arrive", "leg1_airline", "leg1_price", "leg1_link",
+    "leg2_flights", "leg2_from", "leg2_depart", "leg2_to", "leg2_arrive", "leg2_airline", "leg2_price", "leg2_link",
+]  # fmt: skip
+
+
+def _csv_row(option: Option, currency: str) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "direction": option.direction,
+        "total": option.price,
+        "currency": currency,
+        "travel_date": option.travel_date.isoformat(),
+        "tickets": len(option.legs),
+        "hub": option.hub,
+        "stay_days": option.stay_days,
+        "connection": hhmm(option.connection),
+    }
+    for n, seg in enumerate(option.segments[:2], 1):
+        leg = option.legs[0] if option.one_ticket else option.legs[n - 1]
+        row.update({
+            f"leg{n}_flights": seg.flight,
+            f"leg{n}_from": seg.origin,
+            f"leg{n}_depart": seg.depart.isoformat(timespec="minutes"),
+            f"leg{n}_to": seg.destination,
+            f"leg{n}_arrive": seg.arrive.isoformat(timespec="minutes"),
+            f"leg{n}_airline": seg.airline,
+            f"leg{n}_price": "" if option.one_ticket else leg.price,
+            f"leg{n}_link": leg.link,
+        })  # fmt: skip
+    return row
+
+
+def write_csv(path: Path, options: Sequence[Option], currency: str) -> None:
+    with path.open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+        for option in options:
+            writer.writerow(_csv_row(option, currency))
+
+
+def write_json(
+    path: Path, query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+) -> None:
+    best = best_pairing(outbound, inbound)
+    doc = {
+        "query": query,
+        "cheapest_round_trip": (
+            {"total": best.price, "outbound": best.outbound.to_dict(currency), "return": best.inbound.to_dict(currency)}
+            if best
+            else None
+        ),
+        "outbound": [o.to_dict(currency) for o in outbound],
+        "return": [o.to_dict(currency) for o in inbound],
+    }
+    path.write_text(json.dumps(doc, indent=2))

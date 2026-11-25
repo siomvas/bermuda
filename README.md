@@ -1,0 +1,122 @@
+# triangle-fares
+
+Find the cheapest way to fly **A → B and back, always passing through a Schengen hub**:
+
+```
+London ──► Schengen hub ──► SKG        (stay 0–2 days at the hub)
+London ◄── Schengen hub ◄── SKG
+```
+
+You enter and leave the Schengen area in a country other than the destination's.
+Flights between the hub and SKG are internal Schengen flights. By default no hub is
+in the destination's country, so for SKG no Greek airport is ever used as the connection.
+
+For each direction it considers:
+
+- **2 tickets (self-transfer):** a nonstop to the hub, then a separate nonstop onward,
+  same day or after 1–N nights at the hub.
+- **1 ticket:** a single booking with exactly one connection at a Schengen hub, e.g.
+  LGW → CGN → SKG on Eurowings.
+
+Prices come from Google Flights, which covers low-cost carriers (Ryanair, easyJet, Wizz)
+as well as full-service ones. No API key is needed.
+
+## Install
+
+Python 3.10+.
+
+```bash
+git clone <this repo> && cd triangle-fares
+uv sync            # or: python -m venv .venv && .venv/bin/pip install -e .
+```
+
+## Use
+
+```bash
+uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
+```
+
+- `--from LON` covers all six London airports (LHR LGW STN LTN LCY SEN). This is the default.
+- `--depart` is the date range for leaving London. `--return` is the date range for leaving SKG.
+- `--stay 0-2` is the number of calendar days at the hub: 0 is a same-day connection, 2 is two nights.
+
+Output, cheapest first:
+
+1. **Outbound**, the cheapest options, one row per date × hub × stay length × ticket type.
+   `--all-rows` shows every flight time.
+2. **Return**, the same.
+3. **Cheapest per hub**, for both directions.
+4. **Cheapest round trip by date**, a grid of outbound date × return date.
+5. The single cheapest round trip, spelled out.
+
+Flight numbers are clickable links to the Google Flights page, in terminals that support links.
+`--csv trips.csv` and `--json trips.json` save every option, not just the top rows.
+
+### Useful options
+
+| Option | What it does |
+|---|---|
+| `--via DE,AT,MUC,MIL` | Only scan these hubs. Accepts country codes, airports and metro codes. Default: ~130 Schengen airports, see `--list-hubs` |
+| `--exclude IT,BVA` | Never use these as hubs. The destination's country is always excluded |
+| `--min-connection 150` | Minimum minutes between two separate tickets on the same day (default 150) |
+| `--airport-change 120` | Extra minutes when the onward flight leaves another airport in the same city, e.g. land BGY, leave MXP (default 120). `--no-airport-change` disables this |
+| `--no-one-ticket` | Only self-transfer options |
+| `--max-price 250` | Drop options above this total, per direction |
+| `--currency EUR`, `--adults 2` | Currency and passenger count. Prices are for all adults |
+| `--workers 3 --interval 0.7` | Request pacing. Lower `--workers` or raise `--interval` if Google starts rate-limiting |
+| `--cache-hours 6`, `--refresh` | Fetched pages are cached in `~/.cache/triangle-fares/` |
+
+Because of the cache, you can re-run with a different `--stay`, `--min-connection`, `--top` or
+`--max-price` and get results instantly. An interrupted or rate-limited run picks up where it stopped.
+
+## How it works
+
+1. **Scan the thin side first.** For the outbound, it asks Google for nonstop flights from
+   every candidate hub to SKG on each day you could fly onward. That's up to 10 airports per
+   query, which is Google's limit. Only ~15–20 Schengen airports fly to SKG in winter.
+2. **Then the London side**, only to the hubs found in step 1 plus same-city alternatives
+   (Milan MXP/LIN/BGY, Rome FCO/CIA, Paris CDG/ORY/BVA, Brussels BRU/CRL, …).
+3. **One-ticket connections**: London → SKG with max 1 stop, restricted to Schengen hubs.
+4. The return works the same way, mirrored. It scans SKG → hubs first, then hubs → London
+   on exactly the days needed.
+5. Legs are joined into options: same city, a stay within `--stay`, and enough connection time.
+   Outbound and return are independent tickets, so the best round trip for a pair of dates
+   is the cheapest outbound plus the cheapest return.
+
+A full Christmas search (8 outbound days × 9 return days × 0–2 day stays × all London
+airports × 130 hubs) takes about 300 requests and 5–10 minutes. Re-runs come from the cache.
+
+Google returns at most 100 "other flights" per page. When that limit is hit, the query is
+split until every page is complete.
+
+## Caveats
+
+- **Google Flights scraping, not an official API.** The page format can change and break the
+  parser. If that happens, `--debug-dir` saves the raw pages. If Google rate-limits (captcha
+  page), the tool backs off and then stops. Wait a while and re-run.
+- **Prices are what Google shows** for the cheapest fare: typically hand luggage only on
+  low-cost airlines, with checked bags extra. Always confirm on the airline's site before booking.
+- **2 tickets = self-transfer.** If the first flight is late and you miss the second, the
+  airline owes you nothing. Leave generous connections, or prefer an overnight stay.
+- Same-city airport changes (e.g. BGY → MXP) assume you can cross town within
+  `--airport-change` minutes. Check transfer times yourself.
+- The Schengen table (`src/triangle_fares/airports.py`) reflects membership as of 2025,
+  including Bulgaria, Romania and Croatia. It is plain data, so edit it as needed. Internal
+  Schengen flights still require ID, and some member states temporarily reintroduce
+  internal border checks.
+
+## Development
+
+```bash
+uv run --group dev pytest
+```
+
+The tests use a fake Google backend and recorded payload shapes, so they make no network calls.
+
+Code map:
+
+- `google.py`: query encoding, page parsing and the rate-limited client
+- `search.py`: query planning, batching and splitting
+- `combine.py`: joining legs into options
+- `report.py`: tables and exports
+- `airports.py`: reference data
