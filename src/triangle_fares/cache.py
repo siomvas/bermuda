@@ -35,10 +35,10 @@ class PageCache:
     def get(self, url: str) -> ParsedPage | None:
         with self._lock:
             row = self._db.execute("SELECT fetched_at, body FROM pages WHERE url = ?", (url,)).fetchone()
-        if row is None or time.time() - row[0] > self.ttl:
-            return None
+            if row is None or time.time() - row[0] > self.ttl:
+                return None
+            self.hits += 1
         body = json.loads(row[1])
-        self.hits += 1
         return ParsedPage(
             itineraries=[Itinerary.from_dict(d) for d in body["itineraries"]],
             truncated=body["truncated"],

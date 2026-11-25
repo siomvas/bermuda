@@ -137,3 +137,22 @@ def test_late_arrival_triggers_extra_onward_day():
         travel_days=[date(2026, 12, 22)], stay_min=0, stay_max=1, one_ticket=False,
     )  # fmt: skip
     assert flights[2] in result.second_legs
+
+
+def test_transient_rejection_is_retried_before_splitting():
+    day = date(2026, 12, 19)
+    flights = [leg("MUC", "SKG", "2026-12-19 10:00", "2026-12-19 13:00")]
+    seen: set = set()
+
+    def flaky(q):  # reject each distinct query the first time only
+        if q in seen:
+            return False
+        seen.add(q)
+        return True
+
+    backend = FakeBackend(flights, reject_if=flaky)
+    fetcher = LegFetcher(backend, workers=1)
+    got = fetcher.fetch(plan([day], ["MUC", "VIE"], ["SKG"]), "t")
+    assert got == flights
+    assert len(backend.queries) == 2  # same query twice, never split
+    assert fetcher.warnings == []

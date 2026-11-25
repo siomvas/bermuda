@@ -92,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
     trip.add_argument("--depart", required=True, help='outbound date range, e.g. "15-22 Dec"')
     trip.add_argument("--return", dest="ret", help='return date range, e.g. "7-15 Jan" (omit for one way)')
     trip.add_argument("--stay", default="0-2", help="days at the hub, e.g. 0-2 (default: 0-2)")
+    trip.add_argument("--arrive-by", help='outbound must land at the destination by this date, e.g. "23 Dec"')
+    trip.add_argument("--back-by", help='return must land back home by this date, e.g. "15 Jan"')
 
     hubs = p.add_argument_group("hubs and connections")
     hubs.add_argument("--via", help="only these hubs: airports and/or country codes, e.g. MUC,VIE or DE,IT")
@@ -156,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         dep_first, dep_last = parse_range(args.depart)
         ret_range = parse_range(args.ret, today=dep_first) if args.ret else None
         stay_min, stay_max = parse_stay(args.stay)
+        arrive_by = parse_range(args.arrive_by, today=dep_first)[1] if args.arrive_by else None
+        back_by = parse_range(args.back_by, today=dep_first)[1] if args.back_by else None
     except DateRangeError as exc:
         console.print(f"[red]{exc}[/]")
         return 2
@@ -242,8 +246,8 @@ def main(argv: list[str] | None = None) -> int:
         airport_change_buffer=None if args.no_airport_change else timedelta(minutes=args.airport_change),
         max_price=args.max_price,
     )
-    outbound = build_options(outbound_result, depart_days, rules)
-    inbound = build_options(inbound_result, return_days, rules) if inbound_result else None
+    outbound = build_options(outbound_result, depart_days, rules, arrive_by=arrive_by)
+    inbound = build_options(inbound_result, return_days, rules, arrive_by=back_by) if inbound_result else None
 
     currency = args.currency.upper()
     print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows)
@@ -272,7 +276,8 @@ def main(argv: list[str] | None = None) -> int:
     console.print(
         f"\n[dim]{client.requests_made} Google Flights requests, {cache.hits} pages from cache. "
         "Prices are Google's displayed fares per search (bags extra on low-cost airlines). "
-        "'2 tickets' means a self-transfer: a missed connection is not protected.[/]"
+        "'2 tickets' means a self-transfer: a missed connection is not protected. "
+        "'1 ticket' is one Google result; check the booking page confirms a protected connection.[/]"
     )
     return 0
 

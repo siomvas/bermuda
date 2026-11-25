@@ -21,8 +21,13 @@ class Rules:
     max_price: int | None = None
 
 
-def build_options(result: DirectionResult, travel_days: Iterable[date], rules: Rules) -> list[Option]:
-    """All valid options for one direction, cheapest first."""
+def build_options(
+    result: DirectionResult, travel_days: Iterable[date], rules: Rules, arrive_by: date | None = None
+) -> list[Option]:
+    """All valid options for one direction, cheapest first.
+
+    ``arrive_by`` drops options landing at the final airport after that date.
+    """
     days = set(travel_days)
     options: list[Option] = []
 
@@ -54,6 +59,8 @@ def build_options(result: DirectionResult, travel_days: Iterable[date], rules: R
 
     if rules.max_price is not None:
         options = [o for o in options if o.price <= rules.max_price]
+    if arrive_by is not None:
+        options = [o for o in options if o.arrive.date() <= arrive_by]
     options.sort(key=Option.sort_key)
     return options
 

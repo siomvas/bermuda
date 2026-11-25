@@ -39,6 +39,9 @@ uv run triangle-fares --from LON --to SKG --depart "15-22 Dec" --return "7-15 Ja
 - `--from LON` covers all six London airports (LHR LGW STN LTN LCY SEN). This is the default.
 - `--depart` is the date range for leaving London. `--return` is the date range for leaving SKG.
 - `--stay 0-2` is the number of calendar days at the hub: 0 is a same-day connection, 2 is two nights.
+- Because of the stopover you can land after the date range ends. Leaving SKG on 15 Jan with
+  2 nights at the hub gets you home on 17 or 18 Jan. Use `--back-by "15 Jan"` to set the latest
+  date you land home, and `--arrive-by "23 Dec"` to set the latest date you reach SKG.
 
 Output, cheapest first:
 
@@ -84,7 +87,7 @@ Because of the cache, you can re-run with a different `--stay`, `--min-connectio
    is the cheapest outbound plus the cheapest return.
 
 A full Christmas search (8 outbound days × 9 return days × 0–2 day stays × all London
-airports × 130 hubs) takes about 300 requests and 5–10 minutes. Re-runs come from the cache.
+airports × 130 hubs) took 371 requests and about 7 minutes in testing. Re-runs come from the cache.
 
 Google returns at most 100 "other flights" per page. When that limit is hit, the query is
 split until every page is complete.
@@ -96,6 +99,10 @@ split until every page is complete.
   page), the tool backs off and then stops. Wait a while and re-run.
 - **Prices are what Google shows** for the cheapest fare: typically hand luggage only on
   low-cost airlines, with checked bags extra. Always confirm on the airline's site before booking.
+- **1 ticket** means Google lists the trip as a single result with one connection. That is
+  usually a through ticket, e.g. Aegean + Lufthansa or SWISS + SWISS. Google occasionally
+  combines carriers that sell separately, e.g. Transavia + KLM. Check that the booking page
+  shows one booking with a protected connection.
 - **2 tickets = self-transfer.** If the first flight is late and you miss the second, the
   airline owes you nothing. Leave generous connections, or prefer an overnight stay.
 - Same-city airport changes (e.g. BGY → MXP) assume you can cross town within

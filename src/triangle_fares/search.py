@@ -129,6 +129,7 @@ class LegFetcher:
     def fetch(self, queries: list[Query], label: str) -> list[Itinerary]:
         """Run queries (splitting truncated/rejected ones), return de-duplicated itineraries."""
         best: dict[tuple, Itinerary] = {}
+        rejected_once: set[Query] = set()
         self.reporter.start(label, len(queries))
         executor = ThreadPoolExecutor(max_workers=max(1, self.workers))
         pending: dict[Future[ParsedPage], Query] = {}
@@ -143,6 +144,11 @@ class LegFetcher:
                     try:
                         page = fut.result()
                     except QueryRejected:
+                        # Google's error payload is sometimes transient: retry once as-is first.
+                        if q not in rejected_once:
+                            rejected_once.add(q)
+                            self._submit(executor, pending, [q])
+                            continue
                         parts = q.split()
                         if parts:
                             self._submit(executor, pending, parts)

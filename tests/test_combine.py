@@ -92,3 +92,10 @@ def test_date_matrix_pairs_cheapest_per_day():
     matrix = date_matrix(out, back)
     assert list(matrix) == [(date(2026, 12, 19), date(2027, 1, 9))]
     assert matrix[(date(2026, 12, 19), date(2027, 1, 9))].price == 119 + 104
+
+
+def test_arrive_by_filters_on_final_landing_date():
+    late = leg("BGY", "SKG", "2026-12-21 22:00", "2026-12-22 01:00", 10)
+    early = leg("BGY", "SKG", "2026-12-20 09:00", "2026-12-20 12:00", 40)
+    options = build_options(result([A], [late, early]), DAYS, rules(), arrive_by=date(2026, 12, 21))
+    assert [o.legs[1] for o in options] == [early]
