@@ -35,3 +35,16 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv run --frozen pytest
+
+  bundle:
+    # Build the Claude Desktop bundle (.mcpb) and keep it as a workflow artifact. This job does not publish a release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --frozen python scripts/build_mcpb.py
+      - run: npx -y @anthropic-ai/mcpb@2.1.2 validate build/mcpb/manifest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bermuda-mcpb
+          path: dist/*.mcpb
