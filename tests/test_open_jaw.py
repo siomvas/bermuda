@@ -79,8 +79,19 @@ def test_airport_codes_by_length():
     assert tuple(uk[:6]) == METRO_CODES["LON"] and {"MAN", "EDI", "BFS"} <= set(uk)
     assert expand_airports("LON, GB") == uk
     assert expand_airports("XYZ") == ["XYZ"]  # Bermuda uses an unknown airport code as you give it.
-    with pytest.raises(ValueError, match="knows no airports in US"):
-        expand_airports("US")
+    with pytest.raises(ValueError, match="knows no airports in UK"):  # The ISO code of the UK is GB.
+        expand_airports("UK")
+
+
+def test_a_country_with_no_known_airports_uses_the_airport_table():
+    morocco = expand_airports("MA")  # Bermuda has no Moroccan airports in its own tables.
+    assert {"CMN", "RAK", "AGA"} <= set(morocco) and morocco == sorted(morocco)
+    assert country_of("CMN") == "MA" and city_name("CMN") == "Casablanca"
+    assert len(expand_airports("US")) > 10  # Only the large airports. The GUI and the CLI show a warning.
+    # The countries in the tables of Bermuda do not change.
+    assert expand_airports("GR") == GREECE and expand_airports("CY") == ["LCA", "PFO"]
+    plan = resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, dest="MA"))
+    assert plan.dests == morocco and plan.excluded_countries == ["MA"]
 
 
 def test_non_hub_airports_are_never_hubs():
@@ -105,8 +116,8 @@ def test_resolve_uses_every_destination_country():
     plan = resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, dest="JMK"))
     assert plan.excluded_countries == ["GR"] and "ATH" not in plan.hubs
 
-    with pytest.raises(InvalidSearch, match="knows no airports in US"):
-        resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, dest="US"))
+    with pytest.raises(InvalidSearch, match="knows no airports in UK"):
+        resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, dest="UK"))
 
 
 def test_from_accepts_the_same_codes():
@@ -117,8 +128,8 @@ def test_from_accepts_the_same_codes():
     uk = resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="GB"))
     london = resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="LON"))
     assert uk.origins == expand_airports("GB") and uk.hubs == london.hubs  # The UK airports are never hubs.
-    with pytest.raises(InvalidSearch, match="knows no airports in US"):
-        resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="US"))
+    with pytest.raises(InvalidSearch, match="knows no airports in UK"):
+        resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="UK"))
 
 
 def test_airport_list_note_for_large_lists():
@@ -308,8 +319,8 @@ def test_cli_country_code_and_warning(tmp_path, monkeypatch, capsys):
     assert cli.main(["--to", "GR", "--depart", "2026-12-19", "--list-hubs"]) == 0
     printed = capsys.readouterr().out
     assert "excluded countries: GR" in printed and "ATH Athens" not in printed
-    assert cli.main(["--to", "US", "--depart", "2026-12-19"]) == 2
-    assert "knows no airports in US" in capsys.readouterr().out
+    assert cli.main(["--to", "UK", "--depart", "2026-12-19"]) == 2
+    assert "knows no airports in UK" in capsys.readouterr().out
 
     monkeypatch.setattr(service, "GoogleFlights", lambda **kw: _backend([]))
     args = ["--to", "GR", "--depart", "2026-12-19", "--via", "VIE", "--cache-file", str(tmp_path / "c.sqlite3")]
@@ -386,7 +397,7 @@ def test_gui_airports_endpoint(server):
     assert len(data["airports"]) > 10 and data["warning"].startswith("The home list")
     data = json.loads(request(server, "GET", "/api/airports?to=skg,%20ath")[2])
     assert data["airports"] == ["SKG", "ATH"] and data["warning"] is None
-    for bad in ("to=US", "to=SKG%3B", "from=US"):
+    for bad in ("to=UK", "to=SKG%3B", "from=UK"):
         status, _, body = request(server, "GET", f"/api/airports?{bad}")
         assert status == 400 and json.loads(body)["error"]
 

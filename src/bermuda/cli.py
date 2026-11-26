@@ -49,7 +49,8 @@ as an arrival on the evening before. Example: land on Thursday at 01:40 and leav
 This is 2 nights.
 
 Airports: --from and --to accept airport codes, metropolitan-area codes (LON, MIL) and 2-letter
-country codes (GR = all airports in Greece that Bermuda knows). A code with 2 letters is a country.
+country codes (GR = all airports in Greece that Bermuda knows; for other countries, the large
+airports in the airport table). A code with 2 letters is a country.
 A code with 3 letters is a metropolitan area if Bermuda knows it as one, else an airport.
 With more than one destination airport, the return can leave from a different airport (an
 open-jaw trip). With more than one home airport, the return can land at a different airport.

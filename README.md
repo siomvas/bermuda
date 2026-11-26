@@ -124,8 +124,12 @@ Bermuda uses the number of letters to find the type of each code:
 - A code with 3 letters is a metropolitan area if it is in the table of metropolitan areas. Else, it is an airport.
 
 IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
-The airports of each country are in `src/bermuda/airports.py`. If Bermuda knows no airports in
-a country, it shows an error. You can add the airports to the table.
+The airports of each country are in `src/bermuda/airports.py`: the hubs and a table of other
+airports with international flights. For a country that is not in these tables (for example `MA`,
+Morocco), Bermuda uses the large airports of that country from the airport table in
+`src/bermuda/data/airports.tsv` (from OurAirports). A large country can give many airports, for
+example `US`. Then Bermuda shows a warning, because the search needs many more requests.
+Use the ISO code `GB` for the United Kingdom, not `UK`.
 
 **Open-jaw trips:** With more than one destination airport, the return can leave from a
 different airport. For example, you fly to SKG and you fly home from ATH. The outbound trip and

@@ -175,12 +175,14 @@ COUNTRY_NAMES: dict[str, str] = {
 
 
 def country_names() -> dict[str, str]:
-    """Return the names of the countries: the table above, and the names from the zone files."""
+    """Return the names of the countries: the airport table, the table above, and the names from the zone files."""
+    from .places import countries  # The module places imports this module.
+
     try:
         extra = load().countries
     except ZoneError:
         extra = builtin().countries
-    return {**COUNTRY_NAMES, **extra}
+    return {**countries(), **COUNTRY_NAMES, **extra}
 
 
 def known_airports() -> dict[str, tuple[str, str]]:
@@ -189,14 +191,36 @@ def known_airports() -> dict[str, tuple[str, str]]:
 
 
 def country_of(airport: str) -> str | None:
-    """Return the country of an airport that Bermuda knows, else None."""
-    entry = known_airports().get(airport)
-    return entry[1] if entry else None
+    """Return the country of an airport: from the known airports, else from the airport table. Else None."""
+    if entry := known_airports().get(airport):
+        return entry[1]
+    from .places import airports  # The module places imports this module.
+
+    found = airports().get(airport)
+    return found.country if found else None
 
 
 def city_name(airport: str) -> str:
-    entry = known_airports().get(airport)
-    return entry[0] if entry else airport
+    if entry := known_airports().get(airport):
+        return entry[0]
+    from .places import city_of
+
+    return city_of(airport)
+
+
+def table_airports(country: str) -> list[str]:
+    """Return the airports of a country from the airport table (OurAirports, the airports with scheduled flights).
+
+    Bermuda uses the large airports. If the country has no large airport, it uses the medium airports.
+    The small airports usually have only domestic flights.
+    """
+    from .places import airports
+
+    in_country = [a for a in airports().values() if a.country == country]
+    for size in ("L", "M"):
+        if found := sorted(a.code for a in in_country if a.size == size):
+            return found
+    return []
 
 
 def expand_airports(spec: str) -> list[str]:
@@ -204,19 +228,22 @@ def expand_airports(spec: str) -> list[str]:
 
     The rule for each code:
 
-    * 2 letters: a country code. ``GR`` gives all airports in Greece that Bermuda knows.
+    * 2 letters: a country code. ``GR`` gives all airports in Greece that Bermuda knows: the hubs and
+      the airports in ``NON_HUB_AIRPORTS``. For a country with none of them (for example ``MA``),
+      Bermuda uses the large airports of the airport table (see ``table_airports``).
     * 3 letters: a metropolitan-area code if it is in ``METRO_CODES`` (``LON``). Else, an airport code.
 
     IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
-    Raises ValueError for a country with no known airports.
+    Raises ValueError for a country with no airports.
     """
     out: list[str] = []
     for token in _tokens(spec):
         if len(token) == 2:
-            codes: tuple[str, ...] = tuple(c for c, (_, cc) in known_airports().items() if cc == token)
+            codes = [c for c, (_, cc) in known_airports().items() if cc == token] or table_airports(token)
             if not codes:
                 raise ValueError(
-                    f"Bermuda knows no airports in {token}. Use airport codes, or add the airports to airports.py."
+                    f"Bermuda knows no airports in {token}. Use a 2-letter ISO country code (GB, not UK), "
+                    "or use airport codes."
                 )
         else:
             codes = METRO_CODES.get(token, (token,))
