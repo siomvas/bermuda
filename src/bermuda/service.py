@@ -9,12 +9,13 @@ from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .airports import country_of, expand_airports, non_schengen, resolve_hubs, unknown_hubs
+from .airports import country_of, expand_airports, not_in_zone, resolve_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, build_options
 from .google import GoogleFlights
 from .models import Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
+from .zones import DEFAULT_MIN_CONNECTION, DEFAULT_ZONE, ZoneError, get_zone
 
 
 class InvalidSearch(ValueError):
@@ -28,12 +29,13 @@ class SearchParams:
     origin: str = "LON"
     dest: str = "SKG"
     stay: tuple[int, int] = (0, 2)
-    via: str | None = None  # Hubs: airport codes and country codes. None: all Schengen airports.
+    via: str | None = None  # Hubs: airport codes and country codes. None: all hubs of the zone.
     exclude: str = ""
     exclude_airlines: str = ""  # IATA codes and names, with commas between them. For example: "FR, Wizz Air".
-    any_hub: bool = False  # Do not limit the hubs to the Schengen area: use the two tables, or any --via code.
+    zone: str = DEFAULT_ZONE  # The hub zone: the hubs and the rules. See the module zones.
+    any_hub: bool = False  # The old name for zone="any". It applies only if zone is the default zone.
     allow_dest_country: bool = False  # Use hubs in the country of the destination (for example, ATH for SKG).
-    min_connection: int = 150  # In minutes.
+    min_connection: int | None = None  # In minutes. None: the default of the zone.
     airport_change: int | None = (
         120  # Extra minutes to go to a different airport in the city. None: do not change airports.
     )
@@ -69,6 +71,8 @@ class Plan:
     depart_days: list[date]
     return_days: list[date]
     notes: list[str] = field(default_factory=list)
+    zone: str = DEFAULT_ZONE
+    min_connection: int = DEFAULT_MIN_CONNECTION  # In minutes: the value of the search, or the default of the zone.
 
 
 @dataclass
@@ -89,7 +93,9 @@ class SearchOutcome:
             "hubs": plan.hubs,
             "excluded_countries": plan.excluded_countries,
             "excluded_airlines": airline_tokens(p.exclude_airlines),
-            "schengen_only": not p.any_hub,
+            "schengen_only": plan.zone == DEFAULT_ZONE,
+            "zone": plan.zone,
+            "min_connection": plan.min_connection,
             "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
             "return": [d.isoformat() for d in p.ret] if p.ret else None,
             "stay": list(p.stay),
@@ -139,6 +145,11 @@ def drop_airlines(options: Sequence[Option], tokens: Sequence[str], matched: set
     return kept
 
 
+def zone_of(params: SearchParams) -> str:
+    """Return the name of the zone for the search. any_hub is the old name for the zone "any"."""
+    return "any" if params.any_hub and params.zone == DEFAULT_ZONE else params.zone
+
+
 def resolve(params: SearchParams) -> Plan:
     first, last = params.depart
     if last < first:
@@ -158,22 +169,24 @@ def resolve(params: SearchParams) -> Plan:
     dests = expand_airports(params.dest)
     if not origins or not dests:
         raise InvalidSearch("Enter the origin airport and the destination airport")
+    try:
+        zone = get_zone(zone_of(params))
+    except ZoneError as exc:
+        raise InvalidSearch(str(exc)) from None
     ex_countries, ex_airports = _split_exclusions(params.exclude)
-    if not params.allow_dest_country:
+    if zone.no_dest_country and not params.allow_dest_country:
         ex_countries |= {c for c in (country_of(d) for d in dests) if c}
     ex_airports |= set(origins) | set(dests)
     try:
-        hubs = resolve_hubs(params.via or None, ex_countries, ex_airports, any_hub=params.any_hub)
+        hubs = resolve_hubs(params.via or None, ex_countries, ex_airports, zone=zone)
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     if not hubs:
         raise InvalidSearch("After the exclusions, there are no hub airports")
     notes = []
-    if params.any_hub:
-        if odd := unknown_hubs(hubs):
-            notes.append(f"Not in the hub table (Bermuda uses them): {', '.join(odd)}")
-    elif odd := non_schengen(hubs):
-        notes.append(f"Not in the Schengen table (Bermuda uses them): {', '.join(odd)}")
+    if odd := not_in_zone(zone, hubs):
+        table = "the hub table" if zone.open_via else f"the zone {zone.name}"
+        notes.append(f"Not in {table} (Bermuda uses them): {', '.join(odd)}")
     return Plan(
         origins=origins,
         dests=dests,
@@ -182,6 +195,8 @@ def resolve(params: SearchParams) -> Plan:
         depart_days=day_range(first, last),
         return_days=day_range(*params.ret) if params.ret else [],
         notes=notes,
+        zone=zone.name,
+        min_connection=zone.min_connection if params.min_connection is None else params.min_connection,
     )
 
 
@@ -261,7 +276,7 @@ def run_search(
     rules = Rules(
         stay_min=params.stay[0],
         stay_max=params.stay[1],
-        min_connection=timedelta(minutes=params.min_connection),
+        min_connection=timedelta(minutes=plan.min_connection),
         airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
         max_price=params.max_price,
     )

@@ -11,6 +11,7 @@ from test_cli import FLIGHTS
 from bermuda.airports import HUB_AIRPORTS, SCHENGEN_AIRPORTS
 from bermuda.gui import App, default_form, make_server, params_from_json
 from bermuda.service import InvalidSearch, resolve
+from bermuda.zones import known_hubs
 from test_search import FakeBackend
 
 FORM = {
@@ -55,14 +56,15 @@ def test_params_from_json():
 
 def test_params_from_json_hub_modes():
     default = params_from_json(FORM)
-    assert not default.any_hub and not default.allow_dest_country and default.via is None
-    # Selected (the default): the "Only these hubs" text applies, and Bermuda ignores the hub list.
+    assert default.zone == "schengen" and not default.allow_dest_country and default.via is None
+    # The zone schengen (the default): the "Only these hubs" text applies, and Bermuda ignores the hub list.
     assert params_from_json({**FORM, "via": "DE", "hub_picks": ["IST"]}).via == "DE"
-    # Clear: the hub list replaces the text. If no hub is selected, Bermuda uses all hubs.
+    # A form of version 1.2 with "Schengen hubs only" clear: the zone any. The hub list replaces the text.
+    # If no hub is selected, Bermuda uses all hubs.
     picked = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": ["ist", "BEG"]})
-    assert picked.any_hub and picked.via == "IST,BEG"
+    assert picked.zone == "any" and picked.via == "IST,BEG"
     everything = params_from_json({**FORM, "via": "DE", "schengen_only": False, "hub_picks": []})
-    assert everything.any_hub and everything.via is None
+    assert everything.zone == "any" and everything.via is None
     assert params_from_json({**FORM, "allow_dest_country": True}).allow_dest_country
     for bad in (["IST; rm"], "IST,BEG", [1], ["ISTANBUL"], ["IST"] * 501):
         with pytest.raises(InvalidSearch):
@@ -106,13 +108,13 @@ def test_page_and_defaults(server):
 def test_defaults_list_every_hub_with_schengen_flag(server):
     data = json.loads(request(server, "GET", "/api/defaults")[2])
     hubs = {h["code"]: h for h in data["hubs"]}
-    assert len(hubs) == len(HUB_AIRPORTS)
+    assert len(hubs) == len(known_hubs()) > len(HUB_AIRPORTS)
     assert hubs["MUC"]["schengen"] and hubs["SOF"]["schengen"] and hubs["OTP"]["schengen"]
     assert not hubs["IST"]["schengen"] and not hubs["LCA"]["schengen"] and not hubs["DUB"]["schengen"]
     assert hubs["IST"] == {"code": "IST", "city": "Istanbul", "country": "TR", "schengen": False}
     assert data["countries"]["TR"] == "Turkey" and data["countries"]["GR"] == "Greece"
     form = data["form"]
-    assert form["schengen_only"] is True and form["allow_dest_country"] is False and form["hub_picks"] == []
+    assert form["zone"] == "schengen" and form["allow_dest_country"] is False and form["hub_picks"] == []
 
 
 def test_hub_counts_per_mode(server):
@@ -126,7 +128,7 @@ def test_hub_counts_per_mode(server):
     status, _, body = request(server, "POST", "/api/search", {**FORM, "schengen_only": False, "hub_picks": ["IST"]})
     assert status == 200 and json.loads(body)["hubs"] == 1
     status, _, body = request(server, "POST", "/api/search", {**FORM, "via": "TR"})
-    assert status == 400 and "not a Schengen country" in json.loads(body)["error"]
+    assert status == 400 and "not a country in the zone schengen" in json.loads(body)["error"]
 
 
 def test_search_round_trip_and_exports(server):
@@ -230,3 +232,53 @@ def test_search_with_time_limits(server):
     result = _result(server, {**FORM, "out_leave_after": "20:00", "back_land_by": "19:00"})
     assert result["outbound"] == []  # The only outbound flight leaves STN at 19:40.
     assert [o["p"] for o in result["return"]] == [104]  # Lands at STN at 19:00.
+
+
+def test_params_from_json_zones():
+    gulf = params_from_json({**FORM, "zone": "Gulf", "via": "DE", "hub_picks": ["DOH", "dxb"], "min_connection": ""})
+    assert gulf.zone == "gulf" and gulf.via == "DOH,DXB" and gulf.min_connection is None
+    assert params_from_json({**FORM, "zone": "gulf", "min_connection": "300"}).min_connection == 300
+    # An explicit zone has priority over the old schengen_only value.
+    assert params_from_json({**FORM, "zone": "schengen", "schengen_only": False}).zone == "schengen"
+    for bad in ("gulf; rm", 7, "-x", "a" * 40):
+        with pytest.raises(InvalidSearch, match="not a zone name"):
+            params_from_json({**FORM, "zone": bad})
+    assert default_form()["zone"] == "schengen" and default_form()["min_connection"] == ""
+
+
+def test_defaults_list_the_zones(server):
+    data = json.loads(request(server, "GET", "/api/defaults")[2])
+    zones = {z["name"]: z for z in data["zones"]}
+    assert list(zones) == ["schengen", "non-schengen", "any", "gulf"] and data["default_zone"] == "schengen"
+    assert data["zone_error"] is None
+    # The sections of the hub list follow the zone.
+    assert [s["title"] for s in zones["any"]["sections"]] == ["Schengen area", "Not in the Schengen area"]
+    assert [s["title"] for s in zones["gulf"]["sections"]] == ["Istanbul and the Gulf (long haul)"]
+    assert "DOH" in zones["gulf"]["sections"][0]["hubs"] and zones["gulf"]["hubs"] == 13
+    assert zones["schengen"]["caution"] is None and "Verifying" in zones["gulf"]["caution"]
+    assert (zones["schengen"]["min_connection"], zones["gulf"]["min_connection"]) == (150, 240)
+    assert data["countries"]["QA"] == "Qatar"
+    assert {h["code"]: h["city"] for h in data["hubs"]}["DXB"] == "Dubai"
+    page = request(server, "GET", "/")[2].decode()
+    assert '<select name="zone"' in page and 'id="zone-caution"' in page and 'name="schengen_only"' not in page
+
+
+def test_defaults_with_a_bad_user_zone_file(server, tmp_path, monkeypatch):
+    path = tmp_path / "zones.json"
+    path.write_text("{not json")
+    monkeypatch.setenv("BERMUDA_ZONES", str(path))
+    data = json.loads(request(server, "GET", "/api/defaults")[2])
+    assert [z["name"] for z in data["zones"]] == ["schengen", "non-schengen", "any", "gulf"]
+    assert "not valid JSON" in data["zone_error"] and str(path) in data["zone_error"]
+    status, _, body = request(server, "POST", "/api/search", FORM)
+    assert status == 400 and "not valid JSON" in json.loads(body)["error"]
+
+
+def test_search_in_the_gulf_zone(server):
+    status, _, body = request(server, "POST", "/api/search", {**FORM, "dest": "BKK", "zone": "gulf", "hub_picks": []})
+    assert status == 200 and json.loads(body)["hubs"] == 13
+    # An empty minimum connection: the default of the zone. The form of the other tests sends 150.
+    result = _result(server, {**FORM, "zone": "gulf", "hub_picks": ["IST", "DOH"], "min_connection": ""})
+    assert result["query"]["zone"] == "gulf" and result["query"]["hubs"] == ["IST", "DOH"]
+    assert result["query"]["min_connection"] == 240
+    assert _result(server, {**FORM, "zone": "gulf"})["query"]["min_connection"] == 150

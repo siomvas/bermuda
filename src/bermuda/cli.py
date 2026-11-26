@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskID, TextColumn, TimeElapsedColumn
 
 from . import __version__
@@ -16,13 +17,15 @@ from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
 from .service import InvalidSearch, SearchParams, airline_tokens, make_backend, resolve, run_search, time_limits
+from .zones import DEFAULT_ZONE, ZoneError, caution, get_zone, load, user_zones_path
 
 EPILOG = """
 examples:
   bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
   bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" --via DE,AT,CH --csv trips.csv
   bermuda --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
-  bermuda --to SKG --depart "15-22 Dec" --any-hub --via IST,BEG,TIA,DE
+  bermuda --to SKG --depart "15-22 Dec" --zone any --via IST,BEG,TIA,DE
+  bermuda --to BKK --depart "10-12 Feb" --stay 0-1 --zone gulf
 
 Dates: --depart is the date range to leave the --from airports. --return is the date range to
 leave the --to airports. --stay is the number of calendar days at the hub between the two
@@ -30,12 +33,14 @@ flights (0 = a connection on the same day). A landing at the hub between 00:00 a
 as an arrival on the evening before. Example: land on Thursday at 01:40 and leave on Friday.
 This is 2 nights.
 
-Hubs: by default, Bermuda uses all Schengen airports that it knows, but not the airports in the
-country of the destination (for SKG, no airports in Greece). Thus you enter and leave the
-Schengen area in a different country.
---any-hub removes the Schengen limit. Bermuda then also uses a selected set of hubs out of the
-Schengen area (Istanbul, Belgrade, Tirana, Larnaca, Dublin and more), and --via accepts all
-country codes and airport codes. --exclude applies in the two modes, after --via.
+Hubs: a hub zone gives the possible hubs and the rules. The default zone is schengen: all
+Schengen airports that Bermuda knows, but not the airports in the country of the destination
+(for SKG, no airports in Greece). Thus you enter and leave the Schengen area in a different
+country. To see all zones, use --list-zones.
+--zone any also uses a selected set of hubs out of the Schengen area (Istanbul, Belgrade, Tirana,
+Larnaca, Dublin and more), and --via accepts all country codes and airport codes. --any-hub is
+the old name for --zone any. --zone gulf uses large hubs in Istanbul and the Gulf for long trips,
+for example London to Bangkok. --exclude applies in all zones, after --via.
 --allow-dest-country also lets Bermuda use hubs in the country of the destination (for example,
 ATH for SKG).
 """
@@ -82,11 +87,48 @@ class RichReporter:
         self.progress.console.print(f"[yellow]{message}[/]")
 
 
+def print_zones(console: Console) -> int:
+    """Show the hub zones. Return the exit code."""
+    try:
+        data = load()
+    except ZoneError as exc:
+        console.print(f"[red]{escape(str(exc))}[/]")
+        return 2
+    for zone in data.zones.values():
+        default = " (default)" if zone.name == DEFAULT_ZONE else ""
+        countries = {cc for _, cc in zone.hubs.values()}
+        console.print(
+            f"[bold]{escape(zone.name)}[/]{default}: {escape(zone.title)}. {len(zone.hubs)} hubs in "
+            f"{len(countries)} countries. Minimum connection: {zone.min_connection} minutes.",
+            highlight=False,
+        )
+        if zone.description:
+            console.print(f"  {escape(zone.description)}", highlight=False)
+        if len(zone.hubs) <= 30:
+            console.print(f"  Hubs: {' '.join(zone.hubs)}", highlight=False)
+        if zone.source != "built-in":
+            console.print(f"  From the file {escape(zone.source)}", highlight=False)
+    path = user_zones_path()
+    console.print(f"\nUser zone file: {path} ({'used' if data.user_file else 'not found'})", highlight=False)
+    return 0
+
+
+class ListZones(argparse.Action):
+    """Show the hub zones, then stop. As with --version, the other options are not necessary."""
+
+    def __init__(self, option_strings: list[str], dest: str, **kwargs: object) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, **kwargs)  # type: ignore[arg-type]
+
+    def __call__(self, parser: argparse.ArgumentParser, *args: object) -> None:
+        parser.exit(print_zones(Console()))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="bermuda",
-        description="Find the lowest-price return trip from A to B with a stop at a Schengen hub in each "
-        "direction. Bermuda examines two separate tickets with 0 to N days at the hub, and one ticket with a connection.",
+        description="Find the lowest-price return trip from A to B with a stop at a hub in each direction. "
+        "By default, the hub is in the Schengen area. Bermuda examines two separate tickets with 0 to N days at the "
+        "hub, and one ticket with a connection.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -128,13 +170,24 @@ def build_parser() -> argparse.ArgumentParser:
     times.add_argument("--back-land-by", metavar="HH:MM", help="the latest time to land at home, for example 22:00")
 
     hubs = p.add_argument_group("hubs and connections")
+    hubs.add_argument(
+        "--zone",
+        default=DEFAULT_ZONE,
+        type=str.lower,
+        metavar="NAME",
+        help=f"the hub zone: the possible hubs and the rules (default: {DEFAULT_ZONE}). "
+        "Other zones: non-schengen, any and gulf. To see the zones, use --list-zones",
+    )
+    hubs.add_argument("--list-zones", action=ListZones, help="show the hub zones, then stop")
     hubs.add_argument("--via", help="use only these hubs: airport codes or country codes, for example MUC,VIE or DE,IT")
     hubs.add_argument("--exclude", default="", help="do not use these hubs: airport codes or country codes")
     hubs.add_argument(
         "--any-hub",
-        action="store_true",
-        help="do not limit the hubs to the Schengen area. Also search the selected hubs out of the Schengen area "
-        "(IST, BEG, LCA, DUB and more), and accept all airports and countries in --via",
+        dest="zone",
+        action="store_const",
+        const="any",
+        help="the old name for --zone any: the Schengen hubs and the selected hubs out of the Schengen area "
+        "(IST, BEG, LCA, DUB and more). --via accepts all airports and countries",
     )
     hubs.add_argument(
         "--allow-dest-country",
@@ -144,9 +197,10 @@ def build_parser() -> argparse.ArgumentParser:
     hubs.add_argument(
         "--min-connection",
         type=int,
-        default=150,
+        default=None,
         metavar="MIN",
-        help="the minimum number of minutes between two separate tickets at the hub (default: 150)",
+        help="the minimum number of minutes between two separate tickets at the hub "
+        "(default: the value of the zone, 150 for schengen and 240 for gulf)",
     )
     hubs.add_argument(
         "--airport-change",
@@ -216,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
             via=args.via,
             exclude=args.exclude,
             exclude_airlines=",".join(args.exclude_airline),
-            any_hub=args.any_hub,
+            zone=args.zone,
             allow_dest_country=args.allow_dest_country,
             min_connection=args.min_connection,
             airport_change=None if args.no_airport_change else args.airport_change,
@@ -245,17 +299,21 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.list_hubs:
-        console.print(f"{len(plan.hubs)} hubs (excluded countries: {', '.join(plan.excluded_countries) or 'none'}):")
+        console.print(
+            f"{len(plan.hubs)} hubs in the zone {plan.zone} "
+            f"(excluded countries: {', '.join(plan.excluded_countries) or 'none'}):"
+        )
         console.print(", ".join(f"{h} {city_name(h)}" for h in plan.hubs))
         return 0
 
     (dep_first, dep_last), ret_range = params.depart, params.ret
     stay_min, stay_max = params.stay
     dest_countries = sorted({c for c in (country_of(d) for d in plan.dests) if c})
+    zone = get_zone(plan.zone)
+    dest_allowed = params.allow_dest_country or not zone.no_dest_country
     console.print(
-        f"[bold]{'/'.join(plan.origins)} → {'/'.join(plan.dests)}[/] via {len(plan.hubs)} "
-        f"{'' if params.any_hub else 'Schengen '}hubs "
-        f"({'hubs allowed' if params.allow_dest_country else 'no hubs'} in {', '.join(dest_countries) or '—'})\n"
+        f"[bold]{'/'.join(plan.origins)} → {'/'.join(plan.dests)}[/] via {len(plan.hubs)} hubs in the zone "
+        f"{plan.zone} ({'hubs allowed' if dest_allowed else 'no hubs'} in {', '.join(dest_countries) or '—'})\n"
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
         + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
@@ -265,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     out_times, back_times = time_limits(params)
     if limits := [f"{name}: {t}" for name, t in (("out", out_times), ("back", back_times if ret_range else None)) if t]:
         console.print(f"  times {' · '.join(limits)}")
+    if text := caution(zone):
+        console.print(f"[yellow]caution:[/] {escape(text)}")
 
     try:
         with RichReporter(console) as reporter:
