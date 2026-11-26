@@ -198,6 +198,15 @@ because Google limits the requests), the next search continues from that point.
 The flight times filter the results from Google. They do not change the query. But a limit can
 remove some queries that follow. Thus, if you make a limit wider, Bermuda can read some more pages.
 
+## Use Bermuda from an AI agent
+
+Bermuda has an MCP server, `bermuda-mcp`. With it, Claude, ChatGPT, Cursor, VS Code and other AI
+agents can do a search for you. Ask in plain words, for example: "Find me a low-cost return trip
+from London to Thessaloniki. Out 15–22 Dec, back 7–15 Jan."
+
+For Claude Desktop, you install a bundle with a double-click. You do not use a terminal.
+For the instructions, see [docs/agents.md](docs/agents.md).
+
 ## How Bermuda searches
 
 1. **The side with fewer airports first.** For the outbound trip, Bermuda asks Google for the
@@ -290,6 +299,7 @@ The modules in `src/bermuda/` are:
 - `combine.py`: joins the legs into options.
 - `report.py`: makes the tables and the exports.
 - `airports.py`: the airport data.
+- `mcp_server.py` and `places.py`: the MCP server for AI agents, and the airport names that it finds.
 
 ## License
 
