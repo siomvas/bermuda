@@ -22,6 +22,10 @@ Give the origin, the destination and the dates. A range of dates usually finds l
 - "I do not want to stay a night at the hub."
 - "Do not use Ryanair."
 - "Show me the lowest price for each pair of dates."
+- "Fly me to any airport in Greece." (The agent uses the country code `GR`.)
+- "I must come back to the same airport, because my car is there."
+- "Find a trip from London to Bangkok through the Gulf." (The agent uses the zone `gulf`.)
+- "Include my checked bag and the hotel nights in the total." (The agent uses your cost file.)
 - "Stop the search."
 
 A search takes some minutes. The agent tells you the progress. If you did not give the dates, the
@@ -33,6 +37,10 @@ Before you book, read the warnings that the agent gives you:
   the airline does not help you.
 - **The prices come from Google Flights, and they can change.** Make sure that the price is
   correct on the website of the airline.
+- **A round trip can use different airports.** With more than one airport at one end (for
+  example all London airports, or SKG and ATH), the return can leave from a different airport, or
+  land at a different airport at home. The agent tells you when this occurs. If you want the
+  same airport, ask for it.
 
 ## Claude Desktop
 
@@ -187,12 +195,36 @@ cannot find them, read the ChatGPT help about developer mode.
 | --- | --- |
 | `find_airports` | Finds the codes for a city, an airport or a country ("Thessaloniki" → SKG, "London" → LON). It does not use the network. |
 | `estimate_search` | Gives the number of requests to Google and the time for a search, before it starts. It has the same inputs as `start_search`. It sends no requests: it reads only the page cache. |
-| `start_search` | Starts a search and returns a `search_id` immediately. The inputs are the airports, the date ranges, the nights at the hub, the cabin bag, the currency and the other search settings. |
-| `get_search` | Gives the progress. When the search is done, it gives the options with the lowest price, the Google Flights links, the lowest total for each pair of dates, and the warnings. Each call waits for a maximum of 20 seconds. |
+| `start_search` | Starts a search and returns a `search_id` immediately. The inputs are the airports, the date ranges, the nights at the hub, the cabin bag, the currency and the other search settings (see [Search settings](#search-settings)). |
+| `get_search` | Gives the progress. When the search is done, it gives the options with the lowest price, the Google Flights links, the lowest total for each pair of dates, and the warnings. Each round trip tells if it uses different airports. Each call waits for a maximum of 20 seconds. |
 | `cancel_search` | Stops a search. |
 
 Each tool has an output schema. The result has structured data and a short text summary. The
 errors tell the agent what to do next, for example "Wait 10 minutes. Do not start the search again now."
+
+### Search settings
+
+`start_search` and `estimate_search` have the same inputs. These inputs use the 2.0 functions of
+Bermuda (see the [README](../README.md)):
+
+| Input | What it does |
+| --- | --- |
+| `origin`, `destination` | Airport codes (`SKG`), city codes (`LON`) or 2-letter country codes (`GR`), with commas between them. A country code gives all the airports of the country that Bermuda knows. If a list has more than 10 airports, the result `notes` has a warning, because the search needs more requests. |
+| `same_dest_airport` | `true`: the return leaves from the airport where the outbound trip landed. Default `false`. |
+| `same_home_airport` | `true`: the return lands at the airport where the outbound trip started. Default `false`. |
+| `zone` | The hub zone: `schengen` (the default), `non-schengen`, `any` or `gulf`, and the zones of your zone file (the server reads the file when it starts). The result `notes` has the caution of the zone. `any_hub` is the old name for `zone: "any"`, and it continues to work. |
+| `total_cost` | `true`: rank the options by the estimated total cost, with the values in your cost file. Each option then has an `estimate`, and the warnings have the disclaimer. The estimated totals are not prices. |
+
+By default, a round trip can be open-jaw: the return can use a different airport at the
+destination or at home. Then the round trip has `different_airports: true` and `airport_notes`
+(for example "you land at SKG, and the return leaves from ATH"), and the text summary has a
+**Different airports** line. The date pairs (`date_pairs`) and the lowest round trip obey
+`same_dest_airport` and `same_home_airport`.
+
+**The cost file.** `total_cost` reads `~/.config/bermuda/costs.json` (or the file of `--costs`).
+To edit the values, use the cost editor in the GUI (`bermuda-gui`), or write the file (see
+[docs/costs.example.json](costs.example.json)). If there is no file, all extra costs are 0, and
+the result tells the agent. The Claude Desktop bundle uses the same default file.
 
 The server works with clients for the MCP versions 2026-07-28 and 2025-11-25 (and older).
 The SDK does not support the tasks extension of MCP yet. Thus the agent asks `get_search` for the progress.
@@ -215,6 +247,7 @@ The server keeps the load on Google low:
 | The default currency (default: GBP) | `BERMUDA_CURRENCY` | `--currency EUR` |
 | The maximum number of requests for each search (default: 500, from 10 to 3000) | `BERMUDA_MAX_REQUESTS` | `--max-requests 300` |
 | The location of the page cache | | `--cache-file PATH` |
+| The cost file for `total_cost` (default: `~/.config/bermuda/costs.json`) | | `--costs FILE` |
 | Streamable HTTP, not stdio | | `--http` |
 | The HTTP address and port (default: 127.0.0.1:8000) | | `--host`, `--port` |
 | An extra host name for HTTP, for example a tunnel | | `--allow-host NAME` |

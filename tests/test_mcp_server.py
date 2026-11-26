@@ -7,12 +7,17 @@ import pytest
 
 pytest.importorskip("mcp")
 
+import json
+
 import anyio
 import jsonschema
 from mcp import Client
 from test_cli import FLIGHTS
+from test_open_jaw import OPEN_JAW_FLIGHTS
 
 from bermuda import mcp_server
+from bermuda.airports import expand_airports
+from bermuda.costs import DISCLAIMER
 from bermuda.google import Cancelled, RateLimited
 from bermuda.mcp_server import RequestBudget, Searches, ServerSettings, build_server
 from test_search import FakeBackend
@@ -118,6 +123,19 @@ def test_tools_schemas_annotations_and_instructions(tmp_path, mode):
     assert sorted(schema["required"]) == ["depart_from", "destination", "origin"]
     assert schema["properties"]["depart_from"]["format"] == "date"
     assert "interval" not in schema["properties"] and "refresh" not in schema["properties"]  # Guardrails.
+    # The 2.0 search settings.
+    props = schema["properties"]
+    assert props["zone"]["enum"] == ["schengen", "non-schengen", "any", "gulf"]
+    assert props["zone"]["default"] == "schengen" and "gulf" in props["zone"]["description"]
+    for name in ("same_dest_airport", "same_home_airport", "total_cost", "any_hub"):
+        assert props[name]["type"] == "boolean" and props[name]["default"] is False, name
+    assert props["origin"]["minLength"] == props["destination"]["minLength"] == 2  # For example GR.
+    assert "country codes" in props["origin"]["description"] and "GR" in props["destination"]["description"]
+    assert "240 minutes" in props["min_connection_minutes"]["description"]  # The default of the zone gulf.
+    assert "same_dest_airport" in instructions and "total_cost" in instructions and "gulf" in instructions
+    result = by_name["get_search"].output_schema["$defs"]
+    assert {"different_airports", "airport_notes", "airports"} <= set(result["RoundTrip"]["properties"])
+    assert {"different_airports", "airport_notes"} <= set(result["DatePair"]["properties"])
     assert set(by_name["get_search"].output_schema["properties"]["status"]["enum"]) == {
         "running",
         "done",
@@ -175,6 +193,8 @@ def test_find_airports(tmp_path):
     assert (lon["code"], lon["kind"]) == ("LON", "metro") and {"LHR", "LGW", "STN"} <= set(lon["airports"])
     greece = found["Greece"].structured_content["matches"][0]
     assert (greece["code"], greece["kind"]) == ("GR", "country") and "ATH" in greece["airports"]
+    next_step = found["Greece"].structured_content["next_step"]
+    assert "a country code in the origin or destination" in next_step and "estimate_search" in next_step
     assert found["Nowhere-at-all"].structured_content["matches"] == []
     assert "Ask the user" in found["Nowhere-at-all"].structured_content["next_step"]
 
@@ -223,10 +243,18 @@ def test_search_round_trip(tmp_path, mode):
             "depart_date": "2026-12-19",
             "return_date": "2027-01-09",
             "total": 346,
+            "estimated_total": None,
             "outbound_price": 242,
             "return_price": 104,
+            "different_airports": False,
+            "airport_notes": [],
         }
     ]
+    rt = r["lowest_round_trip"]
+    assert rt["airports"] == {"leave_home": "STN", "land_at": "SKG", "return_from": "SKG", "land_back_at": "STN"}
+    assert rt["different_airports"] is False and rt["airport_notes"] == [] and rt["estimated_total"] is None
+    assert r["ranked_by"] == "price" and out["estimate"] is None
+    assert not any("different airports" in w for w in r["warnings"])
     assert r["outbound_by_date"] == [{"date": "2026-12-19", "price": 242, "hub": "VIE"}]
     assert any("self-transfer" in w for w in r["warnings"])
     assert any("website of the airline" in w for w in r["warnings"])
@@ -250,6 +278,169 @@ def test_one_way_search_and_cabin_bag(tmp_path):
     assert [o["price"] for o in r["outbound"]] == [242] and r["query"]["cabin_bag"] is True
     assert any("cabin suitcase" in w for w in r["warnings"])
     assert not any("round trip" in w for w in r["warnings"])  # Only for a return trip.
+
+
+# Fly into SKG or ATH through VIE. Fly home from SKG or ATH through BGY. See tests/test_open_jaw.py.
+OPEN_JAW_TRIP = {
+    "origin": "STN",
+    "destination": "SKG,ATH",
+    "depart_from": "2026-12-19",
+    "return_from": "2027-01-09",
+    "max_days_at_hub": 1,
+    "hubs": "VIE,BGY",
+}
+
+
+def test_round_trips_say_when_they_use_different_airports(tmp_path):
+    _, server = make(tmp_path, fake_backend(OPEN_JAW_FLIGHTS))
+
+    async def steps(client):
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        out = []
+        for extra in ({}, {"same_dest_airport": True}):
+            started = await client.call_tool("start_search", {**OPEN_JAW_TRIP, **extra})
+            assert not started.is_error, text(started)
+            done = await finish(client, started.structured_content["search_id"])
+            jsonschema.validate(done.structured_content, tools["get_search"].output_schema)
+            out.append((started, done))
+        return out
+
+    (open_started, open_done), (same_started, same_done) = run(server, steps)
+    # By default, the return can leave from a different destination airport (an open-jaw trip).
+    assert any(
+        "2 destination airports" in n and "same_dest_airport" in n for n in open_started.structured_content["notes"]
+    )
+    assert "same_dest_airport" in text(open_started)
+    assert "uses different airports: tell the user clearly" in open_done.structured_content["next_step"]
+    assert "different airports" not in same_done.structured_content["next_step"]
+    r = open_done.structured_content["result"]
+    rt = r["lowest_round_trip"]
+    assert rt["total"] == 140 and rt["different_airports"] is True  # SKG (90) + the return from ATH (50).
+    assert rt["airports"] == {"leave_home": "STN", "land_at": "SKG", "return_from": "ATH", "land_back_at": "STN"}
+    assert rt["airport_notes"] == ["you land at SKG, and the return leaves from ATH"]
+    assert (
+        r["date_pairs"][0]["different_airports"] is True and r["date_pairs"][0]["airport_notes"] == rt["airport_notes"]
+    )
+    assert any("different airports" in w for w in r["warnings"])
+    assert r["query"]["same_dest_airport"] is False
+    summary = text(open_done)
+    assert "Different airports: you land at SKG, and the return leaves from ATH." in summary
+    assert "back Sat 09 Jan: £140. Different airports: you land at SKG" in summary
+
+    # same_dest_airport: the return leaves from the arrival airport. get_search uses the rule for all round trips.
+    assert any("must use the same airport" in n for n in same_started.structured_content["notes"])
+    r = same_done.structured_content["result"]
+    rt = r["lowest_round_trip"]
+    assert rt["total"] == 160 and rt["different_airports"] is False and rt["airport_notes"] == []  # ATH and ATH.
+    assert rt["airports"]["land_at"] == rt["airports"]["return_from"] == "ATH"
+    assert [p["total"] for p in r["date_pairs"]] == [160] and not r["date_pairs"][0]["different_airports"]
+    assert not any("different airports" in w for w in r["warnings"]) and r["query"]["same_dest_airport"] is True
+    assert "Different airports" not in text(same_done)
+
+
+def test_country_codes_in_origin_and_destination(tmp_path):
+    _, server = make(tmp_path)
+
+    async def steps(client):
+        country = await client.call_tool("estimate_search", {**TRIP, "origin": "GB", "destination": "gr"})
+        started = await client.call_tool("start_search", {**TRIP, "destination": "SKG GR"})
+        await client.call_tool("cancel_search", {"search_id": started.structured_content["search_id"]})
+        unknown = await client.call_tool("estimate_search", {**TRIP, "destination": "QQ"})
+        uk = await client.call_tool("estimate_search", {**TRIP, "origin": "UK"})
+        no_airports = await client.call_tool("estimate_search", {**TRIP, "destination": "AQ"})
+        return country, started, unknown, uk, no_airports
+
+    country, started, unknown, uk, no_airports = run(server, steps)
+    assert not country.is_error, text(country)
+    est = country.structured_content
+    assert est["origin_airports"] == expand_airports("GB") and est["destination_airports"] == expand_airports("GR")
+    assert len(est["destination_airports"]) == 18 and "JMK" in est["destination_airports"]
+    notes = "\n".join(est["notes"])
+    assert f"The home list has {len(expand_airports('GB'))} airports" in notes
+    assert "The destination list has 18 airports" in notes and "approximately 2 times" in notes
+    assert "Note: The destination list has 18 airports" in text(country)
+    assert not started.is_error and started.structured_content["destination_airports"] == expand_airports("SKG,GR")
+    assert unknown.is_error and "QQ" in text(unknown) and "2-letter country codes" in text(unknown)
+    assert uk.is_error and "GB = United Kingdom (country)" in text(uk)
+    assert no_airports.is_error and "Bermuda knows no airports in AQ" in text(no_airports)
+
+
+def test_zones(tmp_path):
+    _, server = make(tmp_path)
+
+    async def steps(client):
+        default = await client.call_tool("estimate_search", TRIP)
+        gulf = await client.call_tool("estimate_search", {**TRIP, "zone": "gulf"})
+        old_name = await client.call_tool("estimate_search", {**TRIP, "any_hub": True})
+        unknown = await client.call_tool("estimate_search", {**TRIP, "zone": "mars"})
+        started = await client.call_tool("start_search", {**TRIP, "zone": "gulf"})
+        done = await finish(client, started.structured_content["search_id"])
+        return default, gulf, old_name, unknown, started, done
+
+    default, gulf, old_name, unknown, started, done = run(server, steps)
+    assert default.structured_content["zone"] == "schengen"
+    assert not any("Caution" in n for n in default.structured_content["notes"])
+    g = gulf.structured_content
+    assert g["zone"] == "gulf" and g["hub_count"] < default.structured_content["hub_count"]
+    assert any(n.startswith("Caution for the zone gulf:") and "passport control" in n for n in g["notes"])
+    assert "Caution for the zone gulf" in text(gulf) and "in the zone gulf" in text(gulf)
+    assert old_name.structured_content["zone"] == "any"  # any_hub is the old name for the zone any.
+    assert any("Caution for the zone any" in n for n in old_name.structured_content["notes"])
+    assert unknown.is_error
+    assert started.structured_content["zone"] == "gulf"
+    assert any("Caution for the zone gulf" in n for n in started.structured_content["notes"])
+    r = done.structured_content["result"]
+    assert r["query"]["zone"] == "gulf" and r["query"]["min_connection"] == 240
+    assert any("The zone gulf has long flights" in w for w in r["warnings"])
+
+
+def test_total_cost_uses_the_cost_file(tmp_path, monkeypatch):
+    costs_file = tmp_path / "costs.json"
+    costs_file.write_text(json.dumps({"currency": "GBP", "checked_bags": 1, "bag_fees": {"FR": 30}, "night_cost": 40}))
+    _, server = make(tmp_path, costs_file=costs_file)
+
+    async def steps(client):
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        est = await client.call_tool("estimate_search", {**TRIP, "total_cost": True})
+        other_currency = await client.call_tool("estimate_search", {**TRIP, "total_cost": True, "currency": "EUR"})
+        started = await client.call_tool("start_search", {**TRIP, "total_cost": True})
+        done = await finish(client, started.structured_content["search_id"])
+        jsonschema.validate(done.structured_content, tools["get_search"].output_schema)
+        return est, other_currency, started, done
+
+    est, other_currency, started, done = run(server, steps)
+    assert any(str(costs_file) in n for n in est.structured_content["notes"])
+    assert other_currency.is_error and "does not convert currencies" in text(other_currency)
+    assert any(str(costs_file) in n for n in started.structured_content["notes"])
+    r = done.structured_content["result"]
+    assert r["ranked_by"] == "estimated_total" and DISCLAIMER in r["warnings"]
+    out = r["outbound"][0]
+    # 2 tickets on FR: 2 bag fees of £30. One night at VIE: £40.
+    assert out["price"] == 242 and out["estimate"] == {
+        "fare": 242,
+        "bags": 60,
+        "nights": 40,
+        "airport_change": 0,
+        "time": 0,
+        "total": 342,
+        "total_text": "£342",
+        "no_bag_fee": [],
+    }
+    rt = r["lowest_round_trip"]
+    assert rt["total"] == 346 and rt["estimated_total"] == 342 + 164 and rt["estimated_total_text"] == "£506"
+    assert r["date_pairs"][0]["estimated_total"] == 506 and r["date_pairs"][0]["total"] == 346
+    assert r["query"]["total_cost"]["file"] == str(costs_file) and r["query"]["total_cost"]["found"] is True
+    summary = text(done)
+    assert "Lowest estimated total for a round trip: £506 (price £346)" in summary
+    assert "not prices" in done.structured_content["next_step"]
+    assert "estimated total £342 (price £242, +£60 bags, +£40 1 night)" in summary
+
+    # Without a cost file, all extra costs are 0. The notes tell the model.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    _, server = make(tmp_path)
+    missing = run(server, lambda client: client.call_tool("estimate_search", {**TRIP, "total_cost": True}))
+    assert not missing.is_error
+    assert any("found no cost file" in n and str(tmp_path / "config") in n for n in missing.structured_content["notes"])
 
 
 def test_input_errors_tell_the_model_what_to_do(tmp_path):
@@ -425,10 +616,11 @@ def test_command_line(monkeypatch, tmp_path):
     monkeypatch.setenv("BERMUDA_MAX_REQUESTS", "120")
     monkeypatch.setenv("BERMUDA_CURRENCY", "eur")
 
-    assert mcp_server.main(["--cache-file", str(tmp_path / "c.sqlite3")]) == 0
+    assert mcp_server.main(["--cache-file", str(tmp_path / "c.sqlite3"), "--costs", str(tmp_path / "costs.json")]) == 0
     assert calls[-1] == ("stdio", {})
     settings = made[-1].settings
     assert (settings.max_requests, settings.currency) == (120, "EUR")
+    assert settings.costs_file == tmp_path / "costs.json" and made[-1].app.costs_file == tmp_path / "costs.json"
 
     assert mcp_server.main(["--http", "--port", "9100", "--allow-host", "trip.example.net", "--max-requests", "5"]) == 0
     transport, kwargs = calls[-1]

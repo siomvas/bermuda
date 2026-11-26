@@ -4,6 +4,30 @@ This file shows the important changes to Bermuda.
 It uses the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **The 2.0 search settings in the MCP server.** `start_search` and `estimate_search` have new
+  inputs: `zone` (the hub zone, default `schengen`), `same_dest_airport` and `same_home_airport`
+  (default `false`), and `total_cost` (rank by the estimated total cost, with your cost file).
+  `origin` and `destination` accept 2-letter country codes, for example `GR`.
+- The results of `start_search` and `estimate_search` have the zone and more `notes`: the caution
+  of the zone, a warning for a list of more than 10 airports, the airport rule of a round trip,
+  and the cost file.
+- In `get_search`, each round trip (the lowest round trip and each date pair) has
+  `different_airports` and `airport_notes`. The text summary has a **Different airports** line, and
+  the warnings tell you when a round trip uses different airports. With `total_cost`, each option
+  has an `estimate`, and the warnings have the disclaimer.
+- `bermuda-mcp --costs FILE`: the cost file for `total_cost`.
+
+### Changed
+
+- `get_search` uses `same_dest_airport` and `same_home_airport` for the date pairs and the lowest
+  round trip.
+- `find_airports` now tells the agent that a country code is also correct in `origin` and `destination`.
+- `any_hub` is now the old name for `zone: "any"`. It continues to work.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added
@@ -116,6 +140,7 @@ This is the first open-source version.
 - Searches with one ticket and one connection at the hub.
 - A cache for the Google Flights pages. Each page stays in the cache for 6 hours.
 
+[Unreleased]: https://github.com/siomvas/bermuda/compare/v2.0...HEAD
 [2.0.0]: https://github.com/siomvas/bermuda/compare/v1.2...v2.0
 [1.2.0]: https://github.com/siomvas/bermuda/compare/v1.1...v1.2
 [1.1.0]: https://github.com/siomvas/bermuda/compare/v1.0...v1.1
