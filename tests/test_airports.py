@@ -85,7 +85,7 @@ def test_any_hub_mode_adds_non_schengen_hubs():
 
 
 def test_country_codes_need_the_right_mode():
-    with pytest.raises(ValueError, match="not a Schengen country"):
+    with pytest.raises(ValueError, match="not a country in the zone schengen"):
         resolve_hubs("TR", set(), set())
     with pytest.raises(ValueError, match="knows no hub airports in GB"):
         resolve_hubs("GB", set(), set(), any_hub=True)

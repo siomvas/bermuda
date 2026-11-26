@@ -58,6 +58,7 @@ summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom
 .field small { color: var(--muted); display: block; margin-top: 3px; }
 .field > span { display: block; margin-bottom: 4px; }
 #any-hubs { margin-bottom: 10px; }
+#zone-caution { margin: 0 0 8px; font-size: 13px; }
 #any-hubs .row > button { flex: 0 0 auto; padding: 6px 10px; }
 .hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; margin: 6px 0 4px; }
 .hublist [hidden] { display: none; }
@@ -157,7 +158,7 @@ tr.clickable:hover td { background: var(--surface-2); }
 <body>
 <header>
   <h1>Bermuda</h1>
-  <p>Home → Schengen hub → destination, and back. You do not enter the Schengen area in the country of the destination.</p>
+  <p>Home → hub → destination, and back. With the default zone, you enter the Schengen area at the hub, not in the country of the destination.</p>
 </header>
 <main>
   <form class="panel" id="form" autocomplete="off">
@@ -197,7 +198,10 @@ tr.clickable:hover td { background: var(--surface-2); }
     </fieldset>
     <fieldset>
       <legend>Hubs</legend>
-      <label class="check"><input type="checkbox" name="schengen_only"> Schengen hubs only</label>
+      <label class="field"><span>Zone</span>
+        <select name="zone" aria-describedby="zone-about"></select>
+        <small id="zone-about"></small></label>
+      <div class="notice" id="zone-caution" hidden></div>
       <label class="check"><input type="checkbox" name="allow_dest_country"> Allow hubs in the destination's country</label>
       <div id="schengen-hubs">
         <label class="field"><span>Only these hubs</span>
@@ -248,7 +252,7 @@ tr.clickable:hover td { background: var(--surface-2); }
           <div class="tip" role="tooltip" id="tip-one-ticket">
             <p><b>One ticket:</b> one booking includes the two flights. You change aircraft at the hub. If the first flight is late and you miss the second flight, the airline must take you to your destination. Usually, the airline sends your checked bags to the destination.</p>
             <p><b>Two tickets</b> (self-transfer): two separate bookings. At the hub, you collect your bags and check in again. If the first flight is late and you miss the connection, the airline does not help you.</p>
-            <p>With the two types, you enter the Schengen area at the hub. Clear this box to search only for trips with two tickets.</p>
+            <p>In the zone Schengen area, you enter the Schengen area at the hub with the two types. Clear this box to search only for trips with two tickets.</p>
           </div></div>
       </div>
       <label class="check"><input type="checkbox" name="cabin_bag"> Cabin suitcase in the price</label>
@@ -321,7 +325,7 @@ function fillForm(values) {
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
   }
-  if (Array.isArray(values.hub_picks)) setHubPicks(values.hub_picks);
+  if (Array.isArray(values.hub_picks)) { buildHubList(currentZone()); setHubPicks(values.hub_picks); }
   syncForm();
 }
 function readForm() {
@@ -380,41 +384,65 @@ function setRunning(running) {
 }
 
 // ------------------------------------------------------------------ hubs
-// "Schengen hubs only" is selected: the "Only these hubs" text applies.
-// Clear: select hubs from this list (Schengen and not Schengen). No hub selected = all hubs in the list.
+// The default zone (schengen): the "Only these hubs" text applies.
+// The other zones: select hubs from the list of the zone. No hub selected = all hubs in the list.
+const zones = new Map();
+let defaultZone = "schengen", listZone = null, shownZone = null, countryName = cc => cc;
+const hubInfo = {}, hubCountry = {};
+function setZones(data) {
+  defaultZone = data.default_zone || defaultZone;
+  countryName = cc => data.countries[cc] || cc;
+  for (const h of data.hubs) { hubInfo[h.code] = h; hubCountry[h.code] = h.country; }
+  for (const z of data.zones) zones.set(z.name, z);
+  form.elements.zone.innerHTML = data.zones.map(z => `<option value="${esc(z.name)}">${esc(z.title)}</option>`).join("");
+}
+const currentZone = () => zones.get(form.elements.zone.value) || zones.get(defaultZone)
+  || { name: defaultZone, description: "", hubs: 0, sections: [], min_connection: 150, no_dest_country: true, caution: null };
 const hubBoxes = () => [...document.querySelectorAll("#hub-list input[data-hub]")];
 const hubPicks = () => hubBoxes().filter(i => i.checked && !i.disabled).map(i => i.dataset.hub);
 function setHubPicks(codes) { for (const i of hubBoxes()) i.checked = codes.includes(i.dataset.hub); }
-const hubCountry = {};
-function buildHubList(hubs, countries) {
-  const name = cc => countries[cc] || cc;
-  const groups = new Map();
-  for (const h of hubs) {
-    hubCountry[h.code] = h.country;
-    if (!groups.has(h.country)) groups.set(h.country, { schengen: h.schengen, hubs: [] });
-    groups.get(h.country).hubs.push(h);
-  }
-  const section = (title, schengen) => {
-    const ccs = [...groups.keys()].filter(cc => groups.get(cc).schengen === schengen)
-      .sort((a, b) => name(a).localeCompare(name(b)));
-    return `<div class="hubsection"><div class="hubhead">${title}</div>` + ccs.map(cc => `<div class="hubgroup" data-country="${esc(cc)}">
-      <label class="check"><input type="checkbox" data-group="${esc(cc)}"> ${esc(name(cc))}</label>
-      <div class="hubitems">${groups.get(cc).hubs.map(h => `<label title="${esc(`${h.code} ${h.city}`)}"
-        data-search="${esc(`${h.code} ${h.city} ${cc} ${name(cc)}`.toLowerCase())}"><input type="checkbox"
+function buildHubList(zone) {
+  // The sections follow the zone. The section with the fewest hubs is first.
+  if (listZone === zone.name) return;
+  const picks = hubPicks();  // Keep the selected hubs that are also in the new zone.
+  listZone = zone.name;
+  const sections = [...zone.sections].sort((a, b) => a.hubs.length - b.hubs.length);
+  $("#hub-list").innerHTML = sections.map(s => {
+    const groups = new Map();
+    for (const code of s.hubs) {
+      const h = hubInfo[code] || { code, city: code, country: "" };
+      if (!groups.has(h.country)) groups.set(h.country, []);
+      groups.get(h.country).push(h);
+    }
+    const ccs = [...groups.keys()].sort((a, b) => countryName(a).localeCompare(countryName(b)));
+    return `<div class="hubsection"><div class="hubhead">${esc(s.title)}</div>` + ccs.map(cc => `<div class="hubgroup" data-country="${esc(cc)}">
+      <label class="check"><input type="checkbox" data-group="${esc(cc)}"> ${esc(countryName(cc))}</label>
+      <div class="hubitems">${groups.get(cc).map(h => `<label title="${esc(`${h.code} ${h.city}`)}"
+        data-search="${esc(`${h.code} ${h.city} ${cc} ${countryName(cc)}`.toLowerCase())}"><input type="checkbox"
         data-hub="${esc(h.code)}"><b>${esc(h.code)}</b> ${esc(h.city)}</label>`).join("")}</div></div>`).join("") + "</div>";
-  };
-  $("#hub-list").innerHTML = section("Not in the Schengen area", false) + section("Schengen area", true);
+  }).join("");
+  setHubPicks(picks);
 }
 function syncHubs() {
-  const anyHub = !form.elements.schengen_only.checked;
-  $("#schengen-hubs").hidden = anyHub;
-  $("#any-hubs").hidden = !anyHub;
+  if (zones.size && !zones.has(form.elements.zone.value)) form.elements.zone.value = defaultZone;
+  const zone = currentZone(), mc = form.elements.min_connection;
+  // A different zone: if the minimum connection is the default of the old zone, use the default of the new zone.
+  if (shownZone && shownZone.name !== zone.name && mc.value === String(shownZone.min_connection)) mc.value = "";
+  shownZone = zone;
+  mc.placeholder = `empty = ${zone.min_connection} (the zone default)`;
+  $("#zone-about").textContent = `${zone.description} ${zone.hubs} hubs. Minimum connection: ${zone.min_connection} minutes.`.trim();
+  $("#zone-caution").textContent = zone.caution || "";
+  $("#zone-caution").hidden = !zone.caution;
+  buildHubList(zone);
+  const listMode = zone.name !== defaultZone;
+  $("#schengen-hubs").hidden = listMode;
+  $("#any-hubs").hidden = !listMode;
   // Use the same rules as the server: never the origin or destination airports, and no hub in the
   // country of the destination if that is not allowed. This code does not expand metro codes such as MIL.
   const codes = el => el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
   const ends = new Set([...codes(form.elements.origin), ...codes(form.elements.dest)]);
   const destCountries = new Set(codes(form.elements.dest).map(c => hubCountry[c]).filter(Boolean));
-  const allowDest = form.elements.allow_dest_country.checked;
+  const allowDest = form.elements.allow_dest_country.checked || !zone.no_dest_country;
   const q = $("#hub-filter").value.trim().toLowerCase();
   for (const group of document.querySelectorAll(".hubgroup")) {
     const boxes = [...group.querySelectorAll("input[data-hub]")];
@@ -770,7 +798,8 @@ function renderFoot() {
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
     <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache · ${d.query.hubs.length} possible hubs
-    (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
+    in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
+    minimum connection ${d.query.min_connection} minutes ·
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
@@ -864,9 +893,12 @@ results.addEventListener("change", e => {
 // ------------------------------------------------------------------ start
 (async function init() {
   let defaults = {};
-  try { const d = await api("/api/defaults"); defaults = d.form; buildHubList(d.hubs, d.countries); } catch (e) { $("#form-error").textContent = "Bermuda cannot connect to the local server. Make sure that bermuda-gui runs."; }
+  let zoneError = "";
+  try { const d = await api("/api/defaults"); defaults = d.form; setZones(d); zoneError = d.zone_error || ""; } catch (e) { $("#form-error").textContent = "Bermuda cannot connect to the local server. Make sure that bermuda-gui runs."; }
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
+  if (saved.zone === undefined && saved.schengen_only === false) saved.zone = "any";  // A saved form of version 1.2.
+  if (zoneError) $("#form-error").textContent = zoneError;
   fillForm({ has_return: true, ...defaults, ...saved });
 })();
 </script>

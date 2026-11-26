@@ -1,0 +1,162 @@
+# The hub tables of Bermuda 1.2 (src/bermuda/airports.py at the tag v1.2). Do not change this file.
+# The tests compare the built-in zones with these tables.
+[schengen]
+VIE|Vienna|AT
+SZG|Salzburg|AT
+INN|Innsbruck|AT
+GRZ|Graz|AT
+LNZ|Linz|AT
+BRU|Brussels|BE
+CRL|Brussels Charleroi|BE
+SOF|Sofia|BG
+VAR|Varna|BG
+BOJ|Burgas|BG
+PDV|Plovdiv|BG
+ZAG|Zagreb|HR
+SPU|Split|HR
+DBV|Dubrovnik|HR
+ZAD|Zadar|HR
+PRG|Prague|CZ
+BRQ|Brno|CZ
+CPH|Copenhagen|DK
+BLL|Billund|DK
+AAR|Aarhus|DK
+AAL|Aalborg|DK
+TLL|Tallinn|EE
+HEL|Helsinki|FI
+CDG|Paris Charles de Gaulle|FR
+ORY|Paris Orly|FR
+BVA|Paris Beauvais|FR
+LYS|Lyon|FR
+MRS|Marseille|FR
+NCE|Nice|FR
+TLS|Toulouse|FR
+BOD|Bordeaux|FR
+NTE|Nantes|FR
+MPL|Montpellier|FR
+SXB|Strasbourg|FR
+LIL|Lille|FR
+BSL|Basel-Mulhouse|FR
+FRA|Frankfurt|DE
+MUC|Munich|DE
+BER|Berlin|DE
+HAM|Hamburg|DE
+DUS|Dusseldorf|DE
+CGN|Cologne Bonn|DE
+STR|Stuttgart|DE
+HAJ|Hannover|DE
+NUE|Nuremberg|DE
+LEJ|Leipzig|DE
+DRS|Dresden|DE
+BRE|Bremen|DE
+DTM|Dortmund|DE
+FMM|Memmingen|DE
+NRN|Weeze|DE
+HHN|Frankfurt Hahn|DE
+FKB|Karlsruhe Baden-Baden|DE
+FMO|Munster Osnabruck|DE
+PAD|Paderborn|DE
+SCN|Saarbrucken|DE
+ATH|Athens|GR
+SKG|Thessaloniki|GR
+HER|Heraklion|GR
+CHQ|Chania|GR
+RHO|Rhodes|GR
+CFU|Corfu|GR
+KLX|Kalamata|GR
+BUD|Budapest|HU
+DEB|Debrecen|HU
+KEF|Reykjavik|IS
+FCO|Rome Fiumicino|IT
+CIA|Rome Ciampino|IT
+MXP|Milan Malpensa|IT
+LIN|Milan Linate|IT
+BGY|Milan Bergamo|IT
+VCE|Venice|IT
+TSF|Treviso|IT
+BLQ|Bologna|IT
+NAP|Naples|IT
+PSA|Pisa|IT
+FLR|Florence|IT
+BRI|Bari|IT
+BDS|Brindisi|IT
+CTA|Catania|IT
+PMO|Palermo|IT
+TRN|Turin|IT
+VRN|Verona|IT
+CAG|Cagliari|IT
+GOA|Genoa|IT
+TRS|Trieste|IT
+AOI|Ancona|IT
+PSR|Pescara|IT
+SUF|Lamezia Terme|IT
+RIX|Riga|LV
+VNO|Vilnius|LT
+KUN|Kaunas|LT
+LUX|Luxembourg|LU
+MLA|Malta|MT
+AMS|Amsterdam|NL
+EIN|Eindhoven|NL
+RTM|Rotterdam|NL
+OSL|Oslo|NO
+TRF|Oslo Torp|NO
+BGO|Bergen|NO
+SVG|Stavanger|NO
+WAW|Warsaw Chopin|PL
+WMI|Warsaw Modlin|PL
+KRK|Krakow|PL
+KTW|Katowice|PL
+GDN|Gdansk|PL
+WRO|Wroclaw|PL
+POZ|Poznan|PL
+RZE|Rzeszow|PL
+LIS|Lisbon|PT
+OPO|Porto|PT
+FAO|Faro|PT
+OTP|Bucharest|RO
+CLJ|Cluj-Napoca|RO
+TSR|Timisoara|RO
+IAS|Iasi|RO
+SBZ|Sibiu|RO
+BTS|Bratislava|SK
+KSC|Kosice|SK
+LJU|Ljubljana|SI
+MAD|Madrid|ES
+BCN|Barcelona|ES
+AGP|Malaga|ES
+VLC|Valencia|ES
+PMI|Palma de Mallorca|ES
+ALC|Alicante|ES
+SVQ|Seville|ES
+BIO|Bilbao|ES
+ARN|Stockholm Arlanda|SE
+BMA|Stockholm Bromma|SE
+NYO|Stockholm Skavsta|SE
+GOT|Gothenburg|SE
+MMX|Malmo|SE
+ZRH|Zurich|CH
+GVA|Geneva|CH
+BRN|Bern|CH
+LUG|Lugano|CH
+[non-schengen]
+IST|Istanbul|TR
+SAW|Istanbul Sabiha Gokcen|TR
+BEG|Belgrade|RS
+INI|Nis|RS
+TIA|Tirana|AL
+SKP|Skopje|MK
+OHD|Ohrid|MK
+TGD|Podgorica|ME
+TIV|Tivat|ME
+SJJ|Sarajevo|BA
+TZL|Tuzla|BA
+BNX|Banja Luka|BA
+PRN|Pristina|XK
+LCA|Larnaca|CY
+PFO|Paphos|CY
+DUB|Dublin|IE
+ORK|Cork|IE
+RMO|Chisinau|MD
+KUT|Kutaisi|GE
+TBS|Tbilisi|GE
+TLV|Tel Aviv|IL

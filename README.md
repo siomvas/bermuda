@@ -1,6 +1,7 @@
 # Bermuda
 
-Bermuda finds the lowest price for a return trip from A to B through a hub in the Schengen area.
+Bermuda finds the lowest price for a return trip from A to B through a hub.
+By default, the hub is in the Schengen area.
 
 ```
 London ──► Schengen hub ──► SKG        (0–2 days at the hub)
@@ -26,18 +27,84 @@ Wizz Air) and full-service airlines. You do not need an API key.
 > block your IP address if you send too many requests. Make sure that your use of Bermuda obeys
 > the Google Terms of Service. Bermuda is not a Google product, and Google does not support it.
 
-## Hub modes
+## Hub zones
 
-By default, Bermuda uses only hubs in the Schengen area. You can change this:
+A hub zone is a set of possible hubs, with the rules for the search. In the GUI, select the zone
+in **Zone**. On the command line, use `--zone NAME`. To see all zones, use `--list-zones`.
 
-- To also use hubs out of the Schengen area, clear **Schengen hubs only** in the GUI, or use
-  `--any-hub` on the command line. Bermuda then also uses hubs such as Istanbul, Belgrade,
-  Tirana, Skopje, Larnaca and Dublin.
-- To also use hubs in the country of the destination, select
+| Zone | Hubs | Minimum connection | Use |
+|---|---|---|---|
+| `schengen` (default) | 137 airports in the Schengen area | 150 minutes | Trips in Europe. You enter the Schengen area at the hub. |
+| `non-schengen` | 21 airports near Europe, out of the Schengen area: Istanbul, Belgrade, Tirana, Skopje, Larnaca, Dublin, Tbilisi, Tel Aviv and more | 150 minutes | Trips in Europe through the Balkans, Turkey, Cyprus, Ireland or the Caucasus. |
+| `any` | The hubs of `schengen` and `non-schengen` | 150 minutes | All hubs in and near Europe. `--any-hub` is the old name for `--zone any`. |
+| `gulf` | 13 large hub airports: Istanbul (IST, SAW), Doha, Dubai, Sharjah, Abu Dhabi, Bahrain, Kuwait, Muscat, Riyadh, Jeddah, Amman and Cairo | 240 minutes | Long trips from Europe to Asia, Africa or Oceania, for example London to Bangkok. |
+
+Each zone has these rules:
+
+- **No hub in the country of the destination.** All built-in zones use this rule. Thus, for SKG,
+  Bermuda does not use an airport in Greece as a hub. To also use these hubs, select
   **Allow hubs in the destination's country** in the GUI, or use `--allow-dest-country`.
+  Bermuda never uses the destination airport as a hub.
+- **The country codes for the hub list.** `--via` accepts the country codes of the zone.
+  In the zone `any`, `--via` accepts all country codes that Bermuda knows. In all zones, `--via`
+  accepts all airport codes.
+- **The minimum connection** between two separate tickets. A long-haul flight can have a long
+  delay. Also, with separate tickets at a hub out of the Schengen area, you go through passport
+  control two times: into the country and out of it. Thus the zone `gulf` uses 240 minutes. `--min-connection` (in the GUI:
+  **More options**) replaces the value of the zone.
 
 > **NOTE:** With a hub out of the Schengen area, you enter the Schengen area at the destination.
-> For example, the flight Istanbul → SKG lands in Greece. For this reason, `--any-hub` is not the default.
+> For example, the flight Istanbul → SKG lands in Greece. For this reason, `schengen` is the default zone.
+
+> **CAUTION:** With separate tickets at a hub out of the Schengen area, you usually go through
+> passport control in the country of the hub. Make sure that you can enter that country.
+
+The zones other than `schengen` have more hubs or busier hubs. Thus the search is slower, and it
+can stop before the end. See [Limits](#limits).
+
+### Add or change zones
+
+You can add zones, or replace a built-in zone, in a user file. Bermuda looks for the file here:
+
+1. The path in the environment variable `BERMUDA_ZONES`.
+2. Else `$XDG_CONFIG_HOME/bermuda/zones.json`.
+3. Else `~/.config/bermuda/zones.json`.
+
+The file is JSON. It has the same format as the built-in file `src/bermuda/zones.json`. Example:
+
+```json
+{
+  "zones": {
+    "asia": {
+      "title": "South-East Asia",
+      "description": "Hubs for trips in South-East Asia.",
+      "include": ["gulf"],
+      "rules": {"min_connection": 240, "long_haul": true},
+      "hubs": [["BKK", "Bangkok", "TH"], ["KUL", "Kuala Lumpur", "MY"], ["SIN", "Singapore", "SG"]]
+    }
+  },
+  "countries": {"TH": "Thailand", "MY": "Malaysia", "SG": "Singapore"}
+}
+```
+
+- A zone with a new name adds a zone. A zone with the name of a built-in zone replaces that zone.
+  Use lower-case letters, digits and hyphens in a zone name.
+- `hubs`: the airports. Write each airport as `[code, city, country]`, with a 2-letter ISO country
+  code. Bermuda searches the hubs in this order.
+- `include` (optional): the names of other zones. Their hubs come after the hubs of this zone.
+  In the GUI, the hub list has one section for this zone and one section for each included zone.
+- `countries` in a zone (optional): the country codes that `--via` accepts. The default is the
+  countries of the hubs.
+- `rules` (optional):
+  - `no_dest_country` (default `true`): no hub in the country of the destination.
+  - `open_via` (default `false`): `--via` accepts all country codes that Bermuda knows.
+  - `min_connection` (default `150`): the default minimum connection, in minutes.
+  - `long_haul` (default `false`): add the long-haul text to the caution of the zone.
+- `countries` at the top of the file (optional): the names of the countries for the GUI.
+- `title`, `description` and `notes` are text for persons.
+
+To make sure that Bermuda can read the file, use `bermuda --list-zones`. The GUI reads the file
+again when it changes. Reload the page to see the new zones.
 
 ## Install
 
@@ -86,17 +153,21 @@ Other computers cannot connect to it.
 - Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
 - For a return trip, set the two date ranges. For a one-way trip, clear **Return trip**.
 - **Hubs:**
-  - **Schengen hubs only** is selected by default.
-  - **Only these hubs** limits the search to some airports or countries, for example `DE, AT, MIL`.
-  - Clear **Schengen hubs only** to select hubs from a list of all known hubs. The list shows
-    the hubs by country. The hubs out of the Schengen area are first. Use the filter box to find
-    a hub. Use the box of a country to select all hubs in that country. If you select no hub,
-    Bermuda uses all hubs in the list.
+  - **Zone** selects the [hub zone](#hub-zones). The default is **Schengen area**. Below the
+    zone, the GUI shows a description of the zone. For the other zones, it also shows a caution.
+  - In the zone **Schengen area**, **Only these hubs** limits the search to some airports or
+    countries, for example `DE, AT, MIL`.
+  - In the other zones, you can select hubs from the list of the zone. The list has one section
+    for each part of the zone, for example **Not in the Schengen area** and **Schengen area**.
+    The section with the fewest hubs is first. In each section, the list shows the hubs by
+    country. Use the filter box to find a hub. Use the box of a country to select all hubs in
+    that country. If you select no hub, Bermuda uses all hubs in the list.
   - **Allow hubs in the destination's country** adds hubs such as Athens for SKG.
     Bermuda never uses the destination airport as a hub.
-  - **Never use these hubs** applies in the two modes.
+  - **Never use these hubs** applies in all zones.
 - **More options** contains these settings: the "land by" dates, the flight times, the connection
   times, the maximum price, **Cabin suitcase in the price**, the currency and the number of adults.
+  If the minimum connection is empty, Bermuda uses the value of the zone.
   The command line has the same settings.
 
 ### The results
@@ -178,11 +249,13 @@ In terminals that support links, each flight number is a link to the Google Flig
 
 | Option | Function |
 |---|---|
-| `--via DE,AT,MUC,MIL` | Search only these hubs. You can use country codes, airport codes and metropolitan-area codes. The default is approximately 130 Schengen airports. To see them, use `--list-hubs`. |
-| `--exclude IT,BVA` | Do not use these hubs. This option applies after `--via`, in the two hub modes. Bermuda does not use the country of the destination, except with `--allow-dest-country`. |
-| `--any-hub` | Do not limit the hubs to the Schengen area. Without `--via`, Bermuda searches the Schengen table and approximately 20 hubs out of the Schengen area (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO and more). With `--via`, you can use all airport codes and country codes, for example `--any-hub --via TR,BEG,DE`. |
+| `--zone gulf` | Use the hubs and the rules of this [hub zone](#hub-zones). The default is `schengen`. |
+| `--list-zones` | Show the zones and the location of the user zone file, then stop. |
+| `--via DE,AT,MUC,MIL` | Search only these hubs. You can use country codes, airport codes and metropolitan-area codes. The default is all hubs of the zone. For the zone `schengen`, this is approximately 130 airports. To see them, use `--list-hubs`. |
+| `--exclude IT,BVA` | Do not use these hubs. This option applies after `--via`, in all zones. Bermuda does not use the country of the destination, except with `--allow-dest-country`. |
+| `--any-hub` | The old name for `--zone any`. Without `--via`, Bermuda searches the Schengen hubs and approximately 20 hubs out of the Schengen area (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO and more). With `--via`, you can use all airport codes and country codes, for example `--any-hub --via TR,BEG,DE`. |
 | `--allow-dest-country` | Also use hubs in the country of the destination, for example ATH for SKG. Bermuda never uses the destination airport as a hub. |
-| `--min-connection 150` | The minimum number of minutes between two separate tickets on the same day (default: 150). |
+| `--min-connection 150` | The minimum number of minutes between two separate tickets on the same day. The default is the value of the zone: 150 minutes, or 240 minutes for `gulf`. |
 | `--airport-change 120` | Extra minutes when the next flight leaves from a different airport in the same city, for example land at BGY and leave from MXP (default: 120). To use only one airport, use `--no-airport-change`. |
 | `--no-one-ticket` | Show only self-transfer options. |
 | `--exclude-airline FR,"Wizz Air"` | Remove all options with a flight on these airlines. Use IATA codes or names (full words, upper case or lower case). You can use this option more than one time. |
@@ -252,6 +325,12 @@ its own Google Flights links.
   but not for smaller queries. An example of a large query is the one-ticket search from the six
   London airports through 130 hubs. Bermuda sends such a query again one time, after a short
   pause. Then it divides the query into smaller queries.
+- **The zones other than `schengen` are slower.** These zones have more hubs or busier hubs, for
+  example Istanbul, Doha and Dubai. Thus Google more often shows its limit of 100 results, and
+  Bermuda must divide more queries. Google also sends the "Verifying…" bot check more often.
+  Thus the search is slower, and it can stop before the end. The long-haul zones, for example
+  `gulf`, have this problem most. Use fewer dates, fewer hubs or `--no-one-ticket`. For these
+  zones, the command line shows a caution, and the GUI shows it below **Zone**.
 - **The prices are the prices that Google shows** for the lowest fare. On low-cost airlines,
   this fare usually includes only a small bag. Checked bags cost more (see [Bags](#bags)).
   Before you book, make sure that the price is correct on the website of the airline.
@@ -263,10 +342,10 @@ its own Google Flights links.
   the airline does not help you. Use long connection times, or stay one night at the hub.
 - For a change of airport in the same city (for example, BGY → MXP), Bermuda uses the
   `--airport-change` time. Make sure that this time is sufficient.
-- The Schengen table (`src/bermuda/airports.py`) shows the members at the end of 2026.
+- The zone `schengen` (`src/bermuda/zones.json`) shows the members at the end of 2026.
   These include Bulgaria and Romania (full members from January 2025) and Croatia.
-  Cyprus will possibly join in 2027. Until then, LCA and PFO are in the table of hubs out of the
-  Schengen area. The two tables contain only data, and you can change them.
+  Cyprus will possibly join in 2027. Until then, LCA and PFO are in the zone `non-schengen`.
+  The zones contain only data. To change them, use a [user zone file](#add-or-change-zones).
 - On internal Schengen flights, you must have an identity document. Some member states use
   border checks on internal borders for a limited time.
 
@@ -289,7 +368,8 @@ The modules in `src/bermuda/` are:
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.
 - `report.py`: makes the tables and the exports.
-- `airports.py`: the airport data.
+- `airports.py`: the airport data and the hub lists for a search.
+- `zones.py` and `zones.json`: the hub zones and their rules, and the user zone file.
 
 ## License
 

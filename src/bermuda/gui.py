@@ -29,12 +29,13 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import __version__
-from .airports import CITY_GROUPS, COUNTRY_NAMES, HUB_AIRPORTS, SCHENGEN_AIRPORTS, city_name
+from .airports import CITY_GROUPS, COUNTRY_NAMES, SCHENGEN_AIRPORTS, city_name
 from .dates import DateRangeError, parse_time
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
 from .service import InvalidSearch, Plan, SearchOutcome, SearchParams, make_backend, resolve, run_search
+from .zones import DEFAULT_ZONE, Zone, ZoneData, ZoneError, builtin, caution, known_hubs, load
 
 MAX_BODY = 64 * 1024
 KEEP_JOBS = 5
@@ -233,6 +234,16 @@ def _hub_picks(value: Any) -> str | None:
     return ",".join(codes) or None
 
 
+def _zone(d: dict[str, Any]) -> str:
+    """Return the name of the hub zone. A form of version 1.2 sends schengen_only (true or false), and no zone."""
+    value = d.get("zone")
+    if value in (None, ""):
+        return DEFAULT_ZONE if d.get("schengen_only", True) else "any"
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,31}", value):
+        raise InvalidSearch(f"Zone: {value!r} is not a zone name")
+    return value.lower()
+
+
 def params_from_json(d: dict[str, Any]) -> SearchParams:
     depart = (_date(d.get("depart_from"), "Outbound from", True), _date(d.get("depart_to"), "Outbound to", True))
     ret = None
@@ -242,9 +253,10 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
     if not re.fullmatch(r"[A-Z]{3}", currency):
         raise InvalidSearch("Currency: use a 3-letter code, for example GBP or EUR")
     allow_change = d.get("airport_change_allowed", True)
-    # Selected (the default): Schengen hubs, limited by the "Only these hubs" text. Clear: all hubs,
-    # from the hub list. If no hub is selected in the list, Bermuda uses all hubs in the table.
-    any_hub = not d.get("schengen_only", True)
+    # The default zone (schengen): the "Only these hubs" text limits the hubs. The other zones: the hub
+    # list limits the hubs. If no hub is selected in the list, Bermuda uses all hubs of the zone.
+    zone = _zone(d)
+    hub_list = zone != DEFAULT_ZONE
     return SearchParams(
         depart=depart,  # type: ignore[arg-type]
         ret=ret,  # type: ignore[arg-type]
@@ -254,11 +266,11 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
             _int(d.get("stay_min"), "Days at the hub (minimum)", 0, 0, 14),
             _int(d.get("stay_max"), "Days at the hub (maximum)", 2, 0, 14),
         ),  # type: ignore[arg-type]
-        via=_hub_picks(d.get("hub_picks")) if any_hub else (_text(d.get("via")) or None),
+        via=_hub_picks(d.get("hub_picks")) if hub_list else (_text(d.get("via")) or None),
         exclude=_text(d.get("exclude")),
-        any_hub=any_hub,
+        zone=zone,
         allow_dest_country=bool(d.get("allow_dest_country", False)),
-        min_connection=_int(d.get("min_connection"), "Minimum connection", 150, 0, 24 * 60),  # type: ignore[arg-type]
+        min_connection=_int(d.get("min_connection"), "Minimum connection", None, 0, 24 * 60),
         airport_change=_int(d.get("airport_change"), "Airport change", 120, 0, 24 * 60) if allow_change else None,
         one_ticket=bool(d.get("one_ticket", True)),
         arrive_by=_date(d.get("arrive_by"), "Land at destination by"),
@@ -318,13 +330,8 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
 
     outbound = [option(o) for o in outcome.outbound]
     inbound = [option(o) for o in outcome.inbound] if outcome.inbound is not None else None
-    airports = {
-        code: HUB_AIRPORTS[code][0]
-        for leg in legs
-        for seg in leg["segs"]
-        for code in (seg[0], seg[1])
-        if code in HUB_AIRPORTS
-    }
+    hubs = known_hubs()
+    airports = {code: hubs[code][0] for leg in legs for seg in leg["segs"] for code in (seg[0], seg[1]) if code in hubs}
     return {
         "query": outcome.query_summary(),
         "currency": outcome.params.currency.upper(),
@@ -355,10 +362,10 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "stay_max": 2,
         "via": "",
         "exclude": "",
-        "schengen_only": True,
+        "zone": DEFAULT_ZONE,
         "allow_dest_country": False,
         "hub_picks": [],
-        "min_connection": 150,
+        "min_connection": "",  # Empty: the default of the zone.
         "airport_change_allowed": True,
         "airport_change": 120,
         "one_ticket": True,
@@ -373,6 +380,42 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "currency": "GBP",
         "adults": 1,
         "refresh": False,
+    }
+
+
+def zone_json(zone: Zone) -> dict[str, Any]:
+    """Return a zone for the page. Each section of the hub list is a title and a list of airport codes."""
+    return {
+        "name": zone.name,
+        "title": zone.title,
+        "description": zone.description,
+        "hubs": len(zone.hubs),
+        "sections": [{"title": title, "hubs": list(codes)} for title, codes in zone.sections],
+        "min_connection": zone.min_connection,
+        "no_dest_country": zone.no_dest_country,
+        "caution": caution(zone),
+    }
+
+
+def defaults_json() -> dict[str, Any]:
+    """Return the data for /api/defaults. If the user zone file is not valid, use the built-in zones and give the error."""
+    error = None
+    try:
+        data: ZoneData = load()
+    except ZoneError as exc:
+        data, error = builtin(), str(exc)
+    hubs = [
+        {"code": c, "city": city, "country": cc, "schengen": c in SCHENGEN_AIRPORTS}
+        for c, (city, cc) in data.hubs.items()
+    ]
+    return {
+        "form": default_form(),
+        "hubs": hubs,
+        "countries": {**COUNTRY_NAMES, **data.countries},
+        "zones": [zone_json(z) for z in data.zones.values()],
+        "default_zone": DEFAULT_ZONE,
+        "zone_error": error,
+        "version": __version__,
     }
 
 
@@ -424,14 +467,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
         if path == "/api/defaults":
-            hubs = [
-                {"code": c, "city": city, "country": cc, "schengen": c in SCHENGEN_AIRPORTS}
-                for c, (city, cc) in HUB_AIRPORTS.items()
-            ]
-            return self._json(
-                HTTPStatus.OK,
-                {"form": default_form(), "hubs": hubs, "countries": COUNTRY_NAMES, "version": __version__},
-            )
+            return self._json(HTTPStatus.OK, defaults_json())
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())

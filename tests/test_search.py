@@ -277,12 +277,10 @@ def test_resolve_hub_modes():
     greek = resolve(SearchParams(depart=DEC19, any_hub=True, allow_dest_country=True))
     assert {"ATH", "HER"} <= set(greek.hubs) and "SKG" not in greek.hubs and greek.excluded_countries == []
     assert resolve(SearchParams(depart=DEC19, any_hub=True, via="TR,BEG", exclude="SAW")).hubs == ["IST", "BEG"]
-    with pytest.raises(InvalidSearch, match="not a Schengen country"):
+    with pytest.raises(InvalidSearch, match="not a country in the zone schengen"):
         resolve(SearchParams(depart=DEC19, via="TR"))
     # The Schengen mode shows a note for an airport out of the Schengen area. The any-hub mode shows a note only for unknown codes.
-    assert resolve(SearchParams(depart=DEC19, via="IST")).notes == [
-        "Not in the Schengen table (Bermuda uses them): IST"
-    ]
+    assert resolve(SearchParams(depart=DEC19, via="IST")).notes == ["Not in the zone schengen (Bermuda uses them): IST"]
     assert resolve(SearchParams(depart=DEC19, via="IST", any_hub=True)).notes == []
     assert resolve(SearchParams(depart=DEC19, via="XYZ", any_hub=True)).notes == [
         "Not in the hub table (Bermuda uses them): XYZ"

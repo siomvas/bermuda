@@ -2,6 +2,8 @@ import csv
 import json
 from dataclasses import replace
 
+import pytest
+
 from bermuda import cli, service
 from bermuda.models import Option
 from helpers import connection, leg
@@ -162,3 +164,49 @@ def test_cli_any_hub_list(capsys):
     greek = ["--to", "SKG", "--depart", "2026-12-19", "--allow-dest-country", "--via", "GR", "--list-hubs"]
     assert cli.main(greek) == 0
     assert "ATH Athens" in capsys.readouterr().out
+
+
+def test_cli_zones(monkeypatch, tmp_path, capsys):
+    # --list-zones does not need --to and --depart.
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--list-zones"])
+    assert stop.value.code == 0
+    printed = capsys.readouterr().out
+    for line in ("schengen (default): Schengen area", "gulf: Istanbul and the Gulf", "Hubs: IST SAW DOH DXB"):
+        assert line in printed
+    assert "User zone file:" in printed and "not found" in printed
+
+    trip = ["--to", "BKK", "--depart", "2026-12-19", "--list-hubs"]
+    assert cli.main([*trip, "--zone", "Gulf"]) == 0
+    assert "13 hubs in the zone gulf" in capsys.readouterr().out
+    # --any-hub is the old name for --zone any.
+    assert cli.main([*trip, "--any-hub"]) == 0
+    old = capsys.readouterr().out
+    assert cli.main([*trip, "--zone", "any"]) == 0
+    assert capsys.readouterr().out == old and "158 hubs in the zone any" in old
+    assert cli.main([*trip, "--zone", "nowhere"]) == 2
+    assert "knows no zone 'nowhere'" in capsys.readouterr().out
+
+    # The caution shows only for zones other than schengen.
+    backend = FakeBackend(FLIGHTS)
+    backend.on_wait, backend.requests_made = None, 0
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: backend)
+    args = ["--to", "SKG", "--depart", "2026-12-18..2026-12-20", "--cache-file", str(tmp_path / "c.sqlite3")]
+    assert cli.main(args) == 0
+    printed = capsys.readouterr().out
+    assert "hubs in the zone schengen" in printed and "caution" not in printed
+    assert cli.main([*args, "--zone", "gulf", "--json", str(tmp_path / "t.json")]) == 0
+    printed = " ".join(capsys.readouterr().out.split())
+    assert "13 hubs in the zone gulf" in printed and "caution: With this zone" in printed and "240 minutes" in printed
+    query = json.loads((tmp_path / "t.json").read_text())["query"]
+    assert (query["zone"], query["min_connection"], query["schengen_only"]) == ("gulf", 240, False)
+
+
+def test_cli_list_zones_with_a_bad_user_file(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "zones.json"
+    path.write_text('{"zones": {"x": {"hubs": []}}}')
+    monkeypatch.setenv("BERMUDA_ZONES", str(path))
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--list-zones"])
+    assert stop.value.code == 2 and "the zone has no hubs" in " ".join(capsys.readouterr().out.split())
+    assert cli.main(["--to", "SKG", "--depart", "2026-12-19", "--list-hubs"]) == 2
