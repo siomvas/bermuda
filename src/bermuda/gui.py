@@ -26,15 +26,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import __version__
-from .airports import CITY_GROUPS, COUNTRY_NAMES, HUB_AIRPORTS, SCHENGEN_AIRPORTS, city_name
+from .airports import (
+    CITY_GROUPS,
+    COUNTRY_NAMES,
+    HUB_AIRPORTS,
+    KNOWN_AIRPORTS,
+    SCHENGEN_AIRPORTS,
+    city_name,
+    country_of,
+    expand_destinations,
+)
 from .dates import DateRangeError, parse_time
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
-from .service import InvalidSearch, Plan, SearchOutcome, SearchParams, make_backend, resolve, run_search
+from .service import (
+    InvalidSearch,
+    Plan,
+    SearchOutcome,
+    SearchParams,
+    destination_note,
+    make_backend,
+    resolve,
+    run_search,
+)
 
 MAX_BODY = 64 * 1024
 KEEP_JOBS = 5
@@ -250,6 +268,7 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         ret=ret,  # type: ignore[arg-type]
         origin=_text(d.get("origin"), "LON") or "LON",
         dest=_text(d.get("dest"), "SKG") or "SKG",
+        same_airport=bool(d.get("same_airport", False)),
         stay=(
             _int(d.get("stay_min"), "Days at the hub (minimum)", 0, 0, 14),
             _int(d.get("stay_max"), "Days at the hub (maximum)", 2, 0, 14),
@@ -319,11 +338,11 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
     outbound = [option(o) for o in outcome.outbound]
     inbound = [option(o) for o in outcome.inbound] if outcome.inbound is not None else None
     airports = {
-        code: HUB_AIRPORTS[code][0]
+        code: KNOWN_AIRPORTS[code][0]
         for leg in legs
         for seg in leg["segs"]
         for code in (seg[0], seg[1])
-        if code in HUB_AIRPORTS
+        if code in KNOWN_AIRPORTS
     }
     return {
         "query": outcome.query_summary(),
@@ -340,6 +359,21 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
     }
 
 
+def destinations(spec: str) -> dict[str, Any]:
+    """Return the airports for the destination field of the form, with their countries and a warning."""
+    try:
+        airports = expand_destinations(_text(spec))
+    except ValueError as exc:
+        raise InvalidSearch(str(exc)) from None
+    countries = sorted({c for c in map(country_of, airports) if c})
+    return {
+        "airports": airports,
+        "names": {a: city_name(a) for a in airports if a in KNOWN_AIRPORTS},
+        "countries": {c: COUNTRY_NAMES.get(c, c) for c in countries},
+        "warning": destination_note(airports),
+    }
+
+
 def default_form(today: date | None = None) -> dict[str, Any]:
     """Return the default values for the form: the next Christmas trip (leave on 15-22 Dec, return on 7-15 Jan)."""
     today = today or date.today()
@@ -347,6 +381,7 @@ def default_form(today: date | None = None) -> dict[str, Any]:
     return {
         "origin": "LON",
         "dest": "SKG",
+        "same_airport": False,
         "depart_from": date(year, 12, 15).isoformat(),
         "depart_to": date(year, 12, 22).isoformat(),
         "return_from": date(year + 1, 1, 7).isoformat(),
@@ -432,6 +467,12 @@ class Handler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {"form": default_form(), "hubs": hubs, "countries": COUNTRY_NAMES, "version": __version__},
             )
+        if path == "/api/destinations":
+            spec = parse_qs(urlparse(self.path).query).get("to", [""])[0]
+            try:
+                return self._json(HTTPStatus.OK, destinations(spec))
+            except InvalidSearch as exc:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())
@@ -444,13 +485,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.CONFLICT, {"error": "There are no results at this time"})
             o = job.outcome
             options = [*o.outbound, *(o.inbound or [])]
-            name = f"trips-{'-'.join(o.plan.dests)}-{date.today().isoformat()}.{m.group(2)}"
+            dests = "-".join(o.plan.dests) if len(o.plan.dests) <= 3 else f"{len(o.plan.dests)}-airports"
+            name = f"trips-{dests}-{date.today().isoformat()}.{m.group(2)}"
             disposition = {"Content-Disposition": f'attachment; filename="{name}"'}
             if m.group(2) == "csv":
                 buf = io.StringIO()
                 write_csv(buf, options, o.params.currency)
                 return self._send(HTTPStatus.OK, buf.getvalue().encode(), "text/csv; charset=utf-8", disposition)
-            doc = json_document(o.query_summary(), o.outbound, o.inbound or [], o.params.currency)
+            doc = json_document(
+                o.query_summary(), o.outbound, o.inbound or [], o.params.currency, o.params.same_airport
+            )
             return self._send(HTTPStatus.OK, json.dumps(doc, indent=2).encode(), "application/json", disposition)
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 

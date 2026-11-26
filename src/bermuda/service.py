@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -9,10 +10,10 @@ from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .airports import country_of, expand_airports, non_schengen, resolve_hubs, unknown_hubs
+from .airports import country_of, expand_airports, expand_destinations, non_schengen, resolve_hubs, unknown_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, build_options
-from .google import GoogleFlights
+from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights
 from .models import Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
 
@@ -26,7 +27,8 @@ class SearchParams:
     depart: tuple[date, date]
     ret: tuple[date, date] | None = None
     origin: str = "LON"
-    dest: str = "SKG"
+    dest: str = "SKG"  # Airports, metropolitan-area codes and 2-letter country codes.
+    same_airport: bool = False  # The return leaves from the arrival airport and lands at the start airport.
     stay: tuple[int, int] = (0, 2)
     via: str | None = None  # Hubs: airport codes and country codes. None: all Schengen airports.
     exclude: str = ""
@@ -86,6 +88,7 @@ class SearchOutcome:
         return {
             "from": plan.origins,
             "to": plan.dests,
+            "same_airport": p.same_airport,
             "hubs": plan.hubs,
             "excluded_countries": plan.excluded_countries,
             "excluded_airlines": airline_tokens(p.exclude_airlines),
@@ -155,7 +158,10 @@ def resolve(params: SearchParams) -> Plan:
         raise InvalidSearch("Days at the hub: the maximum is 14")
 
     origins = expand_airports(params.origin)
-    dests = expand_airports(params.dest)
+    try:
+        dests = expand_destinations(params.dest)
+    except ValueError as exc:
+        raise InvalidSearch(str(exc)) from None
     if not origins or not dests:
         raise InvalidSearch("Enter the origin airport and the destination airport")
     ex_countries, ex_airports = _split_exclusions(params.exclude)
@@ -182,6 +188,18 @@ def resolve(params: SearchParams) -> Plan:
         depart_days=day_range(first, last),
         return_days=day_range(*params.ret) if params.ret else [],
         notes=notes,
+    )
+
+
+def destination_note(dests: Sequence[str]) -> str | None:
+    """Return a warning if the destination list makes the search large. Else, return None."""
+    if len(dests) <= MAX_AIRPORTS_PER_SIDE:
+        return None
+    groups = math.ceil(len(dests) / MAX_AIRPORTS_PER_SIDE)
+    return (
+        f"The destination list has {len(dests)} airports. A query to Google can have a maximum of "
+        f"{MAX_AIRPORTS_PER_SIDE} airports on each side. Thus the search sends approximately {groups} times "
+        "the requests for one destination. To make the search smaller, use fewer airports."
     )
 
 

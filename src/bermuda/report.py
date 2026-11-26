@@ -14,7 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .airports import CITY_GROUPS, city_name, place_label
-from .combine import Pairing, cheapest_by, date_matrix, distinct
+from .combine import Pairing, cheapest_by, date_matrix, distinct, lowest_total
 from .models import Option, Segment
 
 SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
@@ -104,9 +104,20 @@ def options_table(title: str, options: Sequence[Option], currency: str, top: int
     return table
 
 
-def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table:
+def hub_table(
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same_airport: bool = False
+) -> Table:
     best_out = cheapest_by(outbound, lambda o: o.hub_city)
     best_in = cheapest_by(inbound, lambda o: o.hub_city)
+    both = {h: best_out[h].price + best_in[h].price for h in best_out if h in best_in}
+    if same_airport:  # The two lowest prices can use different airports. Pair only the options with the same airports.
+        for h in list(both):
+            outs, ins = [o for o in outbound if o.hub_city == h], [i for i in inbound if i.hub_city == h]
+            total = lowest_total(outs, ins, same_airport=True)
+            if total is None:
+                del both[h]
+            else:
+                both[h] = total
     table = Table(title="Lowest price for each hub", title_justify="left", title_style="bold")
     table.add_column("Hub")
     table.add_column("Outbound", justify="right")
@@ -118,30 +129,36 @@ def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: s
             return "—"
         return f"{money(option.price, currency)}  {option.travel_date:%d %b}"
 
-    hubs = sorted(set(best_out) | set(best_in), key=lambda h: _hub_sort(best_out.get(h), best_in.get(h)))
+    hubs = sorted(set(best_out) | set(best_in), key=lambda h: _hub_sort(best_out.get(h), best_in.get(h), both.get(h)))
     for hub in hubs:
         o, i = best_out.get(hub), best_in.get(hub)
-        both = money(o.price + i.price, currency) if o and i else "—"
-        table.add_row(place_label(hub), cell(o), cell(i), both)
+        table.add_row(place_label(hub), cell(o), cell(i), money(both[hub], currency) if hub in both else "—")
     return table
 
 
-def _hub_sort(o: Option | None, i: Option | None) -> tuple[int, int]:
-    if o and i:
-        return (0, o.price + i.price)
+def _hub_sort(o: Option | None, i: Option | None, both: int | None) -> tuple[int, int]:
+    if both is not None:
+        return (0, both)
     return (1, (o or i).price if (o or i) else 0)
 
 
-def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table | None:
-    matrix = date_matrix(outbound, inbound)
+def matrix_table(
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same_airport: bool = False
+) -> Table | None:
+    matrix = date_matrix(outbound, inbound, same_airport)
     if not matrix:
         return None
     out_days = sorted({k[0] for k in matrix})
     in_days = sorted({k[1] for k in matrix})
     cheapest = min(p.price for p in matrix.values())
+    # With more than one destination airport, each cell also shows the airports at the destination.
+    many = len({o.end for o in outbound} | {i.start for i in inbound}) > 1
+    caption = f"rows: outbound departure · columns: departure from {_end_label(inbound)}"
+    if many:
+        caption += "\nunder each price: the arrival airport, and in yellow a different return airport"
     table = Table(
         title="Lowest-price round trip for each pair of dates",
-        caption=f"rows: outbound departure · columns: departure from {_end_label(inbound)}",
+        caption=caption,
         title_justify="left",
         caption_justify="left",
         title_style="bold",
@@ -155,21 +172,37 @@ def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency
             pairing = matrix.get((d_out, d_in))
             if pairing is None:
                 row.append("—")
-            elif pairing.price == cheapest:
-                row.append(f"[bold green]{pairing.price}[/]")
             else:
-                row.append(str(pairing.price))
+                text = f"[bold green]{pairing.price}[/]" if pairing.price == cheapest else str(pairing.price)
+                if many:
+                    o, i = pairing.outbound, pairing.inbound
+                    text += f"\n[dim]{o.end}[/]" + (f"/[yellow]{i.start}[/]" if i.start != o.end else "")
+                row.append(text)
         table.add_row(*row)
     return table
 
 
 def _end_label(inbound: Sequence[Option]) -> str:
+    starts = {o.start for o in inbound}
+    if len(starts) > 1:
+        return "the destination airports"
     return inbound[0].segments[0].origin if inbound else "destination"
 
 
-def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option]) -> Pairing | None:
-    matrix = date_matrix(outbound, inbound)
+def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option], same_airport: bool = False) -> Pairing | None:
+    matrix = date_matrix(outbound, inbound, same_airport)
     return min(matrix.values(), key=lambda p: p.price) if matrix else None
+
+
+def different_airports(pairing: Pairing) -> list[str]:
+    """Return one sentence for each end of the round trip where the two airports are different."""
+    a = pairing.airports
+    notes = []
+    if a["land_at"] != a["return_from"]:
+        notes.append(f"you land at {a['land_at']}, and the return leaves from {a['return_from']}")
+    if a["leave_home"] != a["land_back_at"]:
+        notes.append(f"you leave from {a['leave_home']}, and the return lands at {a['land_back_at']}")
+    return notes
 
 
 def describe_option(option: Option, currency: str) -> str:
@@ -199,6 +232,7 @@ def print_report(
     currency: str,
     top: int,
     all_rows: bool = False,
+    same_airport: bool = False,
 ) -> None:
     for name, options in (("Outbound", outbound), ("Return", inbound)):
         if options is None:
@@ -208,23 +242,26 @@ def print_report(
         console.print(options_table(_listing_title(name, shown, len(options), top, not all_rows), shown, currency, top))
     if outbound and inbound:
         console.print()
-        console.print(hub_table(outbound, inbound, currency))
-        matrix = matrix_table(outbound, inbound, currency)
+        console.print(hub_table(outbound, inbound, currency, same_airport))
+        matrix = matrix_table(outbound, inbound, currency, same_airport)
         if matrix is not None:
             console.print()
             console.print(matrix)
-        best = best_pairing(outbound, inbound)
+        best = best_pairing(outbound, inbound, same_airport)
         if best:
             console.print()
             console.print(f"[bold]Lowest-price round trip: [green]{money(best.price, currency)}[/green][/bold]")
             console.print(f"  Out:  {describe_option(best.outbound, currency)}")
             console.print(f"  Back: {describe_option(best.inbound, currency)}")
+            for note in different_airports(best):
+                console.print(f"  [yellow]Different airports:[/] {note}.")
 
 
 # --------------------------------------------------------------------------- export
 
 CSV_FIELDS = [
     "direction", "total", "currency", "travel_date", "tickets", "hub", "stay_days", "connection",
+    "from", "to",
     "leg1_flights", "leg1_from", "leg1_depart", "leg1_to", "leg1_arrive", "leg1_airline", "leg1_price", "leg1_link",
     "leg2_flights", "leg2_from", "leg2_depart", "leg2_to", "leg2_arrive", "leg2_airline", "leg2_price", "leg2_link",
 ]  # fmt: skip
@@ -240,6 +277,8 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
         "hub": option.hub,
         "stay_days": option.stay_days,
         "connection": hhmm(option.connection),
+        "from": option.start,
+        "to": option.end,
     }
     for n, seg in enumerate(option.segments[:2], 1):
         leg = option.legs[0] if option.one_ticket else option.legs[n - 1]
@@ -269,13 +308,23 @@ def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str) -> 
 
 
 def json_document(
-    query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+    query: dict[str, Any],
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    currency: str,
+    same_airport: bool = False,
 ) -> dict[str, Any]:
-    best = best_pairing(outbound, inbound)
+    best = best_pairing(outbound, inbound, same_airport)
     return {
         "query": query,
         "cheapest_round_trip": (
-            {"total": best.price, "outbound": best.outbound.to_dict(currency), "return": best.inbound.to_dict(currency)}
+            {
+                "total": best.price,
+                "airports": best.airports,
+                "open_jaw": best.open_jaw,
+                "outbound": best.outbound.to_dict(currency),
+                "return": best.inbound.to_dict(currency),
+            }
             if best
             else None
         ),
@@ -285,6 +334,11 @@ def json_document(
 
 
 def write_json(
-    path: Path, query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+    path: Path,
+    query: dict[str, Any],
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    currency: str,
+    same_airport: bool = False,
 ) -> None:
-    path.write_text(json.dumps(json_document(query, outbound, inbound, currency), indent=2))
+    path.write_text(json.dumps(json_document(query, outbound, inbound, currency, same_airport), indent=2))
