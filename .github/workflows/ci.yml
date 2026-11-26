@@ -44,6 +44,13 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv run --frozen python scripts/build_mcpb.py
       - run: npx -y @anthropic-ai/mcpb@2.1.2 validate build/mcpb/manifest.json
+      - name: Start the unpacked bundle as Claude Desktop does, and list the tools
+        run: |
+          mkdir build/unpacked
+          cd build/unpacked
+          unzip -q ../../dist/*.mcpb
+          npx -y @modelcontextprotocol/inspector@2.16.0 --cli uv run server/main.py --method tools/list > tools.json
+          python3 -c "import json; names = sorted(t['name'] for t in json.load(open('tools.json'))['tools']); print(names); assert names == ['cancel_search', 'find_airports', 'get_search', 'start_search']"
       - uses: actions/upload-artifact@v7
         with:
           name: bermuda-mcpb
