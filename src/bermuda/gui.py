@@ -41,6 +41,7 @@ from .airports import (
 )
 from .costs import CostError, CostSettings, default_costs_path, estimate, load_costs, save_costs
 from .dates import DateRangeError, parse_time
+from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
@@ -71,6 +72,7 @@ class JobReporter:
         self._lock = threading.Lock()
         self.phases: list[dict[str, Any]] = []
         self.notes: list[str] = []
+        self.early: list[Option] | None = None  # The outbound options, before the return search ends.
         self._current: int | None = None
 
     def start(self, label: str, total: int) -> None:
@@ -95,6 +97,11 @@ class JobReporter:
     def note(self, message: str) -> None:
         with self._lock:
             self.notes.append(message)
+
+    def partial(self, direction: str, options: list[Option]) -> None:
+        if direction == "outbound":
+            with self._lock:
+                self.early = options
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -124,6 +131,8 @@ class Job:
             "state": self.state,
             "error": self.error,
             "elapsed": round((self.finished or time.time()) - self.started, 1),
+            # "outbound": the page can read the outbound options at /api/job/<id>/partial during the search.
+            "partial": "outbound" if self.reporter.early is not None else None,
             **self.reporter.snapshot(),
         }
         if self.state == "done":
@@ -164,6 +173,13 @@ class App:
         threading.Thread(target=self._run, args=(job,), daemon=True).start()
         return job
 
+    def estimate(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Return the estimate for a search: the requests, the pages in the cache and the time. Send no requests."""
+        params = params_from_json(payload)
+        params.cache_file = self.cache_file
+        plan = resolve(params)
+        return {**estimate_search(params, self.backend_factory(params), plan=plan).to_dict(), "hubs": len(plan.hubs)}
+
     def get(self, job_id: str) -> Job | None:
         with self._lock:
             return self.jobs.get(job_id)
@@ -178,6 +194,14 @@ class App:
     def cancel_all(self) -> None:
         for job in list(self.jobs.values()):
             self._cancel(job)
+
+    def partial(self, job: Job) -> dict[str, Any] | None:
+        """Return the outbound options of a search that continues, in the format of the result. "return" is None."""
+        early = job.reporter.early
+        if early is None:
+            return None
+        outcome = SearchOutcome(job.params, job.plan, early, None, [], getattr(job.backend, "requests_made", 0), 0)
+        return {**serialize(outcome), "partial": True}
 
     def _cancel(self, job: Job) -> None:
         if job.state == "running":
@@ -549,6 +573,13 @@ class Handler(BaseHTTPRequestHandler):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())
             return None
+        if m := re.fullmatch(r"/api/job/([0-9a-f]+)/partial", path):
+            if job := self._job_or_404(m.group(1)):
+                partial = self.app.partial(job)
+                if partial is None:
+                    return self._json(HTTPStatus.CONFLICT, {"error": "The outbound options are not ready"})
+                self._json(HTTPStatus.OK, partial)
+            return None
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)/trips\.(csv|json)", path):
             job = self._job_or_404(m.group(1))
             if job is None:
@@ -584,10 +615,12 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid JSON"})
         path = urlparse(self.path).path
-        if path == "/api/search":
+        if path in ("/api/search", "/api/estimate"):
             if not isinstance(payload, dict):
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": "the JSON must be an object"})
             try:
+                if path == "/api/estimate":
+                    return self._json(HTTPStatus.OK, self.app.estimate(payload))
                 job = self.app.start(payload)
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

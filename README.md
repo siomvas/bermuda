@@ -232,14 +232,18 @@ Other computers cannot connect to it.
   and the editor for your cost values. **Save the costs** writes the values to the cost file.
   **Add the airlines in the results** adds a row for each airline of the last search.
   See [Estimated total cost](#estimated-total-cost).
+- Below the **Search** button, Bermuda shows an estimate for the search: the number of requests
+  to Google, the number of pages in the cache and the time. The estimate changes when you change
+  the form. It sends no requests to Google. See [Plan a search](#plan-a-search).
+- If the search is large (more than 400 requests), Bermuda asks you to confirm it before it starts.
 
 ### The results
 
-- The results have four tabs:
+- **Prices by date** is a grid above the tables. See [The date grid](#the-date-grid).
+- The results have three tabs:
   - **Outbound** and **Return** show the options. You can filter them by hub, date, days at the
     hub, ticket type and maximum price. You can sort them by price, departure time or travel time.
   - **By hub** shows the option with the lowest price through each hub. Click a row to see its flights.
-  - **By date** shows a grid of outbound dates and return dates. Click a cell to show that trip at the top.
 - Three dropdown lists with check boxes apply to all tabs and to the trip at the top:
   - **Leave from** (on the **Return** tab: **Land back at**) selects the airports of your home city.
     It applies to the departure airport of the outbound trip and to the arrival airport of the
@@ -259,6 +263,30 @@ Other computers cannot connect to it.
 - The first search can take some minutes. The page shows the progress. Bermuda keeps the pages
   from Google in a cache for 6 hours. Thus a new search with different filters, stays or dates
   in the same range is immediate.
+- During a round-trip search, the page shows the outbound options when the outbound search ends.
+  The return search continues above them. The grid then shows the lowest outbound price for each
+  date. You can filter and sort the outbound options. At the end of the search, the page shows the
+  round trips, and it keeps your outbound filters. If the search stops, the outbound options stay.
+
+### The date grid
+
+- Each row is a date to leave home. Each column is a date to leave the destination.
+  Each cell shows the lowest price for a round trip on these two dates.
+  A cell with a dot (·) has no option. Put the pointer on a cell (or move to it with the
+  keyboard) to see the two trips, or the reason for an empty cell.
+- For a one-way search, the grid has one row: the lowest price on each date.
+- The color shows the price. Each of the five colors contains approximately the same number of
+  cells. A stronger color is a lower price. The legend above the grid gives the price range of
+  each color. A ring shows the lowest price.
+- The chips above the grid show the settings that change the prices: the days at the hub, the
+  flight times, the land-by dates, the maximum price and the filters.
+- Click a cell to show only the options for those two dates in the **Outbound** and **Return** tables.
+  The trip at the top changes to the trip of that cell. To remove the filter, click the cell
+  again, or click **Clear the dates**.
+- Click a date in the header to filter only one direction.
+- The grid uses the same options as the tables. The **Leave from** and **Airlines** filters change the grid too.
+- For a large grid (for example, 14 × 14 dates), the grid scrolls, and the dates stay in view.
+  **Hide the grid** closes it. The GUI keeps this setting.
 
 ## Use the command line
 
@@ -311,13 +339,25 @@ Bermuda shows these tables, with the lowest price first:
    stay and ticket type. To show all flight times, use `--all-rows`.
 2. **Return:** the same for the return trip.
 3. **Lowest price for each hub**, in the two directions.
-4. **Lowest-price round trip for each pair of dates:** a grid of outbound dates and return dates.
-   With more than one destination airport, each cell also shows the airports at the destination.
+4. **Lowest-price round trip for each pair of dates:** a compact grid of outbound dates (rows) and
+   return dates (columns). `*` shows the lowest price. `—` shows a pair of dates with no option.
+   A 14 × 14 grid needs approximately 70 characters. If the grid is too wide for the terminal,
+   Bermuda shows the five pairs of dates with the lowest prices. For a one-way search, the grid
+   has one row. With total cost on, the grid shows the estimated totals.
 5. The round trip with the lowest price, with all its flights. If the airports are different,
    a **Different airports** line gives them.
 
 In terminals that support links, each flight number is a link to the Google Flights page.
 `--csv trips.csv` and `--json trips.json` save all options, not only the top rows.
+
+The JSON file also contains `date_grid`, with the same prices as the grid:
+
+- `outbound_dates` and `return_dates`: all dates in the two ranges. `return_dates` is `null` for a one-way trip.
+- `prices`: for a round trip, `prices[i][j]` is the lowest total price to leave home on
+  `outbound_dates[i]` and to leave the destination on `return_dates[j]`. For a one-way trip,
+  `prices[i]` is the lowest price on `outbound_dates[i]`. `null` means that there is no option.
+- `outbound_by_date` and `return_by_date`: the lowest price for each date in each direction.
+- `lowest`: the lowest price in the grid.
 
 ### Options
 
@@ -342,12 +382,31 @@ In terminals that support links, each flight number is a link to the Google Flig
 | `--currency EUR`, `--adults 2` | The currency and the number of passengers. The prices are for all adults. |
 | `--workers 3 --interval 0.7` | The rate of requests. If Google limits the requests, decrease `--workers` or increase `--interval`. |
 | `--cache-hours 6`, `--refresh` | The cache for the Google pages is in `~/.cache/bermuda/`. |
+| `--plan` | Show the estimate for the search (requests, pages in the cache and time), then stop. Bermuda sends no requests to Google. See [Plan a search](#plan-a-search). |
 
 Because of the cache, a new search with a different `--stay`, `--min-connection`, `--top`,
 `--max-price` or flight time shows the results immediately. If a search stops (for example,
 because Google limits the requests), the next search continues from that point.
 The flight times filter the results from Google. They do not change the query. But a limit can
 remove some queries that follow. Thus, if you make a limit wider, Bermuda can read some more pages.
+
+### Plan a search
+
+Before each search, Bermuda shows an estimate:
+
+```
+Requests to Google: 264 to 379, and 0 pages from the cache. Time: about 4 to 5 minutes (3 workers, 0.7 s between requests).
+```
+
+- To see the estimate and stop before the search, use `--plan`. Bermuda sends no requests to Google.
+- The estimate uses the search plan and the cache. The pages in the cache give real flights.
+- The queries to the second leg depend on the hubs that the first queries find. Thus the estimate
+  gives a range. The minimum is for no flights in the pages that are not in the cache. The maximum
+  is for flights to all hubs. If the cache has the first queries, the estimate is exact.
+- If Google sends 100 results for a query, Bermuda divides the query and sends some more requests.
+  The estimate does not include these requests.
+- The time is the number of requests × the interval (`--interval`, with its random spread),
+  or approximately 2 seconds for each page ÷ `--workers`. Bermuda uses the longer time.
 
 ## How Bermuda searches
 
@@ -364,7 +423,9 @@ remove some queries that follow. Thus, if you make a limit wider, Bermuda can re
    stay is in the `--stay` range, and the connection time is sufficient. The option must also
    obey the land-by dates and the flight times.
    The outbound trip and the return trip are separate tickets. Thus, for a pair of dates, the best
-   round trip is the lowest-price outbound option and the lowest-price return option.
+   round trip is the lowest-price outbound option and the lowest-price return option. The return
+   must leave after the outbound trip lands. If the date ranges overlap and the two options do
+   not agree, Bermuda uses the lowest-price pair that agrees.
    With `--same-dest-airport` or `--same-home-airport`, the two options must also use the same airport at that end.
 
 A full search for Christmas (8 outbound days × 9 return days × stays of 0 to 2 days × all London

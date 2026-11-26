@@ -243,8 +243,8 @@ def test_one_destination_airport_gives_the_same_results(tmp_path, monkeypatch, c
             "--cache-file", str(tmp_path / "c.sqlite3")]  # fmt: skip
     assert cli.main(args) == 0
     printed = capsys.readouterr().out
-    assert "destination airports" not in printed and "under each price" not in printed
-    assert "columns: departure from SKG" in printed
+    assert "destination airports" not in printed and "a different airport for the return" not in printed
+    assert "Lowest-price round trip for each pair of dates (GBP)" in printed
 
 
 # ----------------------------------------------------------------- CLI and exports
@@ -261,7 +261,7 @@ def test_cli_open_jaw_output_and_exports(tmp_path, monkeypatch, capsys):
     assert "home airports" not in printed  # One home airport.
     assert "Lowest-price round trip: £140" in printed
     assert "Different airports: you land at SKG, and the return leaves from ATH." in printed
-    assert "under each price" in printed
+    assert "Some round trips use a different airport for the return." in " ".join(printed.split())
 
     rows = list(csv.DictReader(out_csv.open()))
     assert {(r["direction"], r["from"], r["to"], r["total"]) for r in rows} == {

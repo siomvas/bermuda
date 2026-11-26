@@ -74,6 +74,10 @@ button:disabled { opacity: .55; cursor: default; }
 .buttons { display: flex; gap: 8px; }
 .buttons .primary { flex: 1; }
 .error { color: var(--bad); margin-top: 10px; }
+#estimate { margin: 8px 0 0; min-height: 1.45em; }
+#estimate.large { color: var(--warn); }
+.confirm h2 { font-size: 16px; margin: 0 0 8px; }
+.confirm p { margin: 0 0 10px; }
 .notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
 #results { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
@@ -145,12 +149,64 @@ sup { color: var(--warn); }
 .more { margin-top: 10px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--surface-2); }
-.grid td, .grid th { text-align: center; padding: 6px 8px; }
-.grid td.cell { cursor: pointer; font-variant-numeric: tabular-nums; }
-.grid td.cell:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
-.grid td.best { font-weight: 700; }
-.grid td.sel { outline: 2px solid var(--text); outline-offset: -2px; }
-.grid th:first-child, .grid td:first-child { text-align: left; }
+/* Date grid. One blue hue: a stronger color is a lower price. Light theme: dark = low. Dark theme: light = low.
+   The five steps have the same hue, a lightness that changes in one direction, a lightness step of 0.06 or more
+   (OKLCH), and a 2:1 contrast or more for the weakest step on the panel. Each step has the ink color with the
+   better APCA contrast (60 or more). */
+:root { --q0: #0d366b; --q1: #1c5cab; --q2: #2a78d6; --q3: #5598e7; --q4: #86b6ef;
+  --q0-ink: #fff; --q1-ink: #fff; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #16181d; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
+    --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+}
+:root[data-theme="dark"] { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
+  --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+#grid { position: relative; }
+.dg-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.dg-head h2 { font-size: 15px; margin: 0; }
+.dg-head h2 span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+.dg-head button { padding: 3px 10px; font-size: 12.5px; }
+.dg-context { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+.chip b { color: var(--text); font-weight: 600; }
+.chip a { color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.legend .scale { display: inline-flex; flex-wrap: wrap; gap: 2px; align-items: stretch; }
+.legend .step { padding: 2px 7px; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.legend .mark { display: inline-flex; align-items: center; gap: 5px; }
+.legend .mark i { position: relative; display: inline-block; width: 22px; height: 16px; border-radius: 4px; }
+.legend .mark i.none { border: 1px dashed var(--border); }
+.dg-wrap { overflow: auto; max-height: min(75vh, 720px); max-width: 100%; }
+table.dg { border-collapse: separate; border-spacing: 2px; width: auto; }
+table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-align: middle; }
+table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); text-align: center; font-weight: 400; padding: 2px 0 4px; }
+table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; padding-right: 6px; }
+table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
+.dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 5px; font-size: 12px; color: var(--text); line-height: 1.25; text-align: inherit; }
+.dg-day small { display: block; color: var(--muted); font-size: 11px; }
+.dg-day.we small { color: var(--text); font-weight: 600; }
+tbody .dg-day small { display: inline; margin-right: 4px; }
+.dg-day:hover, .dg-day.hl { background: var(--surface-2); }
+.dg-day[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+.dg-day[aria-pressed=true] small { color: inherit; }
+table.dg td { min-width: 3.7em; height: 30px; padding: 0 5px; border-radius: 4px; text-align: center; font-size: 12.5px;
+  font-variant-numeric: tabular-nums; cursor: pointer; position: relative; }
+table.dg td.q0 { background: var(--q0); color: var(--q0-ink); }
+table.dg td.q1 { background: var(--q1); color: var(--q1-ink); }
+table.dg td.q2 { background: var(--q2); color: var(--q2-ink); }
+table.dg td.q3 { background: var(--q3); color: var(--q3-ink); }
+table.dg td.q4 { background: var(--q4); color: var(--q4-ink); }
+table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0 1px var(--border); }
+/* The lowest price: bold, with a ring in the ink color of the cell. Thus the mark does not depend on the color. */
+table.dg td.best, .legend .mark i.best { font-weight: 700; box-shadow: inset 0 0 0 3px var(--q0), inset 0 0 0 5px currentColor; }
+table.dg td:hover { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 1; }
+table.dg td:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
+table.dg td[aria-selected=true] { outline: 3px solid var(--text); outline-offset: 1px; z-index: 1; }
+.dg-note { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.dg-note button { padding: 3px 10px; font-size: 12.5px; }
+.dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 340px; }
+.dg-tip b.p { font-size: 15px; }
 .foot { color: var(--muted); font-size: 12.5px; }
 #route-info { display: block; margin-top: 4px; }
 .jaw { color: var(--warn); }
@@ -342,6 +398,7 @@ td.est b { color: var(--good); }
       <button class="primary" type="submit" id="go">Search</button>
       <button type="button" id="stop" hidden>Cancel</button>
     </div>
+    <p class="sub" id="estimate" aria-live="polite"></p>
     <div class="error" id="form-error" role="alert"></div>
   </form>
 
@@ -365,7 +422,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const SYMBOLS = { GBP: "£", EUR: "€", USD: "$" };
 const PAGE = 50;
 
-const state = { job: null, timer: null, data: null, tab: "outbound", pair: null, view: {}, picks: {}, pools: {}, facets: {} };
+const state = { job: null, timer: null, data: null, tab: "outbound", view: {}, picks: {}, pools: {}, facets: {} };
 
 // ------------------------------------------------------------------ helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -428,27 +485,73 @@ form.elements.return_from.addEventListener("change", e => {
   if (!to.value || to.value < e.target.value) to.value = e.target.value;
 });
 
+function payloadOf(values) {
+  const payload = { ...values };
+  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.back_leave_after = payload.back_land_by = ""; }
+  return payload;
+}
 form.addEventListener("submit", async e => {
   e.preventDefault();
   $("#form-error").textContent = "";
   const values = readForm();
   if (values.total_cost && costState.dirty && !(await saveCosts())) return;
   store(STORE, JSON.stringify({ ...values, refresh: false }));
-  const payload = { ...values };
-  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.back_leave_after = payload.back_land_by = ""; }
+  const payload = payloadOf(values);
+  let est = null;
+  try { est = await api("/api/estimate", payload); }
+  catch (err) { $("#form-error").textContent = err.message; return; }
+  showEstimate(est);
+  if (est.large) return renderConfirm(est, payload);  // A large search starts only after the user confirms it.
+  start(payload, est);
+});
+async function start(payload, est) {
   try {
     const { job } = await api("/api/search", payload);
     state.job = job;
     state.data = null;
-    state.pair = null;
+    state.estimate = est;
+    state.partialAsked = false;
     setRunning(true);
+    results.innerHTML = "";
     renderProgress({ state: "running", phases: [], notes: [], elapsed: 0 });
     results.scrollIntoView({ behavior: "smooth", block: "start" });
     poll();
   } catch (err) {
     $("#form-error").textContent = err.message;
   }
-});
+}
+function renderConfirm(est, payload) {  // Above the old results. "Change the search" removes only this panel.
+  $("#confirm")?.remove();
+  results.insertAdjacentHTML("afterbegin", `<div class="panel confirm" id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title">This is a large search</h2>
+    <p id="confirm-text">${esc(est.text)}</p>
+    <p class="sub">The search reads ${est.hubs} possible hubs. If Bermuda sends many requests, Google can refuse more requests from your network for some time.
+      To send fewer requests, use fewer hubs, fewer dates or a smaller range of days at the hub.</p>
+    <div class="buttons"><button type="button" class="primary" id="confirm-go">Start the search</button>
+      <button type="button" id="confirm-no">Change the search</button></div></div>`);
+  $("#confirm-go").addEventListener("click", () => start(payload, est));
+  $("#confirm-no").addEventListener("click", () => { $("#confirm").remove(); form.elements.depart_from.focus(); });
+  results.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#confirm-go").focus({ preventScroll: true });
+}
+// The estimate below the Search button. It changes when the form changes. It sends no requests to Google.
+let estimateTimer = null, estimateSeq = 0;
+function showEstimate(est) {
+  const el = $("#estimate");
+  el.textContent = est ? est.text + (est.large ? " This is a large search: Bermuda asks you to confirm it." : "") : "";
+  el.classList.toggle("large", !!est?.large);
+}
+function updateEstimate() {
+  clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(async () => {
+    const seq = ++estimateSeq;
+    let est = null;
+    try { est = await api("/api/estimate", payloadOf(readForm())); } catch (err) { est = null; }
+    if (seq === estimateSeq) showEstimate(est);
+  }, 500);
+}
+form.addEventListener("input", updateEstimate);
+form.addEventListener("change", updateEstimate);
 $("#stop").addEventListener("click", async () => {
   if (state.job) await api(`/api/job/${state.job}/cancel`, {}).catch(() => {});
 });
@@ -697,13 +800,33 @@ async function poll() {
   if (job !== state.job) return;  // A newer search replaced this search.
   if (status.state === "running") {
     renderProgress(status);
+    if (status.partial && !state.partialAsked) { state.partialAsked = true; loadPartial(job); }
     state.timer = setTimeout(poll, 700);
     return;
   }
   setRunning(false);
-  if (status.state === "done") { state.data = prepare(status.result); renderResults(); }
-  else if (status.state === "cancelled") renderError("The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point.");
-  else renderError(status.error || "The search failed");
+  updateEstimate();  // The cache has new pages now.
+  if (status.state === "done") {
+    // Keep the filters that the user set on the outbound options during the search.
+    const keep = state.data?.partial ? { view: state.view.outbound, picks: state.picks } : null;
+    state.data = prepare(status.result);
+    if (keep) { state.picks = keep.picks; state.pools = {}; state.view.outbound = keep.view; }
+    return renderResults();
+  }
+  const message = status.state === "cancelled"
+    ? "The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point."
+    : status.error || "The search failed";
+  if (!state.data?.partial) return renderError(message);
+  $("#progress").innerHTML = `<div class="error">${esc(message)}</div>
+    <p class="sub">The outbound options below are complete. Bermuda has no return options for this search.</p>`;
+}
+// The outbound options arrive before the return search ends. The page shows them below the progress.
+async function loadPartial(job) {
+  let res;
+  try { res = await api(`/api/job/${job}/partial`); } catch (err) { return; }
+  if (job !== state.job || state.data) return;  // The search ended, or a new search started.
+  state.data = prepare(res);
+  renderResults();
 }
 
 function renderProgress(status) {
@@ -712,8 +835,16 @@ function renderProgress(status) {
       <progress max="${p.total || 1}" value="${p.done}"></progress>
       <span>${p.done}/${p.total}</span></div>`).join("");
   const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
-  results.innerHTML = `<div class="panel"><div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
-    ${phases || '<div class="sub">Starting…</div>'}${notes}</div>`;
+  const est = state.estimate;
+  const plan = est && est.requests_max ? `<p class="sub">Estimate before the search: ${esc(est.text)}</p>` : "";
+  const early = state.data?.partial ? `<p class="sub">The outbound options are ready below. The return search continues.</p>` : "";
+  let el = $("#progress");
+  if (!el) {
+    results.insertAdjacentHTML("afterbegin", `<div class="panel" id="progress"></div>`);
+    el = $("#progress");
+  }
+  el.innerHTML = `<div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
+    ${plan}${early}${phases || '<div class="sub">Starting…</div>'}${notes}`;
 }
 function renderError(message) {
   results.innerHTML = `<div class="panel"><div class="error">${esc(message)}</div></div>`;
@@ -749,21 +880,6 @@ const toAirport = o => o.segs[o.segs.length - 1][1];
 // airport" boxes make one end, or the two ends, use the same airport in the two directions.
 const sameRule = () => ({ dest: !!state.data.query.same_dest_airport, home: !!state.data.query.same_home_airport });
 const allows = (rule, o, r) => (!rule.dest || fromAirport(r) === toAirport(o)) && (!rule.home || toAirport(r) === fromAirport(o));
-function bestPair(out, ret) {
-  const rule = sameRule(), any = rule.dest || rule.home;
-  const key = o => any ? `${o.d}|${fromAirport(o)}|${toAirport(o)}` : o.d;
-  const outBy = cheapestBy(out, key), retBy = cheapestBy(ret, key);
-  let best = null;
-  const cells = new Map();
-  for (const o of outBy.values()) for (const r of retBy.values()) {
-    if (r.segs[0][2] <= o.a || !allows(rule, o, r)) continue;
-    const pair = { out: o, ret: r, price: o.v + r.v }, cell = o.d + "|" + r.d;
-    if (!cells.has(cell) || pair.price < cells.get(cell).price) cells.set(cell, pair);
-    if (!best || pair.price < best.price) best = pair;
-  }
-  const days = m => [...new Set([...m.values()].map(o => o.d))].sort();
-  return { best, cells, outDays: days(outBy), retDays: days(retBy) };
-}
 function lowestTotal(out, ret) {  // The lowest value ("v") of one outbound option and one return option. The dates are not examined.
   const rule = sameRule();
   if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].v + ret[0].v : null;
@@ -784,6 +900,94 @@ function airportNotes(pair) {  // Show clearly when the return uses a different 
     notes.push(`you leave from ${esc(airportLabel(fromAirport(pair.out)))}, and the return lands at ${esc(airportLabel(toAirport(pair.ret)))}.`);
   }
   return notes.length ? `<div class="jaw"><b>Different airports:</b> ${notes.join(" Also, ")}</div>` : "";
+}
+
+// ------------------------------------------------------------------ date grid data
+// The same rule as the grid in the terminal and in the JSON file (bermuda.combine.date_matrix):
+// each cell is the round trip with the lowest value "v" (the price, or the estimated total) for the two dates.
+// The return leaves after the outbound trip lands, and it obeys the same-airport boxes.
+// The grid uses the options after the airline and airport filters, as the summary and the tables do.
+function dayRange(first, last) {
+  const days = [];
+  for (const d = parts(first); days.length < 400; d.setDate(d.getDate() + 1)) {
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (iso > last) break;
+    days.push(iso);
+  }
+  return days;
+}
+function byDate(list) {  // date -> options, lowest value first.
+  const m = new Map();
+  for (const o of list) { if (!m.has(o.d)) m.set(o.d, []); m.get(o.d).push(o); }
+  return m;
+}
+const leaves = o => o.segs[0][2];
+const sortKey = (a, b) => a.v - b.v || a.p - b.p || a.u - b.u || leaves(a).localeCompare(leaves(b));
+function departures(list) {  // The return options of one group in order of departure. best[k] is the best option in ordered[k:].
+  const ordered = list.slice().sort((a, b) => leaves(a).localeCompare(leaves(b)));
+  const best = new Array(ordered.length + 1).fill(null);
+  for (let k = ordered.length - 1; k >= 0; k--) best[k] = !best[k + 1] || sortKey(ordered[k], best[k + 1]) <= 0 ? ordered[k] : best[k + 1];
+  return { times: ordered.map(leaves), best, lowest: Math.min(...list.map(o => o.v)) };
+}
+function bestAfter(deps, iso) {
+  let lo = 0, hi = deps.times.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (deps.times[mid] <= iso) lo = mid + 1; else hi = mid; }
+  return deps.best[lo];
+}
+// The return options of one date are in groups: one group for each airport that the rule examines.
+const retGroup = (rule, r) => `${rule.dest ? fromAirport(r) : ""}|${rule.home ? toAirport(r) : ""}`;
+const groupFor = (rule, o) => `${rule.dest ? toAirport(o) : ""}|${rule.home ? fromAirport(o) : ""}`;
+function cheapestPair(outs, groups, rule) {  // "price" is the value of the pair: o.v + r.v.
+  let best = null, lowest = Infinity;
+  for (const g of groups.values()) lowest = Math.min(lowest, g.lowest);
+  for (const o of outs) {
+    if (best && o.v + lowest >= best.price) break;
+    const deps = groups.get(groupFor(rule, o));
+    const r = deps && bestAfter(deps, o.a);
+    if (r && (!best || o.v + r.v < best.price)) best = { out: o, ret: r, price: o.v + r.v };
+  }
+  return best;
+}
+function priceBins(prices, n = 5) {  // The lower limits of the price classes 2 to n (the same rule as bermuda.report.price_bins).
+  const v = prices.slice().sort((a, b) => a - b);
+  if (!v.length) return [];
+  const limits = new Set();
+  for (let k = 1; k < n; k++) limits.add(v[Math.floor(k * v.length / n)]);
+  limits.delete(v[0]);
+  return [...limits].sort((a, b) => a - b);
+}
+function dateGrid() {
+  const d = state.data, q = d.query, oneWay = !d.return;
+  const outBy = byDate(pool("outbound")), retBy = oneWay ? new Map() : byDate(pool("return"));
+  const days = (span, m) => span ? dayRange(span[0], span[1]) : [...m.keys()].sort();
+  const grid = { outDays: days(q.depart, outBy), retDays: oneWay ? null : days(q.return, retBy), outBy, retBy, cells: new Map(), best: null };
+  const add = (key, cell) => { grid.cells.set(key, cell); if (!grid.best || cell.price < grid.best.price) grid.best = cell; };
+  if (oneWay) {
+    for (const [d1, list] of outBy) add(d1, { out: list[0], ret: null, price: list[0].v });
+  } else {
+    const rule = sameRule();
+    const deps = [...retBy].map(([d2, list]) => {
+      const groups = new Map();
+      for (const r of list) { const k = retGroup(rule, r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      return [d2, new Map([...groups].map(([k, rs]) => [k, departures(rs)]))];
+    });
+    for (const [d1, outs] of outBy) for (const [d2, groups] of deps) {
+      const cell = cheapestPair(outs, groups, rule);
+      if (cell) add(d1 + "|" + d2, cell);
+    }
+  }
+  grid.limits = priceBins([...grid.cells.values()].map(c => c.price));
+  return grid;
+}
+const cellKey = (d1, d2) => d2 == null ? d1 : d1 + "|" + d2;
+function priceClass(price, limits) {  // 0 = the lowest prices. Spread the classes over the five color steps.
+  const k = limits.filter(x => price >= x).length, n = limits.length + 1;
+  return n === 1 ? 0 : Math.round(k * 4 / (n - 1));
+}
+function selected(grid) {  // The cell for the dates in the date filters of the tables, or null.
+  const v1 = state.view.outbound.date, v2 = state.view.return?.date;
+  if (!v1 || (state.data.return && !v2)) return null;
+  return grid.cells.get(cellKey(v1, state.data.return ? v2 : null)) || null;
 }
 // ------------------------------------------------------------------ result filters
 // Dropdown lists with check boxes for the two direction tabs, By hub, By date and the summary.
@@ -864,7 +1068,6 @@ function picker(f, tab) {
 }
 function applyPicks(f, focus) {  // Show all again, then open the dropdown that changed.
   state.pools = {};
-  state.pair = null;
   renderResults();
   const dd = f && $(`#tab [data-dd="${f.id}"]`);
   if (dd) { toggleDd(dd, true); dd.querySelector(focus)?.focus(); }
@@ -890,18 +1093,26 @@ function view(dir) {
 function renderResults() {
   const d = state.data;
   const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
-  if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"], ["grid", "By date"]);
+  if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"]);
+  if (d.partial) tabs.push(["return", "Return (search in progress)", true]);
+  const grid = $("#grid .dg-wrap");  // Keep the scroll position of the grid and the focus in the grid.
+  const scroll = grid ? [grid.scrollLeft, grid.scrollTop] : null;
+  const focus = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
+  const progress = d.partial ? $("#progress") : null;  // During the search, the progress stays at the top.
   results.innerHTML = `
     <div class="panel summary" id="summary"></div>
-    <div class="panel">
-      <div class="tabs" role="tablist">${tabs.map(([id, label]) =>
-        `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}</button>`).join("")}</div>
+    <div class="panel" id="grid"></div>
+    <div class="panel" id="tabs-panel">
+      <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
+        `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>
       <div id="tab"></div>
     </div>
     <div class="foot" id="foot"></div>`;
+  if (progress) results.prepend(progress);
   results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
   document.querySelectorAll("#fee-rows .cost-row").forEach(nameRow);
   renderSummary();
+  renderGrid(scroll, focus);
   renderTab();
   renderFoot();
 }
@@ -932,27 +1143,28 @@ function renderSummary() {
   const what = d.tc ? "lowest estimated total" : "lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   if (!d.return) {
-    const o = out[0];
-    el.innerHTML = o ? `<div class="total">${money(o.v)}${mark(o)}<span>${what}, one way${filters}</span></div>${tripLine("Out", o)}`
+    const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
+    const label = sel ? `selected date · <a href="#" id="reset-pair">show the ${what}</a>`
+      : d.partial ? `${what} outbound · the return search continues` : `${what}, one way`;
+    el.innerHTML = o ? `<div class="total">${money(o.v)}${mark(o)}<span>${label}${filters}</span></div>${tripLine("Out", o)}`
                      : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
   } else {
     const ret = pool("return");
-    const { best } = bestPair(out, ret);
-    const pair = state.pair || best;
-    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show the ${what}</a>` : `${what} for a round trip`;
+    const grid = dateGrid(), sel = selected(grid);
+    const pair = sel || grid.best;
+    const label = sel ? `selected dates · <a href="#" id="reset-pair">show the ${what}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
       ? `<div class="total">${money(pair.price)}${mark(pair.out, pair.ret)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
       : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
-  $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
+  $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
   $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
 }
 
 function renderTab() {
   const el = $("#tab");
   if (state.tab === "hubs") return renderHubs(el);
-  if (state.tab === "grid") return renderGrid(el);
   renderOptions(el, state.tab);
 }
 
@@ -991,6 +1203,7 @@ function renderOptions(el, dir) {
     const f = input.dataset.f;
     v[f] = input.type === "checkbox" ? input.checked : input.value;
     v.limit = PAGE;
+    if (f === "date") { renderSummary(); renderGrid(); }  // The grid shows the selected dates.
     renderOptions(el, dir);
     if (input.type === "number") el.querySelector(`[data-f="${f}"]`).focus();  // The user can continue to type.
   }));
@@ -1039,40 +1252,200 @@ function renderHubs(el) {
   }));
 }
 
-function renderGrid(el) {
-  const d = state.data;
-  const { cells, outDays, retDays, best } = bestPair(pool("outbound"), pool("return"));
-  const prices = [...cells.values()].map(c => c.price);
-  const lo = Math.min(...prices), hi = Math.max(...prices);
-  const sel = state.pair ? state.pair.out.d + "|" + state.pair.ret.d : null;
-  const many = d.query.to.length > 1;  // Each cell then also shows the airports at the destination.
-  const td = (d1, d2) => {
-    const c = cells.get(d1 + "|" + d2);
-    if (!c) return `<td class="sub">—</td>`;
-    const strength = hi > lo ? 0.42 * (1 - (c.price - lo) / (hi - lo)) + 0.04 : 0.3;
-    const cls = ["cell", c.price === best.price ? "best" : "", sel === d1 + "|" + d2 ? "sel" : ""].join(" ");
-    const land = toAirport(c.out), leave = fromAirport(c.ret);
-    const where = many ? `<span class="sub">${esc(land)}${leave !== land ? `/<span class="jaw">${esc(leave)}</span>` : ""}</span>` : "";
-    return `<td class="${cls}" data-pair="${d1}|${d2}" style="background: rgba(var(--heat), ${strength.toFixed(2)})"
-      title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}. Land at ${esc(land)}, return from ${esc(leave)}.">${c.price}${where}</td>`;
-  };
-  const ends = d.query.to.length > 3 ? "the destination" : d.query.to.join("/");
-  el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">The ${d.tc ? "lowest estimated total for a round trip" : "lowest-price round trip"} for each pair of dates (rows: leave home, columns: leave ${esc(ends)}).
-    ${many ? "Under each price: the arrival airport, and a different return airport in color. " : ""}Click a cell to see that trip at the top.</p>
-    ${!cells.size ? `<div class="empty">No round trips match these filters.</div>`
-    : `<div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
-    <tbody>${outDays.map(d1 => `<tr><th>${fmtDay(d1)}</th>${retDays.map(d2 => td(d1, d2)).join("")}</tr>`).join("")}</tbody></table></div>`}`;
-  el.querySelectorAll("[data-pair]").forEach(cell => cell.addEventListener("click", () => {
-    state.pair = cells.get(cell.dataset.pair);
-    renderSummary();
-    renderGrid(el);
-    $("#summary").scrollIntoView({ behavior: "smooth", block: "nearest" });
+// ------------------------------------------------------------------ date grid
+// Rows: the date to leave home. Columns: the date to leave the destination. A one-way search has one row.
+// A click on a cell sets the date filters of the Outbound and Return tables. A second click clears them.
+// A click on a date in the header sets the filter of one direction only.
+const GRID_STORE = "bermuda-grid-hidden";
+const cellMoney = n => (SYMBOLS[state.data.currency] || "") + Number(n).toLocaleString();
+const nights = s => s === 0 ? "same day" : `${s} night${s > 1 ? "s" : ""}`;
+function gridContext() {  // The settings that change the prices in the grid.
+  const q = state.data.query, t = q.times || {}, chips = [];
+  const [lo, hi] = q.stay;
+  chips.push(`Days at the hub: <b>${lo === hi ? lo : `${lo}–${hi}`}</b>`);
+  const times = [["Out: leave after", t.out_leave_after], ["Out: land by", t.out_land_by]];
+  if (state.data.return) times.push(["Back: leave after", t.back_leave_after], ["Back: land by", t.back_land_by]);
+  const used = times.filter(([, v]) => v);
+  if (!used.length) chips.push("Flight times: <b>all</b>");
+  for (const [label, v] of used) chips.push(`${label} <b>${esc(v)}</b>`);
+  if (q.arrive_by) chips.push(`Land at destination by <b>${fmtDay(q.arrive_by)}</b>`);
+  if (q.back_by && state.data.return) chips.push(`Back home by <b>${fmtDay(q.back_by)}</b>`);
+  if (q.max_price) chips.push(`Maximum <b>${money(q.max_price)}</b> for each direction`);
+  if (q.one_ticket === false) chips.push("<b>Two tickets</b> only");
+  if (q.cabin_bag) chips.push("<b>Cabin suitcase</b> in the price");
+  if (q.excluded_airlines?.length) chips.push(`No <b>${esc(q.excluded_airlines.join(", "))}</b>`);
+  for (const f of activePickers()) chips.push(`Filter: <b>${esc(f.label("").toLowerCase())}</b> · <a href="#" data-clear-pick="${f.id}">clear</a>`);
+  return chips.map(c => `<span class="chip">${c}</span>`).join("");
+}
+function gridLegend(grid) {
+  const tc = !!state.data.tc;
+  const prices = [...grid.cells.values()].map(c => c.price);
+  const lo = Math.min(...prices), hi = Math.max(...prices), L = grid.limits;
+  const bounds = [lo, ...L].map((start, k) => [start, k < L.length ? L[k] - 1 : hi]);
+  const steps = bounds.map(([a, b], k) => {
+    const q = priceClass(a, L);
+    return `<span class="step" style="background: var(--q${q}); color: var(--q${q}-ink)">${cellMoney(a)}${b > a ? `–${Number(b).toLocaleString()}` : ""}</span>`;
+  }).join("");
+  return `<div class="legend" aria-hidden="true"><span>${tc ? "Estimated total" : "Price"}</span><span class="scale">${steps}</span>
+    <span class="mark"><i class="best" style="background: var(--q0); color: var(--q0-ink)"></i>${tc ? "Lowest estimated total" : "Lowest price"}</span>
+    <span class="mark"><i class="none"></i>No option</span></div>`;
+}
+function renderGrid(scroll, focusKey) {
+  const el = $("#grid");
+  if (!el) return;
+  const d = state.data, grid = dateGrid(), oneWay = !d.return, hidden = load(GRID_STORE) === "1";
+  const wrap = el.querySelector(".dg-wrap");
+  scroll = scroll || (wrap ? [wrap.scrollLeft, wrap.scrollTop] : null);
+  if (focusKey === undefined) focusKey = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
+  const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
+  const noun = d.tc ? "estimated total" : "price";  // With total cost, the cells show the estimated totals ("v").
+  const what = d.partial ? `Lowest outbound ${noun} for each date. The round trips come at the end of the search`
+    : oneWay ? `Lowest ${noun} for each date` : `Lowest round-trip ${noun} for each pair of dates`;
+  const from = d.query.from.length > 1 ? "home" : d.query.from[0], to = d.query.to.join("/");
+  const head = `<div class="dg-head"><h2>Prices by date<span>${what}, in ${esc(d.currency)}</span></h2>
+    <button type="button" id="grid-toggle" aria-expanded="${!hidden}" aria-controls="grid-body">${hidden ? "Show the grid" : "Hide the grid"}</button></div>`;
+  if (hidden) { el.innerHTML = head; return bindGrid(el, grid); }
+  if (!grid.cells.size) {
+    el.innerHTML = `${head}<div class="dg-context">${gridContext()}</div>
+      <div class="empty" id="grid-body">No ${oneWay ? "options" : "round trips"} match these settings.</div>`;
+    return bindGrid(el, grid);
+  }
+  const colDays = oneWay ? grid.outDays : grid.retDays;
+  const rows = oneWay ? [null] : grid.outDays;
+  const sel = selected(grid), selKey = sel ? cellKey(v1, oneWay ? null : v2) : null;
+  const best = grid.best.price;
+  const tabKey = focusKey && grid.cells.has(focusKey) ? focusKey : selKey || cellKey(grid.best.out.d, oneWay ? null : grid.best.ret.d);
+  const weekend = iso => [0, 6].includes(parts(iso).getDay());
+  const dayBtn = (iso, dir, has, label) => `<button type="button" class="dg-day${weekend(iso) ? " we" : ""}" data-dir="${dir}" data-day="${iso}"
+      aria-pressed="${(dir === "outbound" ? v1 : v2) === iso}"${has ? "" : " disabled"} title="${esc(label)}">${dayLabel(iso)}</button>`;
+  const colHead = colDays.map(iso => `<th scope="col" data-col="${iso}">${dayBtn(iso, oneWay ? "outbound" : "return", oneWay ? grid.outBy.has(iso) : grid.retBy.has(iso),
+    oneWay ? `Show only the options on ${fmtDay(iso)}` : `Show only the return options on ${fmtDay(iso)}`)}</th>`).join("");
+  const corner = oneWay ? `Leave ${esc(from)} →` : `Leave ${esc(from)} ↓<br>Leave ${esc(to)} →`;
+  const body = rows.map(d1 => {
+    const rowHead = oneWay ? `<th scope="row"><span class="sub">One way</span></th>`
+      : `<th scope="row" data-row="${d1}">${dayBtn(d1, "outbound", grid.outBy.has(d1), `Show only the outbound options on ${fmtDay(d1)}`)}</th>`;
+    return `<tr>${rowHead}${colDays.map(d2 => {
+      const key = oneWay ? d2 : cellKey(d1, d2), c = grid.cells.get(key);
+      const out = oneWay ? d2 : d1, back = oneWay ? null : d2;
+      const when = oneWay ? fmtDay(out) : `out ${fmtDay(out)}, back ${fmtDay(back)}`;
+      const common = `role="gridcell" data-key="${key}" tabindex="${key === tabKey ? 0 : -1}"`;
+      if (!c) return `<td class="none" ${common} aria-label="${when}: no option">·</td>`;
+      const isBest = c.price === best;
+      return `<td class="q${priceClass(c.price, grid.limits)}${isBest ? " best" : ""}" ${common} aria-selected="${key === selKey}"
+        aria-label="${when}: ${esc(money(c.price))}${isBest ? `, lowest ${noun}` : ""}">${cellMoney(c.price)}</td>`;
+    }).join("")}</tr>`;
+  }).join("");
+  const filterNote = v1 || v2
+    ? `<span>The tables show only ${[v1 && `outbound options on <b>${fmtDay(v1)}</b>`, v2 && `return options on <b>${fmtDay(v2)}</b>`].filter(Boolean).join(" and ")}.</span>
+       <button type="button" id="grid-clear">Clear the dates</button>`
+    : `<span class="sub">Click a cell to show only the options for those dates in the tables. Click a date to select one direction only.</span>`;
+  el.innerHTML = `${head}
+    <div id="grid-body"><div class="dg-context">${gridContext()}</div>${gridLegend(grid)}
+    <div class="dg-wrap"><table class="dg" role="grid" aria-label="${esc(what)}"><thead><tr><th class="corner sub" scope="col">${corner}</th>${colHead}</tr></thead>
+      <tbody>${body}</tbody></table></div>
+    <div class="dg-note">${filterNote}</div></div>
+    <div class="dg-tip" role="tooltip" id="grid-tip" hidden></div>`;
+  const w = el.querySelector(".dg-wrap");
+  if (scroll) [w.scrollLeft, w.scrollTop] = scroll;
+  if (focusKey) el.querySelector(`[data-key="${focusKey}"]`)?.focus({ preventScroll: true });
+  bindGrid(el, grid);
+}
+function dayLabel(iso) {
+  const x = parts(iso);
+  return `<small>${DAYS[x.getDay()]}</small>${x.getDate()} ${MONTHS[x.getMonth()]}`;
+}
+function setDates(out, back) {  // Set the date filters of the tables. undefined: no change.
+  for (const [dir, value] of [["outbound", out], ["return", back]]) {
+    if (value === undefined || !state.view[dir]) continue;
+    Object.assign(state.view[dir], { date: value, limit: PAGE });
+  }
+  if (state.tab === "hubs") state.tab = "outbound";
+  renderResults();
+}
+function bindGrid(el, grid) {
+  const oneWay = !state.data.return;
+  $("#grid-toggle")?.addEventListener("click", () => { store(GRID_STORE, load(GRID_STORE) === "1" ? "0" : "1"); renderGrid(); });
+  $("#grid-clear")?.addEventListener("click", () => setDates("", ""));
+  el.querySelectorAll("[data-clear-pick]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    state.picks[a.dataset.clearPick].clear();
+    applyPicks();
   }));
+  el.querySelectorAll(".dg-day").forEach(b => b.addEventListener("click", () => {
+    const dir = b.dataset.dir, on = state.view[dir].date === b.dataset.day;
+    setDates(dir === "outbound" ? (on ? "" : b.dataset.day) : undefined, dir === "return" ? (on ? "" : b.dataset.day) : undefined);
+  }));
+  const table = el.querySelector("table.dg");
+  if (!table) return;
+  const pick = td => {
+    if (!td || td.classList.contains("none")) return;
+    const [out, back = ""] = td.dataset.key.split("|");
+    const on = td.getAttribute("aria-selected") === "true";
+    setDates(on ? "" : out, oneWay ? undefined : on ? "" : back);
+  };
+  table.addEventListener("click", e => pick(e.target.closest("td")));
+  table.addEventListener("keydown", e => {
+    const td = e.target.closest("td");
+    if (!td) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); return pick(td); }
+    const tr = td.parentElement, i = [...tr.children].indexOf(td), rows = [...table.tBodies[0].rows];
+    const r = rows.indexOf(tr), last = tr.children.length - 1;
+    const to = { ArrowLeft: [r, i - 1], ArrowRight: [r, i + 1], ArrowUp: [r - 1, i], ArrowDown: [r + 1, i],
+                 Home: [e.ctrlKey ? 0 : r, 1], End: [e.ctrlKey ? rows.length - 1 : r, last] }[e.key];
+    if (!to) return;
+    e.preventDefault();
+    const next = rows[to[0]]?.children[to[1]];
+    if (!next || next.tagName !== "TD") return;
+    td.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  });
+  // A tip for each cell: the two trips of the cell, or the reason for an empty cell. Also the crosshair on the dates.
+  const tip = $("#grid-tip");
+  const show = td => {
+    table.querySelectorAll(".hl").forEach(x => x.classList.remove("hl"));
+    if (!td) { tip.hidden = true; return; }
+    const [out, back] = td.dataset.key.split("|");
+    if (!oneWay) table.querySelector(`[data-row="${out}"] .dg-day`)?.classList.add("hl");
+    table.querySelector(`[data-col="${oneWay ? out : back}"] .dg-day`)?.classList.add("hl");
+    tip.innerHTML = tipHtml(grid, out, back);
+    tip.hidden = false;
+    const box = el.getBoundingClientRect(), r = td.getBoundingClientRect();
+    const left = Math.min(Math.max(8, r.left - box.left + r.width / 2 - tip.offsetWidth / 2), el.clientWidth - tip.offsetWidth - 8);
+    const above = r.top - box.top - tip.offsetHeight - 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${above >= 0 && r.top - tip.offsetHeight - 8 > 0 ? above : r.bottom - box.top + 8}px`;
+  };
+  table.addEventListener("mouseover", e => show(e.target.closest("td")));
+  table.addEventListener("mouseleave", () => show(null));
+  table.addEventListener("focusin", e => show(e.target.closest("td")));
+  table.addEventListener("focusout", e => { if (!table.contains(e.relatedTarget)) show(null); });
+  el.querySelector(".dg-wrap").addEventListener("scroll", () => show(null), { passive: true });
+}
+function tipHtml(grid, out, back) {
+  const oneWay = !state.data.return, c = grid.cells.get(oneWay ? out : `${out}|${back}`);
+  const lowest = state.data.tc ? " · lowest estimated total" : " · lowest price";
+  const amount = o => state.data.tc ? `${estTotal(o)} <span class="sub">(fare ${money(o.p)})</span>` : money(o.p);
+  const line = (label, o) => `<div>${label} ${fmtDay(o.d)} · ${esc(fromAirport(o))} → ${esc(toAirport(o))} · <b>${amount(o)}</b> · via ${esc(place(o.hc))} · ${nights(o.s)} · ${o.t === 1 ? "1 ticket" : "2 tickets"}</div>`;
+  if (oneWay) {
+    if (!c) return `<div><b>${fmtDay(out)}</b>: no option with these settings.</div>`;
+    return `<div><b class="p">${money(c.price)}</b> one way${c.price === grid.best.price ? lowest : ""}</div>${line("Out", c.out)}`;
+  }
+  if (c) {
+    return `<div><b class="p">${money(c.price)}</b> round trip${c.price === grid.best.price ? lowest : ""}</div>${line("Out", c.out)}${line("Back", c.ret)}${airportNotes(c)}`;
+  }
+  const why = !grid.outBy.has(out) ? `No outbound option on ${fmtDay(out)}.`
+    : !grid.retBy.has(back) ? `No return option on ${fmtDay(back)}.`
+    : "All return options leave before the outbound trips land.";
+  return `<div><b>Out ${fmtDay(out)}, back ${fmtDay(back)}</b></div><div class="sub">${why}</div>`;
 }
 
 function renderFoot() {
   const d = state.data;
+  if (d.partial) {
+    $("#foot").innerHTML = `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
+    return;
+  }
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
     <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache ·
@@ -1192,6 +1565,7 @@ results.addEventListener("change", e => {
   checkPlace("origin");
   checkPlace("dest");
   loadCosts();
+  updateEstimate();
 })();
 </script>
 </body>
