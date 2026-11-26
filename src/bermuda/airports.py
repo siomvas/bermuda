@@ -244,6 +244,31 @@ VOL|Volos|GR
 JSI|Skiathos|GR
 MJT|Mytilene|GR
 SMI|Samos|GR
+LHR|London Heathrow|GB
+LGW|London Gatwick|GB
+STN|London Stansted|GB
+LTN|London Luton|GB
+LCY|London City|GB
+SEN|London Southend|GB
+MAN|Manchester|GB
+BHX|Birmingham|GB
+EDI|Edinburgh|GB
+GLA|Glasgow|GB
+PIK|Glasgow Prestwick|GB
+BRS|Bristol|GB
+NCL|Newcastle|GB
+LBA|Leeds Bradford|GB
+LPL|Liverpool|GB
+EMA|East Midlands|GB
+BFS|Belfast International|GB
+BHD|Belfast City|GB
+ABZ|Aberdeen|GB
+INV|Inverness|GB
+CWL|Cardiff|GB
+EXT|Exeter|GB
+BOH|Bournemouth|GB
+SOU|Southampton|GB
+NWI|Norwich|GB
 """
 
 
@@ -340,6 +365,7 @@ COUNTRY_NAMES: dict[str, str] = {
     "MD": "Moldova",
     "GE": "Georgia",
     "IL": "Israel",
+    "GB": "United Kingdom",
 }
 
 

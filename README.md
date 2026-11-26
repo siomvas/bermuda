@@ -48,7 +48,8 @@ fields of **Route** accept the same codes. Put commas between the codes.
 - A list of airports, for example `SKG,ATH`.
 - A metropolitan-area code, for example `MIL` (MXP, LIN and BGY).
 - A 2-letter country code, for example `GR`. Bermuda then uses all the airports in that country
-  that it knows. For Greece, this is 18 airports.
+  that it knows. For Greece, this is 18 airports. For the United Kingdom (`GB`), this is
+  25 airports. Bermuda never uses a UK airport as a hub.
 
 Bermuda uses the number of letters to find the type of each code:
 
@@ -189,7 +190,7 @@ bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
 ```
 
 - `--from LON` includes the six London airports (LHR, LGW, STN, LTN, LCY, SEN). This is the default.
-  `--from` accepts the same codes as `--to`, for example `--from GR`.
+  `--from` accepts the same codes as `--to`, for example `--from GB` for all UK airports.
 - `--to SKG` is the destination. You can also use a list (`SKG,ATH`), a metropolitan-area code
   (`MIL`) or a country code (`GR`). See [Destinations and open-jaw trips](#destinations-and-open-jaw-trips).
 - `--depart` is the range of dates to leave home. `--return` is the range of dates to leave the destination.
