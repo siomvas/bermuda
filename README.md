@@ -550,7 +550,7 @@ direction, and for a round trip the two errors cancel.
 the cost values. `cheapest_round_trip` stays the round trip with the lowest fare.
 `lowest_estimated_round_trip` is the round trip with the lowest estimated total.
 
-Without `--total-cost`, Bermuda does not read the cost file, and the output is the same as in Bermuda 1.2.
+Without `--total-cost`, Bermuda does not read the cost file, and the output does not change.
 
 ## Limits
 

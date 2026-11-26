@@ -672,7 +672,8 @@ async function checkPlace(field) {
       const d = await api(`/api/airports?${field === "origin" ? "from" : "to"}=${encodeURIComponent(text)}`);
       place = { text, ...d };
       const n = d.airports.length, names = Object.values(d.countries);
-      const where = names.length === 1 ? ` in ${names[0]}` : names.length > 1 ? ` in ${names.length} countries` : "";
+      const the = n => /^(United |Netherlands|Philippines|Czech Republic|Dominican Republic|Bahamas|Maldives)/.test(n) ? `the ${n}` : n;
+      const where = names.length === 1 ? ` in ${the(names[0])}` : names.length > 1 ? ` in ${names.length} countries` : "";
       const list = d.airports.slice(0, 8).join(", ") + (n > 8 ? ` and ${n - 8} more` : "");
       if (n > 1) line = `${n} ${info.name} airports${where}: ${list}.`;
       warning = d.warning || "";

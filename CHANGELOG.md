@@ -4,6 +4,62 @@ This file shows the important changes to Bermuda.
 It uses the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-11-26
+
+### Added
+
+- **Hub zones.** A zone gives the possible hubs and the rules of a search. The zones are
+  `schengen` (the default, the same hubs as in 1.2), `non-schengen`, `any` and `gulf` (large hubs
+  in Istanbul and the Gulf for long trips, with a minimum connection of 240 minutes).
+  Use `--zone` and `--list-zones`, or the **Zone** list in the GUI. You can add zones or change
+  them in a user zone file (`~/.config/bermuda/zones.json` or `$BERMUDA_ZONES`).
+  The GUI and the CLI show a caution for the zones that are not the default.
+- **Open-jaw trips and flexible airports.** `--from` and `--to` accept lists (`SKG,ATH`),
+  metropolitan-area codes (`LON`) and 2-letter country codes (`GR`, `GB`). By default, the return
+  can leave from a different destination airport and land at a different home airport.
+  `--same-dest-airport` and `--same-home-airport` stop this, one end at a time. The GUI has the
+  same two boxes. A **Different airports** line shows when a round trip uses different airports.
+- Airport data: 11 more Greek airports and 25 UK airports. Bermuda never uses them as hubs.
+  For a country with no airports in the tables of Bermuda, a country code uses the large
+  airports of that country from the airport table (OurAirports).
+- A warning when a list has more than 10 airports, because the search then needs more requests.
+- **Estimated total cost** (off by default): `--total-cost`, `--costs FILE` and `--checked-bags N`.
+  Bermuda adds your costs (checked bags, nights at the hub, airport changes and the value of your
+  time) to the Google fare, and ranks the options by the estimated total. The GUI has a switch and
+  an editor for the cost file (`~/.config/bermuda/costs.json`). Bermuda gives no airline fees.
+  You enter them. The estimated totals are not prices: the GUI and the CLI show a disclaimer.
+- **The date grid.** In the GUI, **Prices by date** shows the lowest round-trip price for each pair
+  of dates, with five color steps. Click a cell to show only those dates in the tables. The grid
+  has keyboard navigation. The CLI shows a compact grid, and the JSON file has `date_grid`.
+- **Search estimate.** Before a search, the CLI and the GUI show the number of requests to Google,
+  the pages in the cache and the time. `--plan` shows the estimate and stops. The GUI asks you to
+  confirm a search with more than 400 requests.
+- The GUI shows the outbound options while the return search continues.
+- **An MCP server for AI agents** (`bermuda-mcp`, install with `bermuda[mcp]`). With it, Claude,
+  ChatGPT, Cursor, VS Code and other agents can do a search. It has five tools: `find_airports`,
+  `estimate_search`, `start_search`, `get_search` and `cancel_search`. Guardrails keep the load on
+  Google low: one search at a time, a request limit for each search, and a pause after a rate limit.
+  A bundle for Claude Desktop (`.mcpb`) installs with a double-click. See `docs/agents.md`.
+- Columns `from` and `to` in the CSV file. The JSON file has the airports of each round trip and
+  `open_jaw`.
+
+### Changed
+
+- `--any-hub` is now the old name for `--zone any`. It continues to work.
+- The default minimum connection comes from the zone. `--min-connection` replaces it.
+- The date table in the CLI is now a compact grid. In the GUI, the **By date** tab is now the
+  **Prices by date** panel above the tables.
+- The JSON query has more keys: `zone`, `min_connection`, `same_dest_airport`,
+  `same_home_airport`, `times`, `arrive_by`, `back_by`, `max_price` and `one_ticket`.
+- Some messages changed. For example, "not a Schengen country" is now "not a country in the zone schengen".
+- A new screenshot of the GUI.
+
+### Fixed
+
+- If the outbound dates and the return dates overlap, a pair of dates now shows the best round
+  trip in which the return leaves after the outbound trip lands. Before this fix, the pair
+  sometimes showed no price.
+
 ## [1.2.0] - 2026-11-25
 
 This is the first open-source version.
@@ -60,6 +116,7 @@ This is the first open-source version.
 - Searches with one ticket and one connection at the hub.
 - A cache for the Google Flights pages. Each page stays in the cache for 6 hours.
 
+[2.0.0]: https://github.com/siomvas/bermuda/compare/v1.2...v2.0
 [1.2.0]: https://github.com/siomvas/bermuda/compare/v1.1...v1.2
 [1.1.0]: https://github.com/siomvas/bermuda/compare/v1.0...v1.1
 [1.0.0]: https://github.com/siomvas/bermuda/releases/tag/v1.0
