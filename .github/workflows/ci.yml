@@ -50,7 +50,8 @@ jobs:
           cd build/unpacked
           unzip -q ../../dist/*.mcpb
           npx -y @modelcontextprotocol/inspector@2.16.0 --cli uv run server/main.py --method tools/list > tools.json
-          python3 -c "import json; names = sorted(t['name'] for t in json.load(open('tools.json'))['tools']); print(names); assert names == ['cancel_search', 'find_airports', 'get_search', 'start_search']"
+          # The server must give the same tools as the manifest of the bundle.
+          python3 -c "import json; names = sorted(t['name'] for t in json.load(open('tools.json'))['tools']); listed = sorted(t['name'] for t in json.load(open('manifest.json'))['tools']); print(names); assert names == listed and 'start_search' in names, listed"
       - uses: actions/upload-artifact@v7
         with:
           name: bermuda-mcpb
