@@ -15,6 +15,7 @@ This module needs the MCP Python SDK (``pip install 'bermuda[mcp]'``). Do not na
 """
 
 import argparse
+import logging
 import os
 import re
 import sys
@@ -97,11 +98,11 @@ STANDARD_WARNINGS = (
     "and you miss the second flight, the airline does not help you. Use a long connection, or stay one night at the hub.",
     "1 ticket is usually one booking with a protected connection. Sometimes Google joins airlines that sell "
     "separate tickets. Make sure that the booking page shows one booking.",
-    "The outbound trip and the return trip are separate bookings. The total of a round trip is the sum of the two prices.",
     "The prices come from Google Flights at the time of the search, and they can change. Before you book, "
     "make sure that the price is correct on the website of the airline.",
     "Each link opens the Google Flights results for one day and route. Find the flight number on that page.",
 )
+ROUND_TRIP_WARNING = "The outbound trip and the return trip are separate bookings. The total of a round trip is the sum of the two prices."
 BAG_WARNING = "The prices include only the bags of the lowest fare (usually one small bag). Checked bags cost more."
 CABIN_BAG_WARNING = "The prices include one cabin suitcase for each passenger. Checked bags cost more."
 
@@ -541,7 +542,10 @@ def search_result(job: Job, top: int) -> SearchResult:
     matrix = date_matrix(outbound, inbound) if inbound is not None else {}
     pairs = sorted(matrix.items(), key=lambda item: (item[1].price, item[0]))
     best = pairs[0][1] if pairs else None
-    warnings = [*outcome.warnings, *STANDARD_WARNINGS, CABIN_BAG_WARNING if outcome.params.cabin_bag else BAG_WARNING]
+    warnings = [*outcome.warnings, *STANDARD_WARNINGS]
+    if inbound is not None:
+        warnings.append(ROUND_TRIP_WARNING)
+    warnings.append(CABIN_BAG_WARNING if outcome.params.cabin_bag else BAG_WARNING)
     return SearchResult(
         currency=currency,
         lowest_round_trip=(
@@ -953,7 +957,7 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         )
         text = (
             f'Search "{job.id}" started: {",".join(started.origin_airports)} → {",".join(started.destination_airports)}, '
-            f"{len(started.depart_dates)} outbound dates, {len(started.return_dates)} return dates, "
+            f"dates: {len(started.depart_dates)} outbound, {len(started.return_dates)} return; "
             f"{started.hub_count} possible hubs, limit of {started.request_limit} requests to Google.\n"
             f"Next step: {started.next_step}"
         )
@@ -1074,6 +1078,7 @@ def main(argv: list[str] | None = None) -> int:
         currency=currency,
         cache_file=args.cache_file,
     )
+    logging.getLogger("primp").setLevel(logging.WARNING)  # Do not write a log line for each request to Google.
     searches = Searches(settings)
     server = build_server(searches)
     try:

@@ -220,6 +220,7 @@ def test_one_way_search_and_cabin_bag(tmp_path):
     assert r["return"] is None and r["lowest_round_trip"] is None and r["date_pairs"] == []
     assert [o["price"] for o in r["outbound"]] == [242] and r["query"]["cabin_bag"] is True
     assert any("cabin suitcase" in w for w in r["warnings"])
+    assert not any("round trip" in w for w in r["warnings"])  # Only for a return trip.
 
 
 def test_input_errors_tell_the_model_what_to_do(tmp_path):

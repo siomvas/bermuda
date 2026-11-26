@@ -8,6 +8,8 @@ The bundle contains:
 
 * ``manifest.json``: the name, the description, the tools and the settings (``user_config``).
 * ``pyproject.toml`` and ``uv.lock``: the dependency on ``bermuda[mcp]``, with the tested versions.
+* ``.python-version``: the Python version that uv installs. Without it, uv can select a new Python
+  version that the CI does not test.
 * ``wheels/bermuda-<version>-py3-none-any.whl``: Bermuda. Thus the bundle does not need the repository.
 * ``server/main.py``: it starts ``bermuda.mcp_server``.
 * ``icon.png``, ``README.md`` and ``LICENSE``.
@@ -39,6 +41,7 @@ from bermuda import __version__
 from bermuda.mcp_server import DEFAULT_MAX_REQUESTS, HIGHEST_MAX_REQUESTS, LOWEST_MAX_REQUESTS, build_server
 
 ROOT = Path(__file__).resolve().parent.parent
+BUNDLE_PYTHON = "3.13"  # The CI tests this version. Most compiled dependencies have wheels for it.
 REPO = "https://github.com/siomvas/bermuda"
 
 LONG_DESCRIPTION = """\
@@ -151,7 +154,7 @@ bermuda = {{ path = "wheels/{wheel}" }}
 """
 
 
-def icon_png(size: int = 256) -> bytes:
+def icon_png(size: int = 512) -> bytes:
     """Return a simple icon: a white triangle on a blue square with round corners."""
     blue, white = (11, 95, 165), (255, 255, 255)
     corner = size * 0.18
@@ -230,6 +233,7 @@ def main() -> int:
         json.dumps(manifest(wheel), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     (stage / "pyproject.toml").write_text(bundle_pyproject(wheel), encoding="utf-8")
+    (stage / ".python-version").write_text(BUNDLE_PYTHON + "\n", encoding="utf-8")
     (stage / "server" / "main.py").write_text(SERVER_MAIN, encoding="utf-8")
     (stage / "README.md").write_text(BUNDLE_README, encoding="utf-8")
     (stage / "icon.png").write_bytes(icon_png())
