@@ -4,6 +4,27 @@ This file shows the important changes to Bermuda.
 It uses the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **One search at a time on the computer.** The command line, the GUI and the MCP server use the
+  same lock file (`~/.cache/bermuda/search.lock`). Only the search that has the lock sends requests
+  to Google. Before this change, two programs could send requests at the same time, and a rate
+  limit was more probable. A search takes the lock before its first request to Google. A search
+  that reads only the cache, the estimate and `--plan` do not need the lock. If a program stops,
+  the operating system releases its lock. Thus a lock from a program that stopped does not block a search.
+  - If a different program has the lock, the message gives that program, its process ID and its start time.
+  - The command line does not wait: it stops with exit code 75.
+  - The GUI does not start the search. `/api/search` replies with HTTP 409.
+  - The MCP tool `start_search` tells the agent to wait 2 minutes and then to try again.
+    `get_search` has the new error code `busy`.
+
+### Changed
+
+- In the GUI and in the MCP server, a new search that replaces a running search now waits until
+  the old search stops (a maximum of 45 seconds). Then it starts.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added
@@ -116,6 +137,7 @@ This is the first open-source version.
 - Searches with one ticket and one connection at the hub.
 - A cache for the Google Flights pages. Each page stays in the cache for 6 hours.
 
+[Unreleased]: https://github.com/siomvas/bermuda/compare/v2.0...HEAD
 [2.0.0]: https://github.com/siomvas/bermuda/compare/v1.2...v2.0
 [1.2.0]: https://github.com/siomvas/bermuda/compare/v1.1...v1.2
 [1.1.0]: https://github.com/siomvas/bermuda/compare/v1.0...v1.1

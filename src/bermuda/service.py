@@ -1,4 +1,4 @@
-"""Run one full search. The CLI and the GUI use this module."""
+"""Run one full search. The CLI, the GUI and the MCP server use this module."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .costs import CostError, CostSettings, check_currency, cost_warnings, rank
 from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights
 from .models import Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
+from .searchlock import SearchLock
 from .zones import DEFAULT_MIN_CONNECTION, DEFAULT_ZONE, ZoneError, get_zone
 
 
@@ -287,11 +288,15 @@ def run_search(
     backend: SearchBackend | GoogleFlights | None = None,
     plan: Plan | None = None,
     cache: PageCache | None = None,
+    lock: bool = True,
 ) -> SearchOutcome:
     """Read the flights from Google or from the cache, and make the options.
 
     ``cache``: use this cache, and do not close it. The estimate uses this to read the cache without a change.
-    Raises RateLimited, ConsentRequired or Cancelled.
+    ``lock``: take the search lock before the first request to Google, and keep it until the requests end
+    (see the module searchlock). A search that reads only the cache does not take the lock. The estimate
+    sets False, because it sends no requests to Google.
+    Raises RateLimited, ConsentRequired, Cancelled or SearchBusy.
     """
     plan = plan or resolve(params)
     reporter = reporter or NullReporter()
@@ -312,7 +317,14 @@ def run_search(
     )
     out_times, back_times = time_limits(params)
     rules = search_rules(params, plan)
-    fetcher = LegFetcher(backend, cache, workers=params.workers, reporter=reporter)
+    search_lock = SearchLock() if lock else None
+    fetcher = LegFetcher(
+        backend,
+        cache,
+        workers=params.workers,
+        reporter=reporter,
+        before_request=search_lock.acquire if search_lock else None,
+    )
     try:
         outbound_result = search_direction(
             fetcher,
@@ -345,6 +357,8 @@ def run_search(
             else None
         )
     finally:
+        if search_lock is not None:
+            search_lock.release()
         if own_cache:
             cache.close()
 
