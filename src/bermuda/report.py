@@ -14,7 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .airports import CITY_GROUPS, city_name, place_label
-from .combine import Pairing, cheapest_by, date_matrix, distinct, lowest_total
+from .combine import Pairing, SameAirports, cheapest_by, date_matrix, distinct, lowest_total
 from .models import Option, Segment
 
 SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
@@ -105,15 +105,15 @@ def options_table(title: str, options: Sequence[Option], currency: str, top: int
 
 
 def hub_table(
-    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same_airport: bool = False
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same: SameAirports | None = None
 ) -> Table:
     best_out = cheapest_by(outbound, lambda o: o.hub_city)
     best_in = cheapest_by(inbound, lambda o: o.hub_city)
     both = {h: best_out[h].price + best_in[h].price for h in best_out if h in best_in}
-    if same_airport:  # The two lowest prices can use different airports. Pair only the options with the same airports.
+    if same:  # The two lowest prices can use different airports. Pair only the options that obey the rule.
         for h in list(both):
             outs, ins = [o for o in outbound if o.hub_city == h], [i for i in inbound if i.hub_city == h]
-            total = lowest_total(outs, ins, same_airport=True)
+            total = lowest_total(outs, ins, same)
             if total is None:
                 del both[h]
             else:
@@ -143,9 +143,9 @@ def _hub_sort(o: Option | None, i: Option | None, both: int | None) -> tuple[int
 
 
 def matrix_table(
-    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same_airport: bool = False
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, same: SameAirports | None = None
 ) -> Table | None:
-    matrix = date_matrix(outbound, inbound, same_airport)
+    matrix = date_matrix(outbound, inbound, same)
     if not matrix:
         return None
     out_days = sorted({k[0] for k in matrix})
@@ -189,8 +189,10 @@ def _end_label(inbound: Sequence[Option]) -> str:
     return inbound[0].segments[0].origin if inbound else "destination"
 
 
-def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option], same_airport: bool = False) -> Pairing | None:
-    matrix = date_matrix(outbound, inbound, same_airport)
+def best_pairing(
+    outbound: Sequence[Option], inbound: Sequence[Option], same: SameAirports | None = None
+) -> Pairing | None:
+    matrix = date_matrix(outbound, inbound, same)
     return min(matrix.values(), key=lambda p: p.price) if matrix else None
 
 
@@ -232,7 +234,7 @@ def print_report(
     currency: str,
     top: int,
     all_rows: bool = False,
-    same_airport: bool = False,
+    same: SameAirports | None = None,
 ) -> None:
     for name, options in (("Outbound", outbound), ("Return", inbound)):
         if options is None:
@@ -242,12 +244,12 @@ def print_report(
         console.print(options_table(_listing_title(name, shown, len(options), top, not all_rows), shown, currency, top))
     if outbound and inbound:
         console.print()
-        console.print(hub_table(outbound, inbound, currency, same_airport))
-        matrix = matrix_table(outbound, inbound, currency, same_airport)
+        console.print(hub_table(outbound, inbound, currency, same))
+        matrix = matrix_table(outbound, inbound, currency, same)
         if matrix is not None:
             console.print()
             console.print(matrix)
-        best = best_pairing(outbound, inbound, same_airport)
+        best = best_pairing(outbound, inbound, same)
         if best:
             console.print()
             console.print(f"[bold]Lowest-price round trip: [green]{money(best.price, currency)}[/green][/bold]")
@@ -312,9 +314,9 @@ def json_document(
     outbound: Sequence[Option],
     inbound: Sequence[Option],
     currency: str,
-    same_airport: bool = False,
+    same: SameAirports | None = None,
 ) -> dict[str, Any]:
-    best = best_pairing(outbound, inbound, same_airport)
+    best = best_pairing(outbound, inbound, same)
     return {
         "query": query,
         "cheapest_round_trip": (
@@ -339,6 +341,6 @@ def write_json(
     outbound: Sequence[Option],
     inbound: Sequence[Option],
     currency: str,
-    same_airport: bool = False,
+    same: SameAirports | None = None,
 ) -> None:
-    path.write_text(json.dumps(json_document(query, outbound, inbound, currency, same_airport), indent=2))
+    path.write_text(json.dumps(json_document(query, outbound, inbound, currency, same), indent=2))

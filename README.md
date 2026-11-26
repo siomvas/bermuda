@@ -41,8 +41,8 @@ By default, Bermuda uses only hubs in the Schengen area. You can change this:
 
 ## Destinations and open-jaw trips
 
-The destination (`--to`, or the second field of **Route** in the GUI) accepts these codes.
-Put commas between the codes.
+The home airports (`--from`) and the destination (`--to`) accept these codes. In the GUI, the two
+fields of **Route** accept the same codes. Put commas between the codes.
 
 - An airport code, for example `SKG`.
 - A list of airports, for example `SKG,ATH`.
@@ -65,9 +65,12 @@ the return trip are always separate tickets. Thus the price of a round trip is t
 directions. The same rule applies to the home airports. With `--from LON`, you can leave from
 LGW and come back to STN.
 
-To use the same airports for the return, use `--same-airport`. In the GUI, select
-**Return between the same airports**. The return then leaves from the airport where you land.
-It lands at the airport where you leave home.
+You can set a rule for each end of the trip:
+
+- `--same-dest-airport` (in the GUI: **Return from the same destination airport**): the return
+  leaves from the airport where you land.
+- `--same-home-airport` (in the GUI: **Return to the same home airport**): the return lands at
+  the airport where you leave home.
 
 When the airports of a round trip are different, the results show it:
 
@@ -83,10 +86,11 @@ When the airports of a round trip are different, the results show it:
 **Hubs:** Bermuda does not use hubs in the country of each destination airport. For example, for
 `--to SKG,LCA`, Bermuda uses no hubs in Greece or Cyprus. Bermuda never uses a destination airport as a hub.
 
-**The number of requests:** A query to Google can have a maximum of 10 airports on each side.
+**The number of requests:** A query to Google can have a maximum of 10 airports on each side
+(home and destination).
 Bermuda divides a longer list into groups of 10 airports or fewer. Thus a search to the 18
 airports in Greece sends approximately 2 times the requests of a search to one airport. Bermuda
-shows the number of destination airports. It shows a warning when the list has more than 10 airports.
+shows the number of home airports and destination airports. It shows a warning when a list has more than 10 airports.
 
 ## Install
 
@@ -134,11 +138,11 @@ Other computers cannot connect to it.
 
 - Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
 - For a return trip, set the two date ranges. For a one-way trip, clear **Return trip**.
-- **Route:** the destination field accepts airports, a city code or a country code (see
-  [Destinations and open-jaw trips](#destinations-and-open-jaw-trips)). Under the field, the
-  GUI shows the number of destination airports. It shows a warning for a large list.
-- **Return between the same airports** makes the return leave from the airport where you land.
-  If you clear it (the default), the return can use a different airport.
+- **Route:** the two fields accept airports, a city code or a country code (see
+  [Destinations and open-jaw trips](#destinations-and-open-jaw-trips)). Under the fields, the
+  GUI shows the number of airports. It shows a warning for a large list.
+- **Return from the same destination airport** and **Return to the same home airport** set
+  the rule for each end. If you clear them (the default), the return can use a different airport.
 - **Hubs:**
   - **Schengen hubs only** is selected by default.
   - **Only these hubs** limits the search to some airports or countries, for example `DE, AT, MIL`.
@@ -185,6 +189,7 @@ bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
 ```
 
 - `--from LON` includes the six London airports (LHR, LGW, STN, LTN, LCY, SEN). This is the default.
+  `--from` accepts the same codes as `--to`, for example `--from GR`.
 - `--to SKG` is the destination. You can also use a list (`SKG,ATH`), a metropolitan-area code
   (`MIL`) or a country code (`GR`). See [Destinations and open-jaw trips](#destinations-and-open-jaw-trips).
 - `--depart` is the range of dates to leave home. `--return` is the range of dates to leave the destination.
@@ -241,7 +246,8 @@ In terminals that support links, each flight number is a link to the Google Flig
 | Option | Function |
 |---|---|
 | `--via DE,AT,MUC,MIL` | Search only these hubs. You can use country codes, airport codes and metropolitan-area codes. The default is approximately 130 Schengen airports. To see them, use `--list-hubs`. |
-| `--same-airport` | The return leaves from the airport where the outbound trip landed, and lands at the airport where the outbound trip started. By default, the airports can be different (an open-jaw trip). |
+| `--same-dest-airport` | The return leaves from the airport where the outbound trip landed. By default, it can leave from a different destination airport (an open-jaw trip). |
+| `--same-home-airport` | The return lands at the airport where the outbound trip started. By default, it can land at a different home airport. |
 | `--exclude IT,BVA` | Do not use these hubs. This option applies after `--via`, in the two hub modes. Bermuda does not use the country of the destination, except with `--allow-dest-country`. |
 | `--any-hub` | Do not limit the hubs to the Schengen area. Without `--via`, Bermuda searches the Schengen table and approximately 20 hubs out of the Schengen area (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO and more). With `--via`, you can use all airport codes and country codes, for example `--any-hub --via TR,BEG,DE`. |
 | `--allow-dest-country` | Also use hubs in the country of the destination, for example ATH for SKG. Bermuda never uses the destination airport as a hub. |
@@ -277,7 +283,7 @@ remove some queries that follow. Thus, if you make a limit wider, Bermuda can re
    obey the land-by dates and the flight times.
    The outbound trip and the return trip are separate tickets. Thus, for a pair of dates, the best
    round trip is the lowest-price outbound option and the lowest-price return option.
-   With `--same-airport`, the two options must also use the same airports.
+   With `--same-dest-airport` or `--same-home-airport`, the two options must also use the same airport at that end.
 
 A full search for Christmas (8 outbound days × 9 return days × stays of 0 to 2 days × all London
 airports × 130 hubs) sent 371 requests and took approximately 7 minutes. A new search uses the cache.

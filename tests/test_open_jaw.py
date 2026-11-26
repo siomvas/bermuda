@@ -1,10 +1,10 @@
-"""Flexible destinations (lists, city codes, country codes) and open-jaw round trips."""
+"""Flexible home and destination airports (lists, city codes, country codes) and open-jaw round trips."""
 
 import csv
 import json
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 from test_cli import FLIGHTS
@@ -12,23 +12,24 @@ from test_gui import request
 
 from bermuda import cli, service
 from bermuda.airports import (
-    DESTINATION_ONLY_AIRPORTS,
     HUB_AIRPORTS,
     KNOWN_AIRPORTS,
+    NON_HUB_AIRPORTS,
     city_name,
     country_of,
-    expand_destinations,
+    expand_airports,
     resolve_hubs,
 )
-from bermuda.combine import Pairing, Rules, build_options, cheapest_by, date_matrix, lowest_total, same_ends
+from bermuda.combine import Pairing, SameAirports, cheapest_by, date_matrix, lowest_total
 from bermuda.gui import App, default_form, make_server, params_from_json
 from bermuda.report import best_pairing, different_airports, json_document
-from bermuda.search import DirectionResult, LegFetcher, search_direction
-from bermuda.service import InvalidSearch, SearchParams, destination_note, resolve, run_search
+from bermuda.search import LegFetcher, search_direction
+from bermuda.service import InvalidSearch, SearchParams, airport_list_note, resolve, run_search
 from helpers import leg
 from test_search import FakeBackend
 
 GREECE = [code for code, (_, cc) in KNOWN_AIRPORTS.items() if cc == "GR"]
+DEST, HOME, BOTH = SameAirports(dest=True), SameAirports(home=True), SameAirports(dest=True, home=True)
 
 # Fly into SKG or ATH through VIE. Fly home from SKG or ATH through BGY.
 OPEN_JAW_FLIGHTS = [
@@ -60,28 +61,28 @@ def _params(tmp_path, **kw):
     return SearchParams(**(base | kw))
 
 
-# ----------------------------------------------------------------- the --to text
+# ----------------------------------------------------------------- the --from and --to text
 
 
-def test_destination_codes_by_length():
-    assert expand_destinations("SKG") == ["SKG"]
-    assert expand_destinations("skg, ath,SKG") == ["SKG", "ATH"]
-    assert expand_destinations("MIL") == ["MXP", "LIN", "BGY"]  # 3 letters in the metro table: a city.
-    greece = expand_destinations("GR")  # 2 letters: a country.
+def test_airport_codes_by_length():
+    assert expand_airports("SKG") == ["SKG"]
+    assert expand_airports("skg, ath,SKG") == ["SKG", "ATH"]
+    assert expand_airports("MIL") == ["MXP", "LIN", "BGY"]  # 3 letters in the metro table: a city.
+    greece = expand_airports("GR")  # 2 letters: a country.
     assert greece == GREECE and greece[:2] == ["ATH", "SKG"]
     assert {"JMK", "JTR", "ZTH", "CFU", "HER"} <= set(greece)
-    assert expand_destinations("SKG, GR") == ["SKG", *[a for a in GREECE if a != "SKG"]]
-    assert expand_destinations("CY") == ["LCA", "PFO"]
-    assert expand_destinations("XYZ") == ["XYZ"]  # Bermuda uses an unknown airport code as you give it.
+    assert expand_airports("SKG, GR") == ["SKG", *[a for a in GREECE if a != "SKG"]]
+    assert expand_airports("CY") == ["LCA", "PFO"]
+    assert expand_airports("XYZ") == ["XYZ"]  # Bermuda uses an unknown airport code as you give it.
     with pytest.raises(ValueError, match="knows no airports in GB"):
-        expand_destinations("GB")
+        expand_airports("GB")
 
 
-def test_destination_only_airports_are_never_hubs():
-    assert not set(DESTINATION_ONLY_AIRPORTS) & set(HUB_AIRPORTS)
-    assert {cc for _, cc in DESTINATION_ONLY_AIRPORTS.values()} == {"GR"}
+def test_non_hub_airports_are_never_hubs():
+    assert not set(NON_HUB_AIRPORTS) & set(HUB_AIRPORTS)
+    assert {cc for _, cc in NON_HUB_AIRPORTS.values()} == {"GR"}
     assert country_of("JMK") == "GR" and city_name("JTR") == "Santorini"
-    assert not set(DESTINATION_ONLY_AIRPORTS) & set(resolve_hubs(None, set(), set(), any_hub=True))
+    assert not set(NON_HUB_AIRPORTS) & set(resolve_hubs(None, set(), set(), any_hub=True))
 
 
 def test_resolve_uses_every_destination_country():
@@ -101,11 +102,21 @@ def test_resolve_uses_every_destination_country():
         resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, dest="GB"))
 
 
-def test_destination_note_for_large_lists():
-    assert destination_note(["SKG"]) is None
-    assert destination_note(GREECE[:10]) is None
-    note = destination_note(GREECE)
-    assert note and f"{len(GREECE)} airports" in note and "approximately 2 times" in note
+def test_from_accepts_the_same_codes():
+    plan = resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="GR", dest="LON"))
+    assert plan.origins == GREECE and plan.dests == ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]
+    assert not set(GREECE) & set(plan.hubs)  # Bermuda never uses a home airport as a hub.
+    assert resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="SKG,ATH")).origins == ["SKG", "ATH"]
+    with pytest.raises(InvalidSearch, match="knows no airports in GB"):
+        resolve(SearchParams(depart=(date(2026, 12, 19),) * 2, origin="GB"))
+
+
+def test_airport_list_note_for_large_lists():
+    assert airport_list_note("destination", ["SKG"]) is None
+    assert airport_list_note("destination", GREECE[:10]) is None
+    note = airport_list_note("destination", GREECE)
+    assert note and f"The destination list has {len(GREECE)} airports" in note and "approximately 2 times" in note
+    assert airport_list_note("home", GREECE).startswith("The home list has")
 
 
 def test_queries_obey_the_airport_limit_for_many_destinations():
@@ -141,49 +152,43 @@ def test_open_jaw_by_default_and_same_airport_on_request(tmp_path):
     assert best.airports == {"leave_home": "STN", "land_at": "SKG", "return_from": "ATH", "land_back_at": "STN"}
     assert different_airports(best) == ["you land at SKG, and the return leaves from ATH"]
 
-    best = best_pairing(outcome.outbound, outcome.inbound, same_airport=True)
+    best = best_pairing(outcome.outbound, outcome.inbound, DEST)
     assert best.price == 160 and not best.open_jaw  # ATH in both directions.
     assert best.airports["land_at"] == best.airports["return_from"] == "ATH"
     assert different_airports(best) == []
+    assert best_pairing(outcome.outbound, outcome.inbound, HOME).price == 140  # One home airport: no effect.
     assert lowest_total(outcome.outbound, outcome.inbound) == 140
-    assert lowest_total(outcome.outbound, outcome.inbound, same_airport=True) == 160
+    assert lowest_total(outcome.outbound, outcome.inbound, DEST) == 160
 
 
-def test_same_airport_applies_to_the_home_side_too():
-    rules = Rules(stay_min=0, stay_max=1, min_connection=timedelta(minutes=150), airport_change_buffer=None)
-    out = build_options(
-        DirectionResult(
-            "outbound",
-            [leg("STN", "VIE", "2026-12-19 08:00", "2026-12-19 11:00", 50)],
-            [leg("VIE", "SKG", "2026-12-19 15:00", "2026-12-19 18:00", 40)],
-            [],
-        ),
-        [date(2026, 12, 19)],
-        rules,
-    )
-    back = build_options(
-        DirectionResult(
-            "return",
-            [leg("SKG", "BGY", "2027-01-09 09:00", "2027-01-09 11:00", 70)],
-            [
-                leg("BGY", "LGW", "2027-01-09 15:00", "2027-01-09 16:00", 10),
-                leg("BGY", "STN", "2027-01-09 17:00", "2027-01-09 18:00", 30),
-            ],
-            [],
-        ),
-        [date(2027, 1, 9)],
-        rules,
-    )
-    pair = best_pairing(out, back)
-    assert (pair.price, pair.airports["land_back_at"], pair.open_jaw) == (170, "LGW", True)
-    assert different_airports(pair) == ["you leave from STN, and the return lands at LGW"]
-    pair = best_pairing(out, back, same_airport=True)
-    assert (pair.price, pair.airports["land_back_at"], pair.open_jaw) == (190, "STN", False)
-    assert same_ends(pair.outbound, pair.inbound)
+def test_the_two_ends_have_separate_rules(tmp_path):
+    flights = [*OPEN_JAW_FLIGHTS, leg("BGY", "LGW", "2027-01-09 15:00", "2027-01-09 16:00", 10, "FR 7")]
+    outcome = run_search(_params(tmp_path, origin="STN,LGW"), backend=_backend(flights))
+    out, back = outcome.outbound, outcome.inbound
+    assert sorted((i.start, i.end, i.price) for i in back) == [
+        ("ATH", "LGW", 30), ("ATH", "STN", 50), ("SKG", "LGW", 80), ("SKG", "STN", 100),
+    ]  # fmt: skip
+
+    def trip(same):
+        pair = best_pairing(out, back, same)
+        a = pair.airports
+        return pair.price, a["leave_home"], a["land_at"], a["return_from"], a["land_back_at"]
+
+    assert trip(None) == (120, "STN", "SKG", "ATH", "LGW")  # Different airports at the two ends.
+    assert trip(DEST) == (140, "STN", "ATH", "ATH", "LGW")  # The same destination airport only.
+    assert trip(HOME) == (140, "STN", "SKG", "ATH", "STN")  # The same home airport only.
+    assert trip(BOTH) == (160, "STN", "ATH", "ATH", "STN")
+    assert different_airports(best_pairing(out, back)) == [
+        "you land at SKG, and the return leaves from ATH",
+        "you leave from STN, and the return lands at LGW",
+    ]
+    assert different_airports(best_pairing(out, back, HOME)) == ["you land at SKG, and the return leaves from ATH"]
+    assert [lowest_total(out, back, same) for same in (None, DEST, HOME, BOTH)] == [120, 140, 140, 160]
+    assert not SameAirports() and DEST and HOME
 
 
 def _old_date_matrix(outbound, inbound):
-    """The pairing of Bermuda 1.2, before open-jaw trips and --same-airport."""
+    """The pairing of Bermuda 1.2, before the rules for the same airports."""
     best_out = cheapest_by(outbound, lambda o: o.travel_date)
     best_in = cheapest_by(inbound, lambda o: o.travel_date)
     return {
@@ -216,10 +221,11 @@ def test_one_destination_airport_gives_the_same_results(tmp_path, monkeypatch, c
     assert best_pairing(out, back) == min(_old_date_matrix(out, back).values(), key=lambda p: p.price)
     assert lowest_total(out, back) == out[0].price + back[0].price
 
-    # From one airport to one airport, --same-airport changes nothing.
+    # From one airport to one airport, the rules for the same airports change nothing.
     stn_out = [o for o in out if o.start == "STN"]
     stn_back = [i for i in back if i.end == "STN"]
-    assert date_matrix(stn_out, stn_back, same_airport=True) == _old_date_matrix(stn_out, stn_back)
+    for same in (DEST, HOME, BOTH):
+        assert date_matrix(stn_out, stn_back, same) == _old_date_matrix(stn_out, stn_back)
 
     # The CLI shows no extra lines for one destination airport.
     monkeypatch.setattr(service, "GoogleFlights", lambda **kw: _backend(flights))
@@ -241,7 +247,8 @@ def test_cli_open_jaw_output_and_exports(tmp_path, monkeypatch, capsys):
             "--stay", "0-1", "--via", "VIE,BGY", "--cache-file", str(tmp_path / "c.sqlite3")]  # fmt: skip
     assert cli.main([*args, "--csv", str(out_csv), "--json", str(out_json)]) == 0
     printed = capsys.readouterr().out
-    assert "2 destination airports · the return can leave from a different airport" in printed
+    assert "2 destination airports · the return can leave from a different one" in printed
+    assert "home airports" not in printed  # One home airport.
     assert "Lowest-price round trip: £140" in printed
     assert "Different airports: you land at SKG, and the return leaves from ATH." in printed
     assert "under each price" in printed
@@ -258,14 +265,33 @@ def test_cli_open_jaw_output_and_exports(tmp_path, monkeypatch, capsys):
     assert trip["total"] == 140 and trip["open_jaw"] is True
     assert (trip["airports"]["land_at"], trip["airports"]["return_from"]) == ("SKG", "ATH")
     assert (trip["outbound"]["to"], trip["return"]["from"]) == ("SKG", "ATH")
-    assert doc["query"]["to"] == ["SKG", "ATH"] and doc["query"]["same_airport"] is False
+    assert doc["query"]["to"] == ["SKG", "ATH"]
+    assert doc["query"]["same_dest_airport"] is False and doc["query"]["same_home_airport"] is False
 
-    assert cli.main([*args, "--same-airport", "--json", str(out_json)]) == 0
+    assert cli.main([*args, "--same-dest-airport", "--json", str(out_json)]) == 0
     printed = capsys.readouterr().out
     assert "the return leaves from the arrival airport" in printed
     assert "Lowest-price round trip: £160" in printed and "Different airports" not in printed
     doc = json.loads(out_json.read_text())
-    assert doc["cheapest_round_trip"]["open_jaw"] is False and doc["query"]["same_airport"] is True
+    assert doc["cheapest_round_trip"]["open_jaw"] is False and doc["query"]["same_dest_airport"] is True
+
+
+def test_cli_same_home_airport(tmp_path, monkeypatch, capsys):
+    flights = [*OPEN_JAW_FLIGHTS, leg("BGY", "LGW", "2027-01-09 15:00", "2027-01-09 16:00", 10, "FR 7")]
+    monkeypatch.setattr(service, "GoogleFlights", lambda **kw: _backend(flights))
+    args = ["--from", "STN,LGW", "--to", "SKG,ATH", "--depart", "2026-12-19", "--return", "2027-01-09",
+            "--stay", "0-1", "--via", "VIE,BGY", "--cache-file", str(tmp_path / "c.sqlite3")]  # fmt: skip
+    assert cli.main(args) == 0
+    printed = capsys.readouterr().out
+    assert "2 home airports · the return can land at a different one" in printed
+    assert "Lowest-price round trip: £120" in printed
+    assert "Different airports: you leave from STN, and the return lands at LGW." in printed
+
+    assert cli.main([*args, "--same-home-airport"]) == 0
+    printed = capsys.readouterr().out
+    assert "2 home airports · the return lands at the start airport" in printed
+    assert "Lowest-price round trip: £140" in printed
+    assert "the return leaves from ATH" in printed and "the return lands at LGW" not in printed
 
 
 def test_cli_country_code_and_warning(tmp_path, monkeypatch, capsys):
@@ -280,6 +306,12 @@ def test_cli_country_code_and_warning(tmp_path, monkeypatch, capsys):
     assert cli.main(args) == 0
     printed = " ".join(capsys.readouterr().out.split())  # Rich can wrap the long lines.
     assert f"{len(GREECE)} destination airports" in printed and "approximately 2 times the requests" in printed
+
+    args = ["--from", "GR", "--to", "STN", "--depart", "2026-12-19", "--via", "VIE",
+            "--cache-file", str(tmp_path / "c.sqlite3")]  # fmt: skip
+    assert cli.main(args) == 0
+    printed = " ".join(capsys.readouterr().out.split())
+    assert f"{len(GREECE)} home airports" in printed and f"The home list has {len(GREECE)} airports" in printed
 
 
 def test_json_document_without_a_round_trip():
@@ -318,35 +350,43 @@ def _job(srv, form):
     return job, data["result"]
 
 
-def test_gui_form_has_the_same_airport_option(server):
-    assert default_form()["same_airport"] is False
-    assert params_from_json(FORM).same_airport is False
-    assert params_from_json({**FORM, "same_airport": True}).same_airport is True
+def test_gui_form_has_the_same_airport_options(server):
+    form = default_form()
+    assert form["same_dest_airport"] is False and form["same_home_airport"] is False
+    params = params_from_json(FORM)
+    assert params.same_dest_airport is False and params.same_home_airport is False
+    params = params_from_json({**FORM, "same_dest_airport": True})
+    assert params.same_dest_airport is True and params.same_home_airport is False
+    assert params_from_json({**FORM, "same_home_airport": True}).same_home_airport is True
     page = request(server, "GET", "/")[2].decode()
-    assert 'name="same_airport"' in page and 'id="dest-info"' in page and 'id: "dest"' in page
+    for marker in ('name="same_dest_airport"', 'name="same_home_airport"', 'id="route-info"', 'id: "dest"'):
+        assert marker in page
 
 
-def test_gui_destinations_endpoint(server):
-    status, _, body = request(server, "GET", "/api/destinations?to=GR")
+def test_gui_airports_endpoint(server):
+    status, _, body = request(server, "GET", "/api/airports?to=GR")
     data = json.loads(body)
     assert status == 200 and data["airports"] == GREECE and data["countries"] == {"GR": "Greece"}
-    assert data["names"]["JMK"] == "Mykonos" and "2 times" in data["warning"]
-    data = json.loads(request(server, "GET", "/api/destinations?to=skg,%20ath")[2])
+    assert data["names"]["JMK"] == "Mykonos" and data["warning"].startswith("The destination list")
+    assert json.loads(request(server, "GET", "/api/airports?from=GR")[2])["warning"].startswith("The home list")
+    data = json.loads(request(server, "GET", "/api/airports?from=LON")[2])
+    assert data["airports"] == ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"] and data["warning"] is None
+    data = json.loads(request(server, "GET", "/api/airports?to=skg,%20ath")[2])
     assert data["airports"] == ["SKG", "ATH"] and data["warning"] is None
-    for bad in ("GB", "SKG%3B"):
-        status, _, body = request(server, "GET", f"/api/destinations?to={bad}")
+    for bad in ("to=GB", "to=SKG%3B", "from=GB"):
+        status, _, body = request(server, "GET", f"/api/airports?{bad}")
         assert status == 400 and json.loads(body)["error"]
 
 
 def test_gui_search_and_exports_show_the_airports(server):
     job, result = _job(server, FORM)
-    assert result["query"]["to"] == ["SKG", "ATH"] and result["query"]["same_airport"] is False
+    assert result["query"]["to"] == ["SKG", "ATH"] and result["query"]["same_dest_airport"] is False
     assert result["airports"]["ATH"] == "Athens"
     doc = json.loads(request(server, "GET", f"/api/job/{job}/trips.json")[2])
     assert doc["cheapest_round_trip"]["total"] == 140 and doc["cheapest_round_trip"]["open_jaw"]
 
-    job, result = _job(server, {**FORM, "same_airport": True})
-    assert result["query"]["same_airport"] is True
+    job, result = _job(server, {**FORM, "same_dest_airport": True})
+    assert result["query"]["same_dest_airport"] is True and result["query"]["same_home_airport"] is False
     doc = json.loads(request(server, "GET", f"/api/job/{job}/trips.json")[2])
     assert doc["cheapest_round_trip"]["total"] == 160 and not doc["cheapest_round_trip"]["open_jaw"]
     rows = list(csv.DictReader(request(server, "GET", f"/api/job/{job}/trips.csv")[2].decode().splitlines()))

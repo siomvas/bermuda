@@ -37,7 +37,7 @@ from .airports import (
     SCHENGEN_AIRPORTS,
     city_name,
     country_of,
-    expand_destinations,
+    expand_airports,
 )
 from .dates import DateRangeError, parse_time
 from .google import Cancelled, ConsentRequired, RateLimited
@@ -48,10 +48,11 @@ from .service import (
     Plan,
     SearchOutcome,
     SearchParams,
-    destination_note,
+    airport_list_note,
     make_backend,
     resolve,
     run_search,
+    same_airports,
 )
 
 MAX_BODY = 64 * 1024
@@ -268,7 +269,8 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         ret=ret,  # type: ignore[arg-type]
         origin=_text(d.get("origin"), "LON") or "LON",
         dest=_text(d.get("dest"), "SKG") or "SKG",
-        same_airport=bool(d.get("same_airport", False)),
+        same_dest_airport=bool(d.get("same_dest_airport", False)),
+        same_home_airport=bool(d.get("same_home_airport", False)),
         stay=(
             _int(d.get("stay_min"), "Days at the hub (minimum)", 0, 0, 14),
             _int(d.get("stay_max"), "Days at the hub (maximum)", 2, 0, 14),
@@ -359,10 +361,13 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
     }
 
 
-def destinations(spec: str) -> dict[str, Any]:
-    """Return the airports for the destination field of the form, with their countries and a warning."""
+def airport_list(spec: str, name: str) -> dict[str, Any]:
+    """Return the airports for the From field or the To field, with their countries and a warning.
+
+    ``name`` is "home" or "destination".
+    """
     try:
-        airports = expand_destinations(_text(spec))
+        airports = expand_airports(_text(spec))
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     countries = sorted({c for c in map(country_of, airports) if c})
@@ -370,7 +375,7 @@ def destinations(spec: str) -> dict[str, Any]:
         "airports": airports,
         "names": {a: city_name(a) for a in airports if a in KNOWN_AIRPORTS},
         "countries": {c: COUNTRY_NAMES.get(c, c) for c in countries},
-        "warning": destination_note(airports),
+        "warning": airport_list_note(name, airports),
     }
 
 
@@ -381,7 +386,8 @@ def default_form(today: date | None = None) -> dict[str, Any]:
     return {
         "origin": "LON",
         "dest": "SKG",
-        "same_airport": False,
+        "same_dest_airport": False,
+        "same_home_airport": False,
         "depart_from": date(year, 12, 15).isoformat(),
         "depart_to": date(year, 12, 22).isoformat(),
         "return_from": date(year + 1, 1, 7).isoformat(),
@@ -467,10 +473,11 @@ class Handler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {"form": default_form(), "hubs": hubs, "countries": COUNTRY_NAMES, "version": __version__},
             )
-        if path == "/api/destinations":
-            spec = parse_qs(urlparse(self.path).query).get("to", [""])[0]
+        if path == "/api/airports":  # ?from=LON or ?to=GR: the airports for one field of the Route.
+            query = parse_qs(urlparse(self.path).query)
+            name = "home" if "from" in query else "destination"
             try:
-                return self._json(HTTPStatus.OK, destinations(spec))
+                return self._json(HTTPStatus.OK, airport_list((query.get("from") or query.get("to") or [""])[0], name))
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
@@ -493,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
                 write_csv(buf, options, o.params.currency)
                 return self._send(HTTPStatus.OK, buf.getvalue().encode(), "text/csv; charset=utf-8", disposition)
             doc = json_document(
-                o.query_summary(), o.outbound, o.inbound or [], o.params.currency, o.params.same_airport
+                o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params)
             )
             return self._send(HTTPStatus.OK, json.dumps(doc, indent=2).encode(), "application/json", disposition)
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})

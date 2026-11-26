@@ -10,9 +10,9 @@ from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .airports import country_of, expand_airports, expand_destinations, non_schengen, resolve_hubs, unknown_hubs
+from .airports import country_of, expand_airports, non_schengen, resolve_hubs, unknown_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
-from .combine import Rules, build_options
+from .combine import Rules, SameAirports, build_options
 from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights
 from .models import Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
@@ -26,9 +26,10 @@ class InvalidSearch(ValueError):
 class SearchParams:
     depart: tuple[date, date]
     ret: tuple[date, date] | None = None
-    origin: str = "LON"
+    origin: str = "LON"  # Airports, metropolitan-area codes and 2-letter country codes, as for dest.
     dest: str = "SKG"  # Airports, metropolitan-area codes and 2-letter country codes.
-    same_airport: bool = False  # The return leaves from the arrival airport and lands at the start airport.
+    same_dest_airport: bool = False  # The return leaves from the airport where the outbound trip landed.
+    same_home_airport: bool = False  # The return lands at the airport where the outbound trip started.
     stay: tuple[int, int] = (0, 2)
     via: str | None = None  # Hubs: airport codes and country codes. None: all Schengen airports.
     exclude: str = ""
@@ -88,7 +89,8 @@ class SearchOutcome:
         return {
             "from": plan.origins,
             "to": plan.dests,
-            "same_airport": p.same_airport,
+            "same_dest_airport": p.same_dest_airport,
+            "same_home_airport": p.same_home_airport,
             "hubs": plan.hubs,
             "excluded_countries": plan.excluded_countries,
             "excluded_airlines": airline_tokens(p.exclude_airlines),
@@ -157,9 +159,9 @@ def resolve(params: SearchParams) -> Plan:
     if hi > 14:
         raise InvalidSearch("Days at the hub: the maximum is 14")
 
-    origins = expand_airports(params.origin)
     try:
-        dests = expand_destinations(params.dest)
+        origins = expand_airports(params.origin)
+        dests = expand_airports(params.dest)
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     if not origins or not dests:
@@ -191,16 +193,24 @@ def resolve(params: SearchParams) -> Plan:
     )
 
 
-def destination_note(dests: Sequence[str]) -> str | None:
-    """Return a warning if the destination list makes the search large. Else, return None."""
-    if len(dests) <= MAX_AIRPORTS_PER_SIDE:
+def airport_list_note(name: str, airports: Sequence[str]) -> str | None:
+    """Return a warning if a list of airports makes the search large. Else, return None.
+
+    ``name`` is "home" or "destination".
+    """
+    if len(airports) <= MAX_AIRPORTS_PER_SIDE:
         return None
-    groups = math.ceil(len(dests) / MAX_AIRPORTS_PER_SIDE)
+    groups = math.ceil(len(airports) / MAX_AIRPORTS_PER_SIDE)
     return (
-        f"The destination list has {len(dests)} airports. A query to Google can have a maximum of "
+        f"The {name} list has {len(airports)} airports. A query to Google can have a maximum of "
         f"{MAX_AIRPORTS_PER_SIDE} airports on each side. Thus the search sends approximately {groups} times "
-        "the requests for one destination. To make the search smaller, use fewer airports."
+        f"the requests for one {name} airport. To make the search smaller, use fewer airports."
     )
+
+
+def same_airports(params: SearchParams) -> SameAirports:
+    """Return the ends of the round trip that must use the same airport in the two directions."""
+    return SameAirports(dest=params.same_dest_airport, home=params.same_home_airport)
 
 
 def time_limits(params: SearchParams) -> tuple[TimeLimits, TimeLimits]:

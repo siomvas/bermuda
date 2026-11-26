@@ -229,10 +229,10 @@ TLV|Tel Aviv|IL
 """
 
 
-# Destination airports that are not in the two hub tables. Bermuda never uses them as hubs.
-# A country code in --to (for example, GR) uses the airports of that country in all tables.
+# Airports that are not in the two hub tables. Bermuda never uses them as hubs.
+# A country code in --from or --to (for example, GR) uses the airports of that country in all tables.
 # Each airport here has international flights, at least in summer.
-_DESTINATION_RAW = """
+_NON_HUB_RAW = """
 JMK|Mykonos|GR
 JTR|Santorini|GR
 KGS|Kos|GR
@@ -259,9 +259,9 @@ SCHENGEN_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_SCHENGEN_RAW)
 NON_SCHENGEN_HUBS: dict[str, tuple[str, str]] = _parse_raw(_NON_SCHENGEN_RAW)
 # All possible hubs, with the Schengen airports first. --any-hub uses this table when there is no --via.
 HUB_AIRPORTS: dict[str, tuple[str, str]] = {**SCHENGEN_AIRPORTS, **NON_SCHENGEN_HUBS}
-DESTINATION_ONLY_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_DESTINATION_RAW)
-# All airports that Bermuda knows, with a city and a country: the hubs first, then the other destinations.
-KNOWN_AIRPORTS: dict[str, tuple[str, str]] = {**HUB_AIRPORTS, **DESTINATION_ONLY_AIRPORTS}
+NON_HUB_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_NON_HUB_RAW)
+# All airports that Bermuda knows, with a city and a country: the hubs first, then the other airports.
+KNOWN_AIRPORTS: dict[str, tuple[str, str]] = {**HUB_AIRPORTS, **NON_HUB_AIRPORTS}
 
 SCHENGEN_COUNTRIES: frozenset[str] = frozenset(
     [
@@ -354,22 +354,12 @@ def city_name(airport: str) -> str:
 
 
 def expand_airports(spec: str) -> list[str]:
-    """Change ``"LON"``, ``"LHR,STN"`` or ``"MIL,FCO"`` into a list of airports. Each airport is in the list one time."""
-    out: list[str] = []
-    for token in _tokens(spec):
-        for code in METRO_CODES.get(token, (token,)):
-            if code not in out:
-                out.append(code)
-    return out
-
-
-def expand_destinations(spec: str) -> list[str]:
-    """Change the --to text into a list of airports. Each airport is in the list one time.
+    """Change the --from or --to text into a list of airports. Each airport is in the list one time.
 
     The rule for each code:
 
     * 2 letters: a country code. ``GR`` gives all airports in Greece that Bermuda knows.
-    * 3 letters: a metropolitan-area code if it is in ``METRO_CODES`` (``MIL``). Else, an airport code.
+    * 3 letters: a metropolitan-area code if it is in ``METRO_CODES`` (``LON``). Else, an airport code.
 
     IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
     Raises ValueError for a country with no known airports.

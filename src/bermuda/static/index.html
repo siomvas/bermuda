@@ -151,7 +151,7 @@ tr.clickable:hover td { background: var(--surface-2); }
 .grid td.sel { outline: 2px solid var(--text); outline-offset: -2px; }
 .grid th:first-child, .grid td:first-child { text-align: left; }
 .foot { color: var(--muted); font-size: 12.5px; }
-#dest-info { display: block; margin-top: 4px; }
+#route-info { display: block; margin-top: 4px; }
 .jaw { color: var(--warn); }
 .summary .jaw { padding: 8px 0 0; border-top: 1px solid var(--border); }
 .grid td.cell .sub { display: block; font-weight: 400; }
@@ -168,22 +168,24 @@ tr.clickable:hover td { background: var(--surface-2); }
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" aria-label="From" placeholder="LON" title="Origin airports or a metropolitan-area code (LON = the six London airports)">
+        <input type="text" name="origin" aria-label="From" placeholder="LON" aria-describedby="route-info"
+          title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
         <span class="sep">→</span>
-        <input type="text" name="dest" aria-label="To" placeholder="SKG" aria-describedby="dest-info"
+        <input type="text" name="dest" aria-label="To" placeholder="SKG" aria-describedby="route-info"
           title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
       </div>
-      <small class="sub" id="dest-info" aria-live="polite"></small>
-      <div class="notice" id="dest-warn" role="status" hidden></div>
+      <small class="sub" id="route-info" aria-live="polite"></small>
+      <div class="notice" id="route-warn" role="status" hidden></div>
       <div class="check-row">
-        <label class="check"><input type="checkbox" name="same_airport" aria-describedby="tip-same-airport"> Return between the same airports</label>
+        <label class="check"><input type="checkbox" name="same_dest_airport" aria-describedby="tip-same-airport"> Return from the same destination airport</label>
         <div class="info"><button type="button" class="info-btn" aria-label="About the return airports" aria-describedby="tip-same-airport"><span aria-hidden="true">i</span></button>
           <div class="tip" role="tooltip" id="tip-same-airport">
-            <p><b>Selected:</b> the return leaves from the airport where you land. It lands at the airport where you leave home.</p>
-            <p><b>Clear:</b> if you search more than one airport at the destination or at home, the return can use a different airport. For example, fly to SKG and fly home from ATH (an open-jaw trip).</p>
-            <p>The outbound trip and the return trip are always separate tickets.</p>
+            <p><b>Return from the same destination airport:</b> the return leaves from the airport where you land. If you clear this box, the return can leave from a different airport. For example, fly to SKG and fly home from ATH (an open-jaw trip).</p>
+            <p><b>Return to the same home airport:</b> the return lands at the airport where you leave home. If you clear this box, you can leave from LGW and come back to STN.</p>
+            <p>Each box has an effect only if you search more than one airport at that end. The outbound trip and the return trip are always separate tickets.</p>
           </div></div>
       </div>
+      <label class="check"><input type="checkbox" name="same_home_airport" aria-describedby="tip-same-airport"> Return to the same home airport</label>
     </fieldset>
     <fieldset>
       <legend>Leave home between</legend>
@@ -353,7 +355,7 @@ function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
   form.elements.back_leave_after.disabled = form.elements.back_land_by.disabled = !hasReturn;
-  form.elements.same_airport.disabled = !hasReturn;
+  form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
 }
@@ -427,12 +429,13 @@ function syncHubs() {
   $("#schengen-hubs").hidden = anyHub;
   $("#any-hubs").hidden = !anyHub;
   // Use the same rules as the server: never the origin or destination airports, and no hub in the
-  // country of the destination if that is not allowed. This code does not expand metro codes such as MIL.
+  // country of the destination if that is not allowed. The server expands city codes and country codes.
+  // Until its answer arrives, this code uses the codes as you type them.
   const codes = el => el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
-  const known = dest.text === form.elements.dest.value.trim() && dest.airports;  // From the server: country codes are expanded.
-  const dests = known ? dest.airports : codes(form.elements.dest);
-  const ends = new Set([...codes(form.elements.origin), ...dests]);
-  const destCountries = new Set(known ? Object.keys(dest.countries) : dests.map(c => hubCountry[c]).filter(Boolean));
+  const known = field => places[field].text === form.elements[field].value.trim() && places[field].airports;
+  const dests = known("dest") || codes(form.elements.dest);
+  const ends = new Set([...(known("origin") || codes(form.elements.origin)), ...dests]);
+  const destCountries = new Set(known("dest") ? Object.keys(places.dest.countries) : dests.map(c => hubCountry[c]).filter(Boolean));
   const allowDest = form.elements.allow_dest_country.checked;
   const q = $("#hub-filter").value.trim().toLowerCase();
   for (const group of document.querySelectorAll(".hubgroup")) {
@@ -467,40 +470,45 @@ $("#hub-filter").addEventListener("input", syncHubs);
 $("#hub-filter").addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
 $("#hub-clear").addEventListener("click", () => { setHubPicks([]); syncHubs(); });
 
-// ------------------------------------------------------------------ destinations
-// The server changes the destination text into airports. It uses the same rules as the search:
-// 2 letters = a country, 3 letters = a city code (MIL) or an airport.
-const DEST_HINT = "Airports, a city code such as MIL, or a country code such as GR.";
-let dest = { text: "", airports: null, countries: {} };
-let destTimer = null;
-async function checkDest() {
-  const text = form.elements.dest.value.trim(), info = $("#dest-info"), warn = $("#dest-warn");
-  let message = "";
-  if (!text) {
-    dest = { text, airports: null, countries: {} };
-    info.textContent = DEST_HINT;
-  } else {
+// ------------------------------------------------------------------ route airports
+// The server changes the From text and the To text into airports. It uses the same rules as the search:
+// 2 letters = a country, 3 letters = a city code (LON, MIL) or an airport.
+const ROUTE_HINT = "Airports, a city code such as LON or MIL, or a country code such as GR.";
+const places = { origin: { text: "", airports: null, countries: {} }, dest: { text: "", airports: null, countries: {} } };
+const placeInfo = { origin: { name: "home", line: "", warning: "" }, dest: { name: "destination", line: "", warning: "" } };
+const placeTimers = {};
+async function checkPlace(field) {
+  const el = form.elements[field], text = el.value.trim(), info = placeInfo[field];
+  let place = { text, airports: null, countries: {} }, line = "", warning = "";
+  if (text) {
     try {
-      const d = await api(`/api/destinations?to=${encodeURIComponent(text)}`);
-      if (form.elements.dest.value.trim() !== text) return;  // The text changed during the request.
-      dest = { text, ...d };
+      const d = await api(`/api/airports?${field === "origin" ? "from" : "to"}=${encodeURIComponent(text)}`);
+      place = { text, ...d };
       const n = d.airports.length, names = Object.values(d.countries);
       const where = names.length === 1 ? ` in ${names[0]}` : names.length > 1 ? ` in ${names.length} countries` : "";
       const list = d.airports.slice(0, 8).join(", ") + (n > 8 ? ` and ${n - 8} more` : "");
-      info.textContent = n > 1 ? `${n} destination airports${where}: ${list}.` : DEST_HINT;
-      message = d.warning || "";
+      if (n > 1) line = `${n} ${info.name} airports${where}: ${list}.`;
+      warning = d.warning || "";
     } catch (err) {
-      if (form.elements.dest.value.trim() !== text) return;
-      dest = { text, airports: null, countries: {} };
-      info.textContent = DEST_HINT;
-      message = err.message;
+      warning = err.message;
     }
+    if (el.value.trim() !== text) return;  // The text changed during the request.
   }
-  warn.textContent = message;
-  warn.hidden = !message;
+  places[field] = place;
+  Object.assign(info, { line, warning });
+  const lines = [ROUTE_HINT, placeInfo.origin.line, placeInfo.dest.line].filter(Boolean);
+  $("#route-info").innerHTML = lines.map(esc).join("<br>");
+  const warnings = [placeInfo.origin.warning, placeInfo.dest.warning].filter(Boolean);
+  $("#route-warn").textContent = warnings.join(" ");
+  $("#route-warn").hidden = !warnings.length;
   syncHubs();
 }
-form.elements.dest.addEventListener("input", () => { clearTimeout(destTimer); destTimer = setTimeout(checkDest, 300); });
+for (const field of ["origin", "dest"]) {
+  form.elements[field].addEventListener("input", () => {
+    clearTimeout(placeTimers[field]);
+    placeTimers[field] = setTimeout(() => checkPlace(field), 300);
+  });
+}
 
 // ------------------------------------------------------------------ polling
 async function poll() {
@@ -559,17 +567,18 @@ function cheapestBy(list, key) {
 }
 const fromAirport = o => o.segs[0][0];  // Outbound: the home airport. Return: the destination airport.
 const toAirport = o => o.segs[o.segs.length - 1][1];
-const sameEnds = (o, r) => fromAirport(r) === toAirport(o) && toAirport(r) === fromAirport(o);
-// By default, a round trip can use different airports (an open-jaw trip). With "Return between the
-// same airports", the return leaves from the arrival airport and lands at the start airport.
+// By default, a round trip can use different airports (an open-jaw trip). The two "Return ... same ...
+// airport" boxes make one end, or the two ends, use the same airport in the two directions.
+const sameRule = () => ({ dest: !!state.data.query.same_dest_airport, home: !!state.data.query.same_home_airport });
+const allows = (rule, o, r) => (!rule.dest || fromAirport(r) === toAirport(o)) && (!rule.home || toAirport(r) === fromAirport(o));
 function bestPair(out, ret) {
-  const same = !!state.data.query.same_airport;
-  const key = o => same ? `${o.d}|${fromAirport(o)}|${toAirport(o)}` : o.d;
+  const rule = sameRule(), any = rule.dest || rule.home;
+  const key = o => any ? `${o.d}|${fromAirport(o)}|${toAirport(o)}` : o.d;
   const outBy = cheapestBy(out, key), retBy = cheapestBy(ret, key);
   let best = null;
   const cells = new Map();
   for (const o of outBy.values()) for (const r of retBy.values()) {
-    if (r.segs[0][2] <= o.a || (same && !sameEnds(o, r))) continue;
+    if (r.segs[0][2] <= o.a || !allows(rule, o, r)) continue;
     const pair = { out: o, ret: r, price: o.p + r.p }, cell = o.d + "|" + r.d;
     if (!cells.has(cell) || pair.price < cells.get(cell).price) cells.set(cell, pair);
     if (!best || pair.price < best.price) best = pair;
@@ -578,11 +587,12 @@ function bestPair(out, ret) {
   return { best, cells, outDays: days(outBy), retDays: days(retBy) };
 }
 function lowestTotal(out, ret) {  // The lowest price of one outbound option and one return option. The dates are not examined.
-  if (!state.data.query.same_airport) return out.length && ret.length ? out[0].p + ret[0].p : null;
+  const rule = sameRule();
+  if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].p + ret[0].p : null;
   const key = o => fromAirport(o) + "|" + toAirport(o);
   let best = null;
   for (const o of cheapestBy(out, key).values()) for (const r of cheapestBy(ret, key).values()) {
-    if (sameEnds(o, r) && (best === null || o.p + r.p < best)) best = o.p + r.p;
+    if (allows(rule, o, r) && (best === null || o.p + r.p < best)) best = o.p + r.p;
   }
   return best;
 }
@@ -614,7 +624,7 @@ const PICKERS = [
     name: code => HOME_NAMES[code] || airportName(code),
     order: (a, b) => state.data.query.from.indexOf(a.v) - state.data.query.from.indexOf(b.v),
     off: () => state.data.query.from.length < 2 &&
-      `You searched only from ${state.data.query.from[0]}. To compare the airports of a city, search from a city code such as LON.`,
+      `You searched only from ${state.data.query.from[0]}. To compare home airports, search from a list, a city code such as LON or a country code such as GR.`,
   },
   {
     id: "dest",
@@ -967,7 +977,8 @@ results.addEventListener("change", e => {
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   fillForm({ has_return: true, ...defaults, ...saved });
-  checkDest();
+  checkPlace("origin");
+  checkPlace("dest");
 })();
 </script>
 </body>
