@@ -263,7 +263,11 @@ Other computers cannot connect to it.
 - If the round trip at the top uses different airports, a **Different airports** line gives them.
 - The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
   **One row per date, hub and stay**.
-- Each flight number is a link to the related search in Google Flights.
+- Each flight number opens the website of the airline that sells the ticket, in a new tab. Thus
+  the results stay on the page. Two tickets have two links, often to two airlines. One ticket with
+  a connection has one link: the airline that sells the ticket. The small **Google Flights** links
+  open the Google Flights search, also in a new tab. In the **By hub** tab, the airline names are
+  links. For the airlines that Bermuda can link to, see [Links to the airlines](#links-to-the-airlines).
 - With **Rank by estimated total cost**, each option shows the Google fare and the estimated total,
   with the extra costs below it. The tabs, the sort order and the trip at the top use the estimated total.
 - To download all options, use **CSV** or **JSON** at the bottom of the page.
@@ -355,7 +359,9 @@ Bermuda shows these tables, with the lowest price first:
    a **Different airports** line gives them.
 
 In terminals that support links, each flight number is a link to the Google Flights page.
-`--csv trips.csv` and `--json trips.json` save all options, not only the top rows.
+`--csv trips.csv` and `--json trips.json` save all options, not only the top rows. They also have
+the [links to the airlines](#links-to-the-airlines): in the CSV file, the columns `leg1_airline_link`
+and `leg2_airline_link`; in the JSON file, `airline_link` in each leg.
 
 The JSON file also contains `date_grid`, with the same prices as the grid:
 
@@ -495,6 +501,27 @@ divides the query until each page is complete.
 
 With `--cabin-bag`, the Google query is different. Thus it has its own pages in the cache and
 its own Google Flights links.
+
+## Links to the airlines
+
+Bermuda reads the prices from Google Flights, but you book on the website of the airline. For each
+ticket, Bermuda makes a link to the airline that sells the ticket (`src/bermuda/airlines.py`):
+
+- **The search of the airline**, with the route, the date and the number of adults: Ryanair,
+  Wizz Air, British Airways, KLM, Air France, Norwegian, Eurowings and Pegasus. Air France and
+  Eurowings fill in the search form. On the first visit, KLM and Air France can show the form
+  after the cookie question.
+- **The booking page of the airline**, for approximately 40 other airlines, for example easyJet,
+  Vueling, Lufthansa, Austrian, SWISS, Aegean, SKY express, ITA Airways, Turkish Airlines, Jet2,
+  Transavia and Volotea. Their websites do not put the search in the address, or a security check
+  stops the link. Enter the route and the date on that page.
+- **No link** for an airline that is not in the table. Then the flight number opens Google Flights.
+
+Some airlines sell the tickets of other airlines of the same group. For example, a Lufthansa City
+Airlines flight (VL) links to Lufthansa, and Wizz Air UK (W9) links to Wizz Air. A ticket with a
+connection links to the airline of the first flight. The links open the UK English version of the
+websites. The airlines change their websites. If a link stops working, tell us (see
+[CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Estimated total cost
 
@@ -638,6 +665,7 @@ The modules in `src/bermuda/` are:
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.
 - `report.py`: makes the tables and the exports.
+- `airlines.py`: the links to the websites of the airlines.
 - `costs.py`: the cost file and the estimated total cost.
 - `airports.py`: the airport data and the hub lists for a search.
 - `zones.py` and `zones.json`: the hub zones and their rules, and the user zone file.

@@ -34,6 +34,16 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Links to the airlines.** In the GUI, each flight number now opens the website of the airline
+  that sells the ticket, not Google Flights. The link opens in a new tab, thus the results stay on
+  the page. For Ryanair, Wizz Air, British Airways, KLM, Air France, Norwegian, Eurowings and
+  Pegasus, the link opens the search of the airline with the route, the date and the number of
+  adults. For approximately 40 other airlines, it opens the booking page. Two tickets have two
+  links. A small **Google Flights** link stays next to each ticket. The trip lines at the top and
+  the **By hub** rows also have the links. The new module `airlines.py` has the table.
+- The airline links are also in the exports and the results: the CSV columns `leg1_airline_link`
+  and `leg2_airline_link`, `airline_link` in each leg of the JSON file and of the GUI result
+  (`airline`, `url`, `search`), and `airline_link` in each ticket of the MCP tool `get_search`.
 - `get_search` uses `same_dest_airport` and `same_home_airport` for the date pairs and the lowest
   round trip.
 - `find_airports` now tells the agent that a country code is also correct in `origin` and `destination`.

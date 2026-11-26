@@ -33,6 +33,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
+from .airlines import ticket_link
 from .airports import (
     CITY_GROUPS,
     COUNTRY_NAMES,
@@ -385,14 +386,20 @@ def _place(key: str) -> str:
 
 
 def serialize(outcome: SearchOutcome) -> dict[str, Any]:
-    """Return a compact result: one table of legs, and options that refer to the legs by index."""
+    """Return a compact result: one table of legs, and options that refer to the legs by index.
+
+    Each leg has "link" (the Google Flights search) and "airline_link" (the website of the airline that sells the
+    ticket, or None if Bermuda does not know the airline).
+    """
     legs: list[dict[str, Any]] = []
     index: dict[tuple, int] = {}
+    adults = outcome.params.adults
 
     def leg_ref(itin: Itinerary) -> int:
         key = (itin.identity(), itin.price)
         if key not in index:
             index[key] = len(legs)
+            airline = ticket_link(itin, adults)
             legs.append({
                 "segs": [
                     [s.origin, s.destination, s.depart.isoformat(timespec="minutes"),
@@ -401,6 +408,7 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
                 ],
                 "price": itin.price,
                 "link": itin.link,
+                "airline_link": airline.to_dict() if airline else None,
             })  # fmt: skip
         return index[key]
 
@@ -632,7 +640,7 @@ class Handler(BaseHTTPRequestHandler):
             disposition = {"Content-Disposition": f'attachment; filename="{name}"'}
             if m.group(2) == "csv":
                 buf = io.StringIO()
-                write_csv(buf, options, o.params.currency, o.costs)
+                write_csv(buf, options, o.params.currency, o.costs, o.params.adults)
                 return self._send(HTTPStatus.OK, buf.getvalue().encode(), "text/csv; charset=utf-8", disposition)
             doc = json_document(
                 o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params), o.costs

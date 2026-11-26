@@ -44,6 +44,7 @@ except ModuleNotFoundError as exc:  # The base install of Bermuda does not inclu
     ) from exc
 
 from . import __version__
+from .airlines import ticket_link
 from .airports import CITY_GROUPS, city_name
 from .combine import Pairing, cheapest_by, date_matrix, distinct
 from .costs import DISCLAIMER, CostError, CostSettings, cost_warnings, load_costs, rank
@@ -103,8 +104,9 @@ Use the tools in this sequence:
 4. Call get_search with the search_id. Each call waits for a maximum of 20 seconds. Call get_search again
    until the status is "done", "failed" or "cancelled". Do not call start_search again for the same trip.
 5. When the status is "done", show the options with the lowest price. For each option, give the price,
-   the date, the times, the hub, the number of tickets and the Google Flights links. If the dates of the
-   user are flexible, also show the lowest price for some pairs of dates (date_pairs).
+   the date, the times, the hub, the number of tickets and the links. Each ticket has airline_link (the
+   website of the airline that sells the ticket, where the user books it) and google_flights_url. If the
+   dates of the user are flexible, also show the lowest price for some pairs of dates (date_pairs).
 6. Tell the user these warnings:
    - 2 tickets is a self-transfer. If the first flight is late and the user misses the second flight,
      the airline does not help.
@@ -139,7 +141,9 @@ STANDARD_WARNINGS = (
     "separate tickets. Make sure that the booking page shows one booking.",
     "The prices come from Google Flights at the time of the search, and they can change. Before you book, "
     "make sure that the price is correct on the website of the airline.",
-    "Each link opens the Google Flights results for one day and route. Find the flight number on that page.",
+    "Each google_flights_url opens the Google Flights results for one day and route. Find the flight number on that page. "
+    "Each airline_link opens the website of the airline that sells the ticket. If its search is false, enter the "
+    "route and the date on that website.",
 )
 ROUND_TRIP_WARNING = "The outbound trip and the return trip are separate bookings. The total of a round trip is the sum of the two prices."
 BAG_WARNING = "The prices include only the bags of the lowest fare (usually one small bag). Checked bags cost more."
@@ -458,10 +462,25 @@ class Flight(BaseModel):
     airline: str
 
 
+class AirlineSite(BaseModel):
+    """The website of the airline that sells one ticket."""
+
+    airline: str = Field(description="The airline that sells the ticket, for example Ryanair.")
+    url: str = Field(description="The link to the website of the airline. Give it to the user.")
+    search: bool = Field(
+        description="True: the link opens the search of the airline for this route, date and number of adults. "
+        "False: the link opens the booking page of the airline. The user must enter the route and the date."
+    )
+
+
 class Ticket(BaseModel):
     price: int | None = Field(description="The price of this ticket. Null if Google shows no price.")
     google_flights_url: str = Field(
         description="The Google Flights results that show this flight. Give it to the user."
+    )
+    airline_link: AirlineSite | None = Field(
+        description="The website of the airline that sells this ticket, where the user books it. "
+        "Null if Bermuda does not know the airline. Then use google_flights_url."
     )
     flights: list[Flight]
 
@@ -744,8 +763,14 @@ def _flight(s: Segment) -> Flight:
     )
 
 
-def _ticket(itin: Itinerary) -> Ticket:
-    return Ticket(price=itin.price, google_flights_url=itin.link, flights=[_flight(s) for s in itin.segments])
+def _ticket(itin: Itinerary, adults: int = 1) -> Ticket:
+    link = ticket_link(itin, adults)
+    return Ticket(
+        price=itin.price,
+        google_flights_url=itin.link,
+        airline_link=AirlineSite(**link.to_dict()) if link else None,
+        flights=[_flight(s) for s in itin.segments],
+    )
 
 
 def cost_estimate(o: Option, costs: CostSettings, currency: str) -> CostEstimate:
@@ -762,7 +787,7 @@ def cost_estimate(o: Option, costs: CostSettings, currency: str) -> CostEstimate
     )
 
 
-def trip_option(o: Option, currency: str, costs: CostSettings | None = None) -> TripOption:
+def trip_option(o: Option, currency: str, costs: CostSettings | None = None, adults: int = 1) -> TripOption:
     segs = o.segments
     return TripOption(
         direction="outbound" if o.direction == "outbound" else "return",
@@ -780,7 +805,7 @@ def trip_option(o: Option, currency: str, costs: CostSettings | None = None) -> 
         depart=o.legs[0].depart.isoformat(timespec="minutes"),
         arrive=o.arrive.isoformat(timespec="minutes"),
         duration_minutes=int(o.duration.total_seconds() // 60),
-        tickets=[_ticket(leg) for leg in o.legs],
+        tickets=[_ticket(leg, adults) for leg in o.legs],
         estimate=cost_estimate(o, costs, currency) if costs is not None else None,
     )
 
@@ -813,7 +838,7 @@ def _estimated_total(p: Pairing, costs: CostSettings | None) -> int | None:
     return estimate_cost(p.outbound, costs).total + estimate_cost(p.inbound, costs).total if costs else None
 
 
-def round_trip(p: Pairing, currency: str, costs: CostSettings | None) -> RoundTrip:
+def round_trip(p: Pairing, currency: str, costs: CostSettings | None, adults: int = 1) -> RoundTrip:
     est, est_text = None, None
     if costs is not None:
         out, back = estimate_cost(p.outbound, costs), estimate_cost(p.inbound, costs)
@@ -827,8 +852,8 @@ def round_trip(p: Pairing, currency: str, costs: CostSettings | None) -> RoundTr
         airports=TripAirports(**p.airports),
         different_airports=p.open_jaw,
         airport_notes=different_airports(p),
-        outbound=trip_option(p.outbound, currency, costs),
-        return_=trip_option(p.inbound, currency, costs),
+        outbound=trip_option(p.outbound, currency, costs, adults),
+        return_=trip_option(p.inbound, currency, costs, adults),
     )
 
 
@@ -854,9 +879,13 @@ def search_result(job: Job, top: int) -> SearchResult:
     return SearchResult(
         currency=currency,
         ranked_by="estimated_total" if costs is not None else "price",
-        lowest_round_trip=round_trip(best, currency, costs) if best else None,
-        outbound=[trip_option(o, currency, costs) for o in distinct(outbound)[:top]],
-        return_=[trip_option(o, currency, costs) for o in distinct(inbound)[:top]] if inbound is not None else None,
+        lowest_round_trip=round_trip(best, currency, costs, params.adults) if best else None,
+        outbound=[trip_option(o, currency, costs, params.adults) for o in distinct(outbound)[:top]],
+        return_=(
+            [trip_option(o, currency, costs, params.adults) for o in distinct(inbound)[:top]]
+            if inbound is not None
+            else None
+        ),
         outbound_count=len(outbound),
         return_count=len(inbound) if inbound is not None else None,
         date_pairs=[
@@ -897,10 +926,14 @@ def search_status(searches: Searches, job: Job, top: int = TOP_DEFAULT) -> Searc
         if result.ranked_by == "estimated_total":
             next_step = (
                 "Show the user the options with the lowest estimated total. For each option, also give the price "
-                "and the Google Flights links. Tell the user that the estimated totals are not prices. "
+                "and the links (airline_link and google_flights_url). Tell the user that the estimated totals are not "
+                "prices. "
             )
         else:
-            next_step = "Show the user the options with the lowest price, with their Google Flights links. "
+            next_step = (
+                "Show the user the options with the lowest price, with their links (airline_link and "
+                "google_flights_url). "
+            )
         if result.lowest_round_trip is not None and result.lowest_round_trip.different_airports:
             next_step += "The lowest round trip uses different airports: tell the user clearly (airport_notes). "
         next_step += (
@@ -1520,7 +1553,7 @@ def build_server(searches: Searches | None = None) -> MCPServer:
     ) -> Annotated[CallToolResult, SearchStatus]:
         """Get the status of a search. When the status is "done", get the results.
 
-        The results have the options with the lowest price, the Google Flights links, the lowest total
+        The results have the options with the lowest price, the airline and Google Flights links, the lowest total
         for each pair of dates, and the warnings. Each round trip tells if it uses different airports
         (different_airports, airport_notes). While the search runs, this tool waits for some
         seconds, and then it gives the progress. Call it again until the status is not "running".

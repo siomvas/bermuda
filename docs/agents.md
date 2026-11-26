@@ -3,7 +3,8 @@
 Bermuda has an MCP server, `bermuda-mcp`. MCP (Model Context Protocol) is the standard that AI
 agents use to connect to tools. With the server, Claude, ChatGPT, Cursor, VS Code and other agents
 can do a Bermuda search for you. You ask in plain words. The agent finds the airport codes,
-starts the search, waits for the results, and shows you the options with the Google Flights links.
+starts the search, waits for the results, and shows you the options with the links to the airlines
+and to Google Flights.
 
 - [Claude Desktop](#claude-desktop): install a bundle with a double-click. You do not use a terminal.
 - [Claude Code](#claude-code), [Cursor and VS Code](#cursor-and-vs-code): add the server to the configuration.
@@ -199,7 +200,7 @@ cannot find them, read the ChatGPT help about developer mode.
 | `find_airports` | Finds the codes for a city, an airport or a country ("Thessaloniki" → SKG, "London" → LON). It does not use the network. |
 | `estimate_search` | Gives the number of requests to Google and the time for a search, before it starts. It has the same inputs as `start_search`. It sends no requests: it reads only the page cache. |
 | `start_search` | Starts a search and returns a `search_id` immediately. The inputs are the airports, the date ranges, the nights at the hub, the cabin bag, the currency and the other search settings (see [Search settings](#search-settings)). |
-| `get_search` | Gives the progress. When the search is done, it gives the options with the lowest price, the Google Flights links, the lowest total for each pair of dates, and the warnings. Each round trip tells if it uses different airports. Each call waits for a maximum of 20 seconds. |
+| `get_search` | Gives the progress. When the search is done, it gives the options with the lowest price, the links to the airlines and to Google Flights, the lowest total for each pair of dates, and the warnings. Each round trip tells if it uses different airports. Each call waits for a maximum of 20 seconds. |
 | `cancel_search` | Stops a search. |
 
 Each tool has an output schema. The result has structured data and a short text summary. The

@@ -148,10 +148,13 @@ def test_search_round_trip_and_exports(server):
     ret = result["return"][0]
     assert ret["h"] == "BGY/MXP" and ret["hc"] == "Milan" and result["places"]["Milan"] == "Milan"
     assert [result["legs"][i]["segs"][0][4] for i in ret["l"]] == ["FR 412", "FR 8317"]
+    site = result["legs"][ret["l"][0]]["airline_link"]
+    assert site["airline"] == "Ryanair" and "originIata=SKG&destinationIata=BGY" in site["url"]
     assert data["phases"] and all(p["done"] == p["total"] for p in data["phases"])
 
     status, ctype, body = request(server, "GET", f"/api/job/{job}/trips.csv")
     assert status == 200 and ctype.startswith("text/csv") and body.count(b"\n") == 3
+    assert b"leg1_airline_link" in body.split(b"\n")[0] and b"https://www.ryanair.com/" in body
     status, _, body = request(server, "GET", f"/api/job/{job}/trips.json")
     assert json.loads(body)["cheapest_round_trip"]["total"] == 346
 

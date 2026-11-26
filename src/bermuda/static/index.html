@@ -1129,11 +1129,13 @@ function extraLines(o) {  // The extra costs that are not 0, for example "+£60 
 const estTotal = o => money(o.e) + (o.q.length ? "?" : "");  // "?": some bag fees are not known.
 function tripLine(label, o) {
   if (!o) return `<div class="trip"><b>${label}</b><span class="sub">No options with these settings</span><span></span></div>`;
-  const s = o.segs;
+  const s = o.segs, legOf = k => o.legs[o.t === 1 ? 0 : k];
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
-  const seg = x => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${esc(x[4])}</span>`;
-  return `<div class="trip"><b>${label}</b><span>${seg(s[0])} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1])}
-    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span>${state.data.tc
+  const seg = (x, k) => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${flightLink(x, legOf(k))}</span>`;
+  const gf = o.t === 1 ? googleLink(o.legs[0])
+    : [googleLink(o.legs[0], "Google Flights 1"), googleLink(o.legs[1], "2")].filter(Boolean).join(" · ");
+  return `<div class="trip"><b>${label}</b><span>${seg(s[0], 0)} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1], 1)}
+    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}${gf ? ` · ${gf}` : ""}</span></span>${state.data.tc
       ? `<span class="p">${estTotal(o)}<div class="sub">fare ${money(o.p)}</div></span>` : `<span class="p">${money(o.p)}</span>`}</div>`;
 }
 function renderSummary() {
@@ -1211,17 +1213,32 @@ function renderOptions(el, dir) {
   $("#more")?.addEventListener("click", () => { v.limit += PAGE; renderOptions(el, dir); });
 }
 
-function legCell(seg, price, link, showDate) {
+// ------------------------------------------------------------------ links to the airlines
+// Each flight number opens the website of the airline that sells the ticket, in a new tab. Thus the results stay.
+// A ticket with two airlines (one ticket) has one link: the airline that sells it. leg.airline_link is null if
+// Bermuda does not know the airline: then the flight number opens Google Flights.
+const NEW_TAB = `target="_blank" rel="noopener noreferrer"`;
+function airlineTitle(leg) {
+  const a = leg.airline_link;
+  if (!a) return "Open the Google Flights search in a new tab. Bermuda has no link to this airline.";
+  return a.search ? `Open the ${a.airline} search for this flight in a new tab`
+    : `Open the ${a.airline} website in a new tab. Bermuda cannot fill in the search on this website.`;
+}
+const flightLink = (seg, leg) =>
+  `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB} title="${esc(airlineTitle(leg))}">${esc(seg[4])}</a>`;
+const googleLink = (leg, text = "Google Flights") => leg.airline_link
+  ? `<a class="gf" href="${esc(leg.link)}" ${NEW_TAB} title="Open the Google Flights search in a new tab">${text}</a>` : "";
+function legCell(seg, price, leg, showDate, google = true) {
   const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
+  const gf = google ? googleLink(leg) : "";
   return `<div>${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
-    <div class="sub"><a href="${esc(link)}" target="_blank" rel="noopener" title="Open in Google Flights">${esc(seg[4])}</a>
-    ${esc(seg[5])}${price != null ? " · " + money(price) : ""}</div>`;
+    <div class="sub">${flightLink(seg, leg)} ${esc(seg[5])}${price != null ? " · " + money(price) : ""}${gf ? ` · ${gf}` : ""}</div>`;
 }
 function row(o) {
   const [a, b] = o.segs;
   const one = o.t === 1;
-  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0].link, false);
-  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0].link : o.legs[1].link, o.s > 0);
+  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0], false, !one);  // One ticket: one Google link, in leg 2.
+  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0] : o.legs[1], o.s > 0);
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
   const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
   const badge = `<span class="badge${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</span>`;
@@ -1240,13 +1257,16 @@ function renderHubs(el) {
   const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).v;
   const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h), t: total(h) }))
     .sort((x, y) => order(x) - order(y));
-  const cell = o => o ? `${money(o.v)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
+  const sites = o => o.legs.map(leg => `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB}
+    title="${esc(airlineTitle(leg))}">${esc(leg.airline_link?.airline || leg.segs[0][5])}</a>`).join(" + ");
+  const cell = o => o ? `${money(o.v)} <span class="sub">${fmtDay(o.d)} · ${sites(o)}</span>` : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
     <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
       <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
-  el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", () => {
+  el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", e => {
+    if (e.target.closest("a")) return;  // A link to an airline opens in a new tab. The filters do not change.
     for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
     state.tab = "outbound";
     renderResults();
@@ -1456,7 +1476,8 @@ function renderFoot() {
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
-    Each flight number opens the search in Google Flights.</p>${d.tc ? costFoot(d) : ""}`;
+    Each flight number opens the website of the airline that sells the ticket, in a new tab. For some airlines, Bermuda cannot fill in the search: the link opens the booking page of the airline.
+    The small Google Flights links open the Google Flights search, also in a new tab.</p>${d.tc ? costFoot(d) : ""}`;
 }
 function costFoot(d) {  // The cost values of this search, and the disclaimer.
   const c = d.tc, n = c.checked_bags;

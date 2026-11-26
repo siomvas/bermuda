@@ -14,6 +14,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from .airlines import ticket_link
 from .airports import CITY_GROUPS, city_name, place_label
 from .combine import Pairing, SameAirports, cheapest_by, date_matrix, distinct, lowest_total
 from .costs import CostSettings, Estimate, estimate
@@ -507,8 +508,13 @@ CSV_FIELDS = [
     "direction", "total", "currency", "travel_date", "tickets", "hub", "stay_days", "connection",
     "from", "to",
     "leg1_flights", "leg1_from", "leg1_depart", "leg1_to", "leg1_arrive", "leg1_airline", "leg1_price", "leg1_link",
+    "leg1_airline_link",
     "leg2_flights", "leg2_from", "leg2_depart", "leg2_to", "leg2_arrive", "leg2_airline", "leg2_price", "leg2_link",
+    "leg2_airline_link",
 ]  # fmt: skip
+"""The CSV columns. ``legN_link`` is the Google Flights search. ``legN_airline_link`` is the website of the airline
+that sells the ticket: its search for the route and date, or its booking page. It is empty if Bermuda does not know
+the airline. With one ticket, the two flights have the same links."""
 
 # Only with total cost. The column "total" stays the Google fare.
 COST_FIELDS = ["bags_cost", "nights_cost", "airport_change_cost", "time_cost", "estimated_total", "no_bag_fee"]
@@ -526,7 +532,7 @@ def _cost_columns(option: Option, costs: CostSettings) -> dict[str, Any]:
     }
 
 
-def _csv_row(option: Option, currency: str) -> dict[str, Any]:
+def _csv_row(option: Option, currency: str, adults: int = 1) -> dict[str, Any]:
     row: dict[str, Any] = {
         "direction": option.direction,
         "total": option.price,
@@ -541,6 +547,7 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
     }
     for n, seg in enumerate(option.segments[:2], 1):
         leg = option.legs[0] if option.one_ticket else option.legs[n - 1]
+        airline = ticket_link(leg, adults)
         row.update({
             f"leg{n}_flights": seg.flight,
             f"leg{n}_from": seg.origin,
@@ -550,26 +557,39 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
             f"leg{n}_airline": seg.airline,
             f"leg{n}_price": "" if option.one_ticket else leg.price,
             f"leg{n}_link": leg.link,
+            f"leg{n}_airline_link": airline.url if airline else "",
         })  # fmt: skip
     return row
 
 
-def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str, costs: CostSettings | None = None) -> None:
+def write_csv(
+    dest: Path | TextIO,
+    options: Sequence[Option],
+    currency: str,
+    costs: CostSettings | None = None,
+    adults: int = 1,
+) -> None:
     """Write each option as one CSV row, to a path or to an open text stream.
 
     With ``costs`` (total cost is on), the file has the columns of COST_FIELDS at the end.
+    ``adults`` goes into the airline links.
     """
     if isinstance(dest, Path):
         with dest.open("w", newline="") as fh:
-            write_csv(fh, options, currency, costs)
+            write_csv(fh, options, currency, costs, adults)
         return
     writer = csv.DictWriter(dest, fieldnames=CSV_FIELDS + (COST_FIELDS if costs is not None else []))
     writer.writeheader()
     for option in options:
-        row = _csv_row(option, currency)
+        row = _csv_row(option, currency, adults)
         if costs is not None:
             row.update(_cost_columns(option, costs))
         writer.writerow(row)
+
+
+def _adults(query: dict[str, Any]) -> int:
+    """Return the number of adults of the search, for the airline links. 1 if the query does not give it."""
+    return int(query.get("adults") or 1)
 
 
 def json_document(
@@ -580,8 +600,10 @@ def json_document(
     same: SameAirports | None = None,
     costs: CostSettings | None = None,
 ) -> dict[str, Any]:
+    """Return the JSON document. Each leg of an option has the link to the airline that sells it ("airline_link")."""
     if costs is not None:
         return _json_with_costs(query, outbound, inbound, currency, costs, same)
+    adults = _adults(query)
     best = best_pairing(outbound, inbound, same)
     return {
         "query": query,
@@ -590,15 +612,15 @@ def json_document(
                 "total": best.price,
                 "airports": best.airports,
                 "open_jaw": best.open_jaw,
-                "outbound": best.outbound.to_dict(currency),
-                "return": best.inbound.to_dict(currency),
+                "outbound": best.outbound.to_dict(currency, adults),
+                "return": best.inbound.to_dict(currency, adults),
             }
             if best
             else None
         ),
         "date_grid": date_grid(outbound, inbound, *grid_days(query, outbound, inbound), same),
-        "outbound": [o.to_dict(currency) for o in outbound],
-        "return": [o.to_dict(currency) for o in inbound],
+        "outbound": [o.to_dict(currency, adults) for o in outbound],
+        "return": [o.to_dict(currency, adults) for o in inbound],
     }
 
 
@@ -614,11 +636,12 @@ def _json_with_costs(
 
     "cheapest_round_trip" stays the round trip with the lowest fare.
     """
+    adults = _adults(query)
     cheapest = best_pairing(sorted(outbound, key=Option.sort_key), sorted(inbound, key=Option.sort_key), same)
     best = best_pairing(outbound, inbound, same, costs)
 
     def option(o: Option) -> dict[str, Any]:
-        return {**o.to_dict(currency), "estimate": estimate(o, costs).to_dict()}
+        return {**o.to_dict(currency, adults), "estimate": estimate(o, costs).to_dict()}
 
     estimated = None
     if best:
@@ -638,8 +661,8 @@ def _json_with_costs(
                 "total": cheapest.price,
                 "airports": cheapest.airports,
                 "open_jaw": cheapest.open_jaw,
-                "outbound": cheapest.outbound.to_dict(currency),
-                "return": cheapest.inbound.to_dict(currency),
+                "outbound": cheapest.outbound.to_dict(currency, adults),
+                "return": cheapest.inbound.to_dict(currency, adults),
             }
             if cheapest
             else None

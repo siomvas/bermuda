@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from .airlines import ticket_link
 from .airports import city_key
 
 NIGHT_ENDS = time(6)
@@ -234,7 +235,13 @@ class Option:
     def sort_key(self) -> tuple:
         return (self.price, self.duration, self.legs[0].depart)
 
-    def to_dict(self, currency: str) -> dict[str, Any]:
+    def to_dict(self, currency: str, adults: int = 1) -> dict[str, Any]:
+        """Return the option for the JSON file. Each leg has the link to the airline that sells it (or null)."""
+
+        def leg_dict(leg: Itinerary) -> dict[str, Any]:
+            link = ticket_link(leg, adults)
+            return {**leg.to_dict(), "airline_link": link.to_dict() if link else None}
+
         return {
             "direction": self.direction,
             "from": self.start,
@@ -246,5 +253,5 @@ class Option:
             "hub": self.hub,
             "stay_days": self.stay_days,
             "connection_minutes": int(self.connection.total_seconds() // 60),
-            "legs": [leg.to_dict() for leg in self.legs],
+            "legs": [leg_dict(leg) for leg in self.legs],
         }
