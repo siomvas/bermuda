@@ -43,14 +43,26 @@ except ModuleNotFoundError as exc:  # The base install of Bermuda does not inclu
 
 from . import __version__
 from .airports import CITY_GROUPS, city_name
-from .combine import cheapest_by, date_matrix, distinct
+from .combine import Pairing, cheapest_by, date_matrix, distinct
+from .costs import DISCLAIMER, CostError, CostSettings, cost_warnings, load_costs, rank
+from .costs import estimate as estimate_cost
 from .estimate import Estimate, estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .gui import App, Job
 from .models import Itinerary, Option, Segment
 from .places import countries, find_places, is_known
-from .report import at_hub, money, short_day
-from .service import InvalidSearch, Plan, SearchParams, make_backend, resolve
+from .report import at_hub, different_airports, extra_lines, money, short_day, total_text, value_of
+from .service import (
+    InvalidSearch,
+    Plan,
+    SearchParams,
+    airport_list_note,
+    make_backend,
+    resolve,
+    same_airports,
+)
+from .zones import DEFAULT_ZONE, Zone, ZoneData, ZoneError, builtin, caution, get_zone
+from .zones import load as load_zones
 
 DEFAULT_MAX_REQUESTS = 500
 """The default limit of requests to Google for each search.
@@ -77,9 +89,12 @@ Use the tools in this sequence:
    7–15 Jan) usually finds lower prices than one date.
 2. If the user gives the name of a city, an airport or a country, call find_airports to get the code.
    For a city with more than one airport, use the city code (for example, LON for all London airports).
-3. For a large search (wide date ranges or many airports), call estimate_search first. It sends no requests
-   to Google. Tell the user the time, and ask for smaller ranges if the search is more than the request limit.
-   Then call start_search. It returns a search_id immediately. Tell the user that the search takes some minutes.
+   For "anywhere in Greece", use the country code GR in origin or destination. A country code can
+   give many airports, and the search is then large.
+3. For a large search (wide date ranges, many airports or a country code), call estimate_search first.
+   It sends no requests to Google. Tell the user the time, and ask for smaller ranges if the search is
+   more than the request limit. Then call start_search. It returns a search_id immediately. Tell the user
+   that the search takes some minutes. Tell the user the notes of the result.
 4. Call get_search with the search_id. Each call waits for a maximum of 20 seconds. Call get_search again
    until the status is "done", "failed" or "cancelled". Do not call start_search again for the same trip.
 5. When the status is "done", show the options with the lowest price. For each option, give the price,
@@ -90,6 +105,18 @@ Use the tools in this sequence:
      the airline does not help.
    - The prices come from Google Flights, and they can change. Before the user books, the user must
      make sure that the price is correct on the website of the airline.
+   - If a round trip has different_airports true, say it clearly, with the airport_notes. For example:
+     "You land at SKG, but the return leaves from ATH."
+
+Search settings (use them only if the user asks, or if the trip needs them):
+- Different airports: with more than one airport at one end (LON, SKG,ATH or GR), the return can leave
+  from a different destination airport, or land at a different home airport. If the user wants the same
+  airport, set same_dest_airport (the destination end) or same_home_airport (the home end) to true.
+- Zones: the default zone is schengen (hubs in the Schengen area). For a long trip from Europe to Asia,
+  Africa or Oceania, use the zone gulf. A different zone makes the search slower. Tell the user its caution.
+- Total cost: if the user asks to include checked bags, nights at the hub or the value of time, set
+  total_cost to true. Bermuda then uses the cost file of the user. The estimated totals are not prices.
+  Tell the user the disclaimer, and give the Google price of each option too.
 
 Rules:
 - Only one search can run at a time. Each search has a maximum number of requests to Google.
@@ -109,6 +136,30 @@ STANDARD_WARNINGS = (
 ROUND_TRIP_WARNING = "The outbound trip and the return trip are separate bookings. The total of a round trip is the sum of the two prices."
 BAG_WARNING = "The prices include only the bags of the lowest fare (usually one small bag). Checked bags cost more."
 CABIN_BAG_WARNING = "The prices include one cabin suitcase for each passenger. Checked bags cost more."
+DIFFERENT_AIRPORTS_WARNING = (
+    "Some round trips use different airports (different_airports: true): the return leaves from a different "
+    "airport at the destination, or it lands at a different airport at home. Make sure that this is correct "
+    "for you, for example if you leave a car at the airport. If you want the same airports, ask for a new search."
+)
+LONG_HAUL_WARNING = (
+    "The zone {zone} has long flights. With 2 tickets, you usually go through passport control at the hub. "
+    "Make sure that you can enter that country."
+)
+
+
+def zone_data() -> ZoneData:
+    """Return the zones. If the user zone file is not valid, return only the built-in zones."""
+    try:
+        return load_zones()
+    except ZoneError:
+        return builtin()
+
+
+def _zone(name: str) -> Zone | None:
+    try:
+        return get_zone(name)
+    except ZoneError:
+        return None
 
 
 class ToolProblem(Exception):
@@ -194,6 +245,7 @@ class ServerSettings:
     max_requests: int = DEFAULT_MAX_REQUESTS
     currency: str = "GBP"
     cache_file: Path | None = None
+    costs_file: Path | None = None  # The cost file for total_cost. None: ~/.config/bermuda/costs.json.
 
 
 class Searches:
@@ -214,7 +266,11 @@ class Searches:
         self._backend_factory = backend_factory
         self._limit = self.settings.max_requests
         self._lock = threading.Lock()
-        self.app = App(backend_factory=self._make_backend, cache_file=self.settings.cache_file)
+        self.app = App(
+            backend_factory=self._make_backend,
+            cache_file=self.settings.cache_file,
+            costs_file=self.settings.costs_file,
+        )
 
     def _make_backend(self, params: SearchParams) -> RequestBudget:
         return RequestBudget(self._backend_factory(params), self._limit, on_rate_limit=self._rate_limited)
@@ -257,6 +313,11 @@ class Searches:
         """Return the plan and the estimate of a search. Send no requests to Google."""
         params.cache_file = self.settings.cache_file
         try:
+            if params.total_cost:  # As App.start_params: read the cost file, and examine its currency.
+                try:
+                    params.costs = load_costs(self.settings.costs_file)
+                except CostError as exc:
+                    raise InvalidSearch(str(exc)) from None
             plan = resolve(params)
         except InvalidSearch as exc:
             raise ToolProblem(f"{exc}. Correct the input, and then call estimate_search again.") from None
@@ -291,28 +352,41 @@ def _split(text: str) -> list[str]:
 
 
 def _suggest(token: str) -> str:
-    matches = [p for p in find_places(token, 4) if p.kind != "country"]
+    matches = find_places(token, 4)
     if not matches:
         return f'"{token}" (no suggestions)'
-    names = ", ".join(f"{p.code} = {p.city or p.name}, {p.country}" for p in matches)
+    names = ", ".join(
+        f"{p.code} = {p.name} (country)" if p.kind == "country" else f"{p.code} = {p.city or p.name}, {p.country}"
+        for p in matches
+    )
     return f'"{token}" (possible codes: {names})'
 
 
 def airport_codes(text: str, field_name: str) -> str:
-    """Return the airport codes and city codes of the text, with commas between them. Raise ToolProblem for unknown codes."""
+    """Return the airport codes, city codes and country codes of the text, with commas between them.
+
+    ``service.resolve`` changes a country code into the airports of the country. Raise ToolProblem for unknown codes.
+    """
+    known_countries = countries()
+
+    def known(word: str) -> bool:
+        if len(word) == 2:
+            return word in known_countries
+        return len(word) == 3 and word.isalpha() and is_known(word)
+
     codes: list[str] = []
     unknown: list[str] = []
     for token in _split(text):
         words = token.upper().split()
-        if words and all(len(w) == 3 and w.isalpha() and is_known(w) for w in words):
+        if words and all(known(w) for w in words):
             codes += [w for w in words if w not in codes]
         else:
             unknown.append(token)
     if unknown:
         raise ToolProblem(
             f"{field_name}: Bermuda does not know {'; '.join(_suggest(t) for t in unknown)}. "
-            "Use airport codes or city codes. Call find_airports with the name of the city, "
-            "and then call start_search again with the codes."
+            "Use airport codes, city codes or 2-letter country codes. Call find_airports with the name of the "
+            "city or the country, and then call start_search again with the codes."
         )
     if not codes:
         raise ToolProblem(f"{field_name}: give one or more airport codes, for example LON or SKG.")
@@ -372,6 +446,21 @@ class Ticket(BaseModel):
     flights: list[Flight]
 
 
+class CostEstimate(BaseModel):
+    """The estimated total cost of one option (only with total_cost). It is not a price."""
+
+    fare: int = Field(description="The Google fare (the price).")
+    bags: int = Field(description="The checked bags, from the fees in the cost file.")
+    nights: int = Field(description="The nights at the hub.")
+    airport_change: int = Field(description="A change to a different airport in the hub city.")
+    time: int = Field(description="The value of the travel time.")
+    total: int = Field(description="The fare plus the extra costs. It is an estimate, not a price.")
+    total_text: str = Field(description='For example "£302". A "?" at the end: some bag fees are not known.')
+    no_bag_fee: list[str] = Field(
+        description="The airlines with no bag fee in the cost file. Their bags are not in the total."
+    )
+
+
 class TripOption(BaseModel):
     direction: Literal["outbound", "return"]
     date: str = Field(description="The date of the first takeoff (ISO 8601).")
@@ -393,13 +482,35 @@ class TripOption(BaseModel):
     arrive: str = Field(description="The local date and time of the last landing.")
     duration_minutes: int = Field(description="From the first takeoff to the last landing. This ignores time zones.")
     tickets: list[Ticket]
+    estimate: CostEstimate | None = Field(
+        description="Only with total_cost: the estimated total cost. Null without it."
+    )
+
+
+class TripAirports(BaseModel):
+    leave_home: str = Field(description="The outbound trip leaves from this airport.")
+    land_at: str = Field(description="The outbound trip lands at this airport.")
+    return_from: str = Field(description="The return leaves from this airport.")
+    land_back_at: str = Field(description="The return lands at this airport.")
 
 
 class RoundTrip(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    total: int
+    total: int = Field(description="The outbound price plus the return price.")
     total_text: str
+    estimated_total: int | None = Field(
+        description="Only with total_cost: the estimated total of the two directions. It is not a price."
+    )
+    estimated_total_text: str | None
+    airports: TripAirports
+    different_airports: bool = Field(
+        description="True if the return leaves from a different destination airport, or lands at a different "
+        "home airport. Tell the user."
+    )
+    airport_notes: list[str] = Field(
+        description="One sentence for each end that uses two different airports. Empty if the airports are the same."
+    )
     outbound: TripOption
     return_: TripOption = Field(alias="return")
 
@@ -408,10 +519,13 @@ class DatePair(BaseModel):
     depart_date: str
     return_date: str
     total: int = Field(
-        description="The lowest outbound price on depart_date plus the lowest return price on return_date."
+        description="The price of the best round trip with these dates: the outbound price plus the return price."
     )
+    estimated_total: int | None = Field(description="Only with total_cost: the estimated total. It is not a price.")
     outbound_price: int
     return_price: int
+    different_airports: bool = Field(description="True if this round trip uses different airports. Tell the user.")
+    airport_notes: list[str] = Field(description="One sentence for each end that uses two different airports.")
 
 
 class DayPrice(BaseModel):
@@ -424,8 +538,12 @@ class SearchResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     currency: str
+    ranked_by: Literal["price", "estimated_total"] = Field(
+        description='"estimated_total" only with total_cost. Then the lists start with the lowest estimated total.'
+    )
     lowest_round_trip: RoundTrip | None = Field(
-        description="The round trip with the lowest total. Null for a one-way search."
+        description="The round trip with the lowest total (with total_cost: the lowest estimated total). "
+        "Null for a one-way search."
     )
     outbound: list[TripOption] = Field(description="The outbound options with the lowest price, lowest first.")
     return_: list[TripOption] | None = Field(
@@ -433,7 +551,10 @@ class SearchResult(BaseModel):
     )
     outbound_count: int = Field(description="The number of outbound options that Bermuda found.")
     return_count: int | None
-    date_pairs: list[DatePair] = Field(description="The lowest total for each pair of dates, lowest first.")
+    date_pairs: list[DatePair] = Field(
+        description="The best round trip for each pair of dates, lowest total first. It obeys same_dest_airport "
+        "and same_home_airport."
+    )
     date_pair_count: int
     outbound_by_date: list[DayPrice] = Field(description="The lowest outbound price on each date.")
     return_by_date: list[DayPrice] | None
@@ -475,8 +596,9 @@ class SearchStarted(BaseModel):
     hub_count: int = Field(description="The number of possible hub airports.")
     depart_dates: list[str]
     return_dates: list[str]
+    zone: str = Field(description="The hub zone of the search.")
     request_limit: int
-    notes: list[str]
+    notes: list[str] = Field(description="Tell the user these notes, for example the caution of a zone.")
     next_step: str
 
 
@@ -493,11 +615,40 @@ class SearchEstimate(BaseModel):
     minutes_max: int
     request_limit: int = Field(description="The maximum number of requests that start_search can send.")
     within_limit: bool = Field(description="True if the maximum number of requests is not more than the limit.")
-    notes: list[str]
+    zone: str = Field(description="The hub zone of the search.")
+    notes: list[str] = Field(description="Tell the user these notes, for example the caution of a zone.")
     next_step: str
 
 
-def search_estimate(plan: Plan, est: Estimate, limit: int) -> SearchEstimate:
+def plan_notes(params: SearchParams, plan: Plan) -> list[str]:
+    """Return the notes for start_search and estimate_search: the plan notes, the zone caution,
+    the warnings for long airport lists, the airport rules of a round trip, and the cost file."""
+    notes = list(plan.notes)
+    if (zone := _zone(plan.zone)) is not None and (text := caution(zone)):
+        notes.append(f"Caution for the zone {zone.name}: {text}")
+    for name, airports, same, field_name in (
+        ("home", plan.origins, params.same_home_airport, "same_home_airport"),
+        ("destination", plan.dests, params.same_dest_airport, "same_dest_airport"),
+    ):
+        if note := airport_list_note(name, airports):
+            notes.append(note)
+        if params.ret and len(airports) > 1:
+            if same:
+                notes.append(f"The {name} end must use the same airport in the two directions ({field_name}).")
+            else:
+                notes.append(
+                    f"There are {len(airports)} {name} airports. The return can use a different {name} airport "
+                    f"(an open-jaw trip). To stop this, set {field_name} to true."
+                )
+    if params.total_cost:
+        costs = params.costs or CostSettings(found=False)
+        if costs.found:
+            notes.append(f"Bermuda ranks the options by the estimated total cost, with the cost file {costs.path}.")
+        notes += cost_warnings(costs, [])
+    return notes
+
+
+def search_estimate(params: SearchParams, plan: Plan, est: Estimate, limit: int) -> SearchEstimate:
     if est.requests_max == 0:
         next_step = "The cache has all pages. If the user agrees, call start_search with the same inputs. It is quick."
     elif est.requests_min > limit:
@@ -526,7 +677,8 @@ def search_estimate(plan: Plan, est: Estimate, limit: int) -> SearchEstimate:
         minutes_max=max(1, round(est.seconds_max / 60)) if est.requests_max else 0,
         request_limit=limit,
         within_limit=est.requests_max <= limit,
-        notes=plan.notes,
+        zone=plan.zone,
+        notes=plan_notes(params, plan),
         next_step=next_step,
     )
 
@@ -534,15 +686,21 @@ def search_estimate(plan: Plan, est: Estimate, limit: int) -> SearchEstimate:
 class Match(BaseModel):
     code: str = Field(description="Use this code in start_search.")
     kind: Literal["airport", "metro", "country"] = Field(
-        description="metro: a city code for all the airports of a city. country: only for the hubs and exclude inputs."
+        description="metro: a city code for all the airports of a city. country: a 2-letter country code. "
+        "In origin or destination, a country code gives all the airports of the country that Bermuda knows. "
+        "In hubs and exclude, it gives the hub airports of the country."
     )
     name: str
     city: str
     country_code: str
     country: str
-    airports: list[str] = Field(description="metro: its airports. country: its hub airports.")
+    airports: list[str] = Field(
+        description="metro: its airports. country: its hub airports (in origin or destination, Bermuda can use more)."
+    )
     hub: bool = Field(description="Bermuda can use this place as a hub.")
-    schengen: bool = Field(description="The place is in the Schengen area. Bermuda uses Schengen hubs by default.")
+    schengen: bool = Field(
+        description="The place is in the Schengen area. The default zone (schengen) uses only Schengen hubs."
+    )
     size: str = Field(description='Airports: "large", "medium", "small" or "other".')
 
 
@@ -570,7 +728,21 @@ def _ticket(itin: Itinerary) -> Ticket:
     return Ticket(price=itin.price, google_flights_url=itin.link, flights=[_flight(s) for s in itin.segments])
 
 
-def trip_option(o: Option, currency: str) -> TripOption:
+def cost_estimate(o: Option, costs: CostSettings, currency: str) -> CostEstimate:
+    est = estimate_cost(o, costs)
+    return CostEstimate(
+        fare=est.fare,
+        bags=est.bags,
+        nights=est.nights,
+        airport_change=est.airport_change,
+        time=est.time,
+        total=est.total,
+        total_text=total_text(est, currency),
+        no_bag_fee=list(est.no_fee),
+    )
+
+
+def trip_option(o: Option, currency: str, costs: CostSettings | None = None) -> TripOption:
     segs = o.segments
     return TripOption(
         direction="outbound" if o.direction == "outbound" else "return",
@@ -589,41 +761,82 @@ def trip_option(o: Option, currency: str) -> TripOption:
         arrive=o.arrive.isoformat(timespec="minutes"),
         duration_minutes=int(o.duration.total_seconds() // 60),
         tickets=[_ticket(leg) for leg in o.legs],
+        estimate=cost_estimate(o, costs, currency) if costs is not None else None,
     )
 
 
+def ranked(options: Sequence[Option], costs: CostSettings | None) -> list[Option]:
+    """Return the options in the order of the results: the lowest price first, or the lowest estimated total."""
+    return rank(options, costs) if costs is not None else sorted(options, key=Option.sort_key)
+
+
 def _by_date(options: Sequence[Option]) -> list[DayPrice]:
-    best = cheapest_by(options, lambda o: o.travel_date)
+    best = cheapest_by(sorted(options, key=Option.sort_key), lambda o: o.travel_date)
     return [DayPrice(date=d.isoformat(), price=o.price, hub=o.hub) for d, o in sorted(best.items())]
+
+
+def date_pairs(job: Job) -> list[tuple[tuple[date, date], Pairing]]:
+    """Return the best round trip for each pair of dates, the lowest first. Obey the same-airport rules of the search."""
+    outcome = job.outcome
+    assert outcome is not None
+    if outcome.inbound is None:
+        return []
+    costs = outcome.costs
+    value = value_of(costs)
+    matrix = date_matrix(
+        ranked(outcome.outbound, costs), ranked(outcome.inbound, costs), same_airports(outcome.params), value
+    )
+    return sorted(matrix.items(), key=lambda item: (value(item[1].outbound) + value(item[1].inbound), item[0]))
+
+
+def _estimated_total(p: Pairing, costs: CostSettings | None) -> int | None:
+    return estimate_cost(p.outbound, costs).total + estimate_cost(p.inbound, costs).total if costs else None
+
+
+def round_trip(p: Pairing, currency: str, costs: CostSettings | None) -> RoundTrip:
+    est, est_text = None, None
+    if costs is not None:
+        out, back = estimate_cost(p.outbound, costs), estimate_cost(p.inbound, costs)
+        est = out.total + back.total
+        est_text = money(est, currency) + ("?" if out.no_fee or back.no_fee else "")  # As report.total_text.
+    return RoundTrip(
+        total=p.price,
+        total_text=money(p.price, currency),
+        estimated_total=est,
+        estimated_total_text=est_text,
+        airports=TripAirports(**p.airports),
+        different_airports=p.open_jaw,
+        airport_notes=different_airports(p),
+        outbound=trip_option(p.outbound, currency, costs),
+        return_=trip_option(p.inbound, currency, costs),
+    )
 
 
 def search_result(job: Job, top: int) -> SearchResult:
     outcome = job.outcome
     assert outcome is not None
-    currency = outcome.params.currency.upper()
-    outbound = sorted(outcome.outbound, key=Option.sort_key)
-    inbound = sorted(outcome.inbound, key=Option.sort_key) if outcome.inbound is not None else None
-    matrix = date_matrix(outbound, inbound) if inbound is not None else {}
-    pairs = sorted(matrix.items(), key=lambda item: (item[1].price, item[0]))
+    params, costs = outcome.params, outcome.costs
+    currency = params.currency.upper()
+    outbound = ranked(outcome.outbound, costs)
+    inbound = ranked(outcome.inbound, costs) if outcome.inbound is not None else None
+    pairs = date_pairs(job)
     best = pairs[0][1] if pairs else None
     warnings = [*outcome.warnings, *STANDARD_WARNINGS]
     if inbound is not None:
         warnings.append(ROUND_TRIP_WARNING)
-    warnings.append(CABIN_BAG_WARNING if outcome.params.cabin_bag else BAG_WARNING)
+    if any(p.open_jaw for _, p in pairs):
+        warnings.append(DIFFERENT_AIRPORTS_WARNING)
+    if (zone := _zone(outcome.plan.zone)) is not None and zone.long_haul:
+        warnings.append(LONG_HAUL_WARNING.format(zone=zone.name))
+    warnings.append(CABIN_BAG_WARNING if params.cabin_bag else BAG_WARNING)
+    if costs is not None:
+        warnings.append(DISCLAIMER)
     return SearchResult(
         currency=currency,
-        lowest_round_trip=(
-            RoundTrip(
-                total=best.price,
-                total_text=money(best.price, currency),
-                outbound=trip_option(best.outbound, currency),
-                return_=trip_option(best.inbound, currency),
-            )
-            if best
-            else None
-        ),
-        outbound=[trip_option(o, currency) for o in distinct(outbound)[:top]],
-        return_=[trip_option(o, currency) for o in distinct(inbound)[:top]] if inbound is not None else None,
+        ranked_by="estimated_total" if costs is not None else "price",
+        lowest_round_trip=round_trip(best, currency, costs) if best else None,
+        outbound=[trip_option(o, currency, costs) for o in distinct(outbound)[:top]],
+        return_=[trip_option(o, currency, costs) for o in distinct(inbound)[:top]] if inbound is not None else None,
         outbound_count=len(outbound),
         return_count=len(inbound) if inbound is not None else None,
         date_pairs=[
@@ -631,8 +844,11 @@ def search_result(job: Job, top: int) -> SearchResult:
                 depart_date=d_out.isoformat(),
                 return_date=d_in.isoformat(),
                 total=p.price,
+                estimated_total=_estimated_total(p, costs),
                 outbound_price=p.outbound.price,
                 return_price=p.inbound.price,
+                different_airports=p.open_jaw,
+                airport_notes=different_airports(p),
             )
             for (d_out, d_in), p in pairs[:MAX_DATE_PAIRS]
         ],
@@ -658,9 +874,18 @@ def search_status(searches: Searches, job: Job, top: int = TOP_DEFAULT) -> Searc
     elif job.state == "done":
         status = "done"
         result = search_result(job, top)
-        next_step = (
-            "Show the user the options with the lowest price, with their Google Flights links. Tell the user the "
-            "warnings. To change the search, call start_search with the new inputs. The cache makes it quicker."
+        if result.ranked_by == "estimated_total":
+            next_step = (
+                "Show the user the options with the lowest estimated total. For each option, also give the price "
+                "and the Google Flights links. Tell the user that the estimated totals are not prices. "
+            )
+        else:
+            next_step = "Show the user the options with the lowest price, with their Google Flights links. "
+        if result.lowest_round_trip is not None and result.lowest_round_trip.different_airports:
+            next_step += "The lowest round trip uses different airports: tell the user clearly (airport_notes). "
+        next_step += (
+            "Tell the user the warnings. To change the search, call start_search with the new inputs. "
+            "The cache makes it quicker."
         )
     elif budget is not None and budget.limit_reached and job.id not in searches.cancelled_by_agent:
         status = "failed"
@@ -722,8 +947,11 @@ def _duration(seconds: float) -> str:
     return f"{minutes} min {secs} s" if minutes else f"{secs} s"
 
 
-def option_line(o: Option, currency: str) -> str:
-    """Return one line for an option: the price, the flights, the stay at the hub and the links."""
+def option_line(o: Option, currency: str, costs: CostSettings | None = None) -> str:
+    """Return one line for an option: the price, the flights, the stay at the hub and the links.
+
+    With ``costs`` (total_cost), the line starts with the estimated total and its parts.
+    """
     hub = at_hub(o).replace("\n", ", ")
     flights = []
     for seg in o.segments:
@@ -736,7 +964,16 @@ def option_line(o: Option, currency: str) -> str:
         tickets = "2 tickets (self-transfer): " + "; ".join(
             f"{money(leg.price or 0, currency)} {leg.link}" for leg in o.legs
         )
-    return f"{money(o.price, currency)}, {short_day(o.travel_date)}: {route}. {tickets}"
+    amount = money(o.price, currency)
+    if costs is not None:
+        est = estimate_cost(o, costs)
+        parts = "".join(f", {line}" for line in extra_lines(est, o, currency))
+        amount = f"estimated total {total_text(est, currency)} (price {amount}{parts})"
+    return f"{amount}, {short_day(o.travel_date)}: {route}. {tickets}"
+
+
+def _airport_text(notes: Sequence[str]) -> str:
+    return f" Different airports: {'; '.join(notes)}." if notes else ""
 
 
 def status_text(status: SearchStatus, job: Job, top: int) -> str:
@@ -752,34 +989,46 @@ def status_text(status: SearchStatus, job: Job, top: int) -> str:
         lines.append(f"Error ({status.error.code}): {status.error.message}")
     if status.result is not None and job.outcome is not None:
         r, outcome = status.result, job.outcome
-        currency = r.currency
+        currency, costs = r.currency, outcome.costs
+        measure = "estimated total" if costs is not None else "price"
         lines.append(f"Bermuda sent {r.requests} requests to Google and read {r.cache_hits} pages from the cache.")
         if r.lowest_round_trip is not None:
             rt = r.lowest_round_trip
-            lines.append(
-                f"Lowest round trip: {rt.total_text} = outbound {rt.outbound.price_text} on "
-                f"{_day(rt.outbound.date)} + return {rt.return_.price_text} on {_day(rt.return_.date)}."
-            )
+            dates = f"outbound on {_day(rt.outbound.date)} + return on {_day(rt.return_.date)}"
+            if rt.estimated_total_text is not None:
+                lines.append(
+                    f"Lowest estimated total for a round trip: {rt.estimated_total_text} "
+                    f"(price {rt.total_text}): {dates}."
+                )
+            else:
+                lines.append(
+                    f"Lowest round trip: {rt.total_text} = outbound {rt.outbound.price_text} on "
+                    f"{_day(rt.outbound.date)} + return {rt.return_.price_text} on {_day(rt.return_.date)}."
+                )
+            lines += [f"Different airports: {note}." for note in rt.airport_notes]
         for title, options, count in (
             ("Outbound", outcome.outbound, r.outbound_count),
             ("Return", outcome.inbound, r.return_count),
         ):
             if options is None:
                 continue
-            shown = distinct(sorted(options, key=Option.sort_key))[:top]
-            lines.append(f"\n{title} options with the lowest price ({len(shown)} of {count}):")
-            lines += [f"{i}. {option_line(o, currency)}" for i, o in enumerate(shown, 1)]
+            shown = distinct(ranked(options, costs))[:top]
+            lines.append(f"\n{title} options with the lowest {measure} ({len(shown)} of {count}):")
+            lines += [f"{i}. {option_line(o, currency, costs)}" for i, o in enumerate(shown, 1)]
             if not shown:
                 lines.append("None. Try more dates, more days at the hub, or more hubs.")
         if r.date_pairs:
             shown_pairs = r.date_pairs[:5]
             lines.append(
-                f"\nLowest total for each pair of dates ({len(shown_pairs)} of {r.date_pair_count}, lowest first):"
+                f"\nLowest {measure} for each pair of dates ({len(shown_pairs)} of {r.date_pair_count}, lowest first):"
             )
-            lines += [
-                f"- out {_day(p.depart_date)}, back {_day(p.return_date)}: {money(p.total, currency)}"
-                for p in shown_pairs
-            ]
+            for p in shown_pairs:
+                amount = money(p.total, currency)
+                if p.estimated_total is not None:
+                    amount = f"estimated total {money(p.estimated_total, currency)} (price {amount})"
+                lines.append(
+                    f"- out {_day(p.depart_date)}, back {_day(p.return_date)}: {amount}.{_airport_text(p.airport_notes)}"
+                )
         lines.append("\nWarnings:")
         lines += [f"- {w}" for w in r.warnings]
     lines.append(f"\nNext step: {status.next_step}")
@@ -833,7 +1082,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         """Find the airport codes for a city, an airport or a country. This tool does not use the network.
 
         Use the codes in start_search. For a city with more than one airport, the result also has a
-        city code (kind "metro", for example LON for all London airports).
+        city code (kind "metro", for example LON for all London airports). For a country, the result
+        has a 2-letter country code (kind "country", for example GR).
         """
         places = find_places(query, limit)
         matches = [
@@ -853,8 +1103,10 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         ]
         if matches:
             next_step = (
-                "Use an airport code or a metro code in the origin or destination input of start_search. "
-                "A country code is only for the hubs and exclude inputs. If more than one place agrees, ask the user."
+                "Use an airport code, a metro code or a country code in the origin or destination input of "
+                "start_search. A country code gives all the airports of the country that Bermuda knows. This can be "
+                "many airports: call estimate_search first. In the hubs and exclude inputs, a country code gives the "
+                "hub airports of the country. If more than one place agrees, ask the user."
             )
         else:
             next_step = (
@@ -871,21 +1123,40 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         return _result(found, "\n".join([*lines, f"Next step: {next_step}"]))
 
     # The inputs of start_search and estimate_search. The two tools have the same inputs.
+    # The list of zones comes from the zone files when the server starts.
+    zones = zone_data().zones
     OriginInput = Annotated[
         str,
         Field(
-            description="Where the trip starts: airport codes or city codes, with commas between them. "
-            'For example "LON" (all London airports) or "LGW,STN". Use find_airports to get the codes.',
-            min_length=3,
+            description="Where the trip starts: airport codes, city codes or 2-letter country codes, with commas "
+            'between them. For example "LON" (all London airports), "LGW,STN" or "GB" (all UK airports that '
+            "Bermuda knows). Use find_airports to get the codes.",
+            min_length=2,
             max_length=100,
         ),
     ]
     DestinationInput = Annotated[
         str,
         Field(
-            description='The destination: airport codes or city codes. For example "SKG".',
-            min_length=3,
+            description='The destination: airport codes, city codes or 2-letter country codes. For example "SKG", '
+            '"SKG,ATH" or "GR" (all Greek airports that Bermuda knows). A country code can give many airports.',
+            min_length=2,
             max_length=100,
+        ),
+    ]
+    SameDestAirportInput = Annotated[
+        bool,
+        Field(
+            description="Round trip: the return must leave from the airport where the outbound trip landed. "
+            "Default false: the return can leave from a different airport of the destination list (an open-jaw trip)."
+        ),
+    ]
+    SameHomeAirportInput = Annotated[
+        bool,
+        Field(
+            description="Round trip: the return must land at the airport where the outbound trip started. "
+            "Default false: the return can land at a different airport of the origin list, for example at LGW "
+            "and not STN. Use it if the user must come back to the same airport, for example for a car."
         ),
     ]
     DepartFromInput = Annotated[date, Field(description="The first possible date of the outbound flight (YYYY-MM-DD).")]
@@ -923,11 +1194,20 @@ def build_server(searches: Searches | None = None) -> MCPServer:
     MaxPriceInput = Annotated[
         int | None, Field(description="Remove the options that cost more than this, for each direction.", ge=1)
     ]
+    ZoneInput = Annotated[
+        Literal[tuple(zones)],  # type: ignore[valid-type]
+        Field(
+            description="The hub zone: the possible hubs and the rules of the search. The zones: "
+            + "; ".join(f"{z.name}: {z.title}" for z in zones.values())
+            + f". Default: {DEFAULT_ZONE}. A different zone makes the search slower. Use gulf only for long trips "
+            "from Europe, for example to Asia.",
+        ),
+    ]
     HubsInput = Annotated[
         str | None,
         Field(
             description="Use only these hubs: airport codes or 2-letter country codes, with commas between them. "
-            'For example "VIE,MUC" or "AT,DE". Default: all hubs in the Schengen area.',
+            'For example "VIE,MUC" or "AT,DE". Default: all hubs of the zone.',
             max_length=300,
         ),
     ]
@@ -948,8 +1228,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
     AnyHubInput = Annotated[
         bool,
         Field(
-            description="Also use hubs out of the Schengen area, for example Istanbul, Belgrade or Dublin. "
-            "Then you enter the Schengen area at the destination."
+            description='The old name for zone "any": also use hubs out of the Schengen area, for example Istanbul, '
+            "Belgrade or Dublin. It applies only if zone is schengen. Use the zone input."
         ),
     ]
     AllowDestCountryInput = Annotated[
@@ -958,10 +1238,18 @@ def build_server(searches: Searches | None = None) -> MCPServer:
     MinConnectionMinutesInput = Annotated[
         int | None,
         Field(
-            description="The minimum time between two separate tickets on the same day. "
-            "Default: the default of the hubs (150 minutes).",
+            description="The minimum time between two separate tickets on the same day. Default: the default of "
+            "the zone (" + ", ".join(f"{z.name}: {z.min_connection} minutes" for z in zones.values()) + ").",
             ge=0,
             le=1440,
+        ),
+    ]
+    TotalCostInput = Annotated[
+        bool,
+        Field(
+            description="Rank the options by the estimated total cost, not by the price. Bermuda adds the costs in "
+            "the cost file of the user (checked bags, nights at the hub, airport changes, the value of time) to "
+            "the Google price. Use it only if the user asks for it. The estimated totals are not prices."
         ),
     ]
     MaxRequestsInput = Annotated[
@@ -981,6 +1269,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         depart_to: DepartToInput = None,
         return_from: ReturnFromInput = None,
         return_to: ReturnToInput = None,
+        same_dest_airport: SameDestAirportInput = False,
+        same_home_airport: SameHomeAirportInput = False,
         min_days_at_hub: MinDaysAtHubInput = 0,
         max_days_at_hub: MaxDaysAtHubInput = 2,
         cabin_bag: CabinBagInput = False,
@@ -988,12 +1278,14 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         adults: AdultsInput = 1,
         one_ticket: OneTicketInput = True,
         max_price: MaxPriceInput = None,
+        zone: ZoneInput = DEFAULT_ZONE,
         hubs: HubsInput = None,
         exclude: ExcludeInput = None,
         exclude_airlines: ExcludeAirlinesInput = None,
         any_hub: AnyHubInput = False,
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
+        total_cost: TotalCostInput = False,
     ) -> SearchParams:
         """Check the inputs, and return the search settings. Raise ToolProblem with the correction to make."""
         ret_from = return_from or return_to
@@ -1005,16 +1297,20 @@ def build_server(searches: Searches | None = None) -> MCPServer:
             ret=ret,  # type: ignore[arg-type]
             origin=airport_codes(origin, "origin"),
             dest=airport_codes(destination, "destination"),
+            same_dest_airport=same_dest_airport,
+            same_home_airport=same_home_airport,
             stay=(min_days_at_hub, max_days_at_hub),
             via=hub_codes(hubs, "hubs") or None,
             exclude=hub_codes(exclude, "exclude"),
             exclude_airlines=(exclude_airlines or "").strip(),
-            any_hub=any_hub,
+            zone=zone,
+            any_hub=any_hub,  # The old name. service.zone_of applies it only if zone is the default zone.
             allow_dest_country=allow_dest_country,
             min_connection=min_connection_minutes,
             one_ticket=one_ticket,
             max_price=max_price,
             cabin_bag=cabin_bag,
+            total_cost=total_cost,
             currency=(currency or settings.currency).upper(),
             adults=adults,
         )
@@ -1027,6 +1323,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         depart_to: DepartToInput = None,
         return_from: ReturnFromInput = None,
         return_to: ReturnToInput = None,
+        same_dest_airport: SameDestAirportInput = False,
+        same_home_airport: SameHomeAirportInput = False,
         min_days_at_hub: MinDaysAtHubInput = 0,
         max_days_at_hub: MaxDaysAtHubInput = 2,
         cabin_bag: CabinBagInput = False,
@@ -1034,12 +1332,14 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         adults: AdultsInput = 1,
         one_ticket: OneTicketInput = True,
         max_price: MaxPriceInput = None,
+        zone: ZoneInput = DEFAULT_ZONE,
         hubs: HubsInput = None,
         exclude: ExcludeInput = None,
         exclude_airlines: ExcludeAirlinesInput = None,
         any_hub: AnyHubInput = False,
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
+        total_cost: TotalCostInput = False,
         max_requests: MaxRequestsInput = None,
     ) -> Annotated[CallToolResult, SearchEstimate]:
         """Estimate a search before you start it: the number of requests to Google and the time.
@@ -1056,6 +1356,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 depart_to=depart_to,
                 return_from=return_from,
                 return_to=return_to,
+                same_dest_airport=same_dest_airport,
+                same_home_airport=same_home_airport,
                 min_days_at_hub=min_days_at_hub,
                 max_days_at_hub=max_days_at_hub,
                 cabin_bag=cabin_bag,
@@ -1063,23 +1365,26 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 adults=adults,
                 one_ticket=one_ticket,
                 max_price=max_price,
+                zone=zone,
                 hubs=hubs,
                 exclude=exclude,
                 exclude_airlines=exclude_airlines,
                 any_hub=any_hub,
                 allow_dest_country=allow_dest_country,
                 min_connection_minutes=min_connection_minutes,
+                total_cost=total_cost,
             )
             plan, est = searches.estimate(params)
         except ToolProblem as problem:
             return _error(str(problem))
         limit = min(max_requests or settings.max_requests, settings.max_requests)
-        found = search_estimate(plan, est, limit)
+        found = search_estimate(params, plan, est, limit)
         text = (
             f"{','.join(found.origin_airports)} → {','.join(found.destination_airports)}, "
             f"dates: {len(found.depart_dates)} outbound, {len(found.return_dates)} return; "
-            f"{found.hub_count} possible hubs. {est.describe()}\n"
-            f"Next step: {found.next_step}"
+            f"{found.hub_count} possible hubs in the zone {found.zone}. {est.describe()}\n"
+            + "".join(f"Note: {n}\n" for n in found.notes)
+            + f"Next step: {found.next_step}"
         )
         return _result(found, text)
 
@@ -1091,6 +1396,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         depart_to: DepartToInput = None,
         return_from: ReturnFromInput = None,
         return_to: ReturnToInput = None,
+        same_dest_airport: SameDestAirportInput = False,
+        same_home_airport: SameHomeAirportInput = False,
         min_days_at_hub: MinDaysAtHubInput = 0,
         max_days_at_hub: MaxDaysAtHubInput = 2,
         cabin_bag: CabinBagInput = False,
@@ -1098,12 +1405,14 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         adults: AdultsInput = 1,
         one_ticket: OneTicketInput = True,
         max_price: MaxPriceInput = None,
+        zone: ZoneInput = DEFAULT_ZONE,
         hubs: HubsInput = None,
         exclude: ExcludeInput = None,
         exclude_airlines: ExcludeAirlinesInput = None,
         any_hub: AnyHubInput = False,
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
+        total_cost: TotalCostInput = False,
         max_requests: MaxRequestsInput = None,
     ) -> Annotated[CallToolResult, SearchStarted]:
         """Start a search for low-cost flights from the origin to the destination through a hub airport.
@@ -1112,6 +1421,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         some minutes. Then call get_search with the search_id for the progress and the results.
         Bermuda finds two types of trip: two separate tickets with a stop at a hub (0 or more nights),
         and one ticket with a connection at a hub. Give date ranges, not only one date, if the user is flexible.
+        With more than one airport at one end, the return can use a different airport at that end,
+        unless same_dest_airport or same_home_airport is true.
         """
         try:
             params = trip_params(
@@ -1121,6 +1432,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 depart_to=depart_to,
                 return_from=return_from,
                 return_to=return_to,
+                same_dest_airport=same_dest_airport,
+                same_home_airport=same_home_airport,
                 min_days_at_hub=min_days_at_hub,
                 max_days_at_hub=max_days_at_hub,
                 cabin_bag=cabin_bag,
@@ -1128,12 +1441,14 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 adults=adults,
                 one_ticket=one_ticket,
                 max_price=max_price,
+                zone=zone,
                 hubs=hubs,
                 exclude=exclude,
                 exclude_airlines=exclude_airlines,
                 any_hub=any_hub,
                 allow_dest_country=allow_dest_country,
                 min_connection_minutes=min_connection_minutes,
+                total_cost=total_cost,
             )
             job = searches.start(params, max_requests)
         except ToolProblem as problem:
@@ -1147,17 +1462,21 @@ def build_server(searches: Searches | None = None) -> MCPServer:
             hub_count=len(job.plan.hubs),
             depart_dates=[d.isoformat() for d in job.plan.depart_days],
             return_dates=[d.isoformat() for d in job.plan.return_days],
+            zone=job.plan.zone,
             request_limit=budget.limit if isinstance(budget, RequestBudget) else settings.max_requests,
-            notes=job.plan.notes,
+            notes=plan_notes(job.params, job.plan),
             next_step=(
-                f'Tell the user that the search takes some minutes. Then call get_search with search_id "{job.id}".'
+                "Tell the user that the search takes some minutes, and tell the user the notes. "
+                f'Then call get_search with search_id "{job.id}".'
             ),
         )
         text = (
             f'Search "{job.id}" started: {",".join(started.origin_airports)} → {",".join(started.destination_airports)}, '
             f"dates: {len(started.depart_dates)} outbound, {len(started.return_dates)} return; "
-            f"{started.hub_count} possible hubs, limit of {started.request_limit} requests to Google.\n"
-            f"Next step: {started.next_step}"
+            f"{started.hub_count} possible hubs in the zone {started.zone}, "
+            f"limit of {started.request_limit} requests to Google.\n"
+            + "".join(f"Note: {n}\n" for n in started.notes)
+            + f"Next step: {started.next_step}"
         )
         return _result(started, text)
 
@@ -1178,7 +1497,8 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         """Get the status of a search. When the status is "done", get the results.
 
         The results have the options with the lowest price, the Google Flights links, the lowest total
-        for each pair of dates, and the warnings. While the search runs, this tool waits for some
+        for each pair of dates, and the warnings. Each round trip tells if it uses different airports
+        (different_airports, airport_notes). While the search runs, this tool waits for some
         seconds, and then it gives the progress. Call it again until the status is not "running".
         """
         try:
@@ -1266,6 +1586,12 @@ def main(argv: list[str] | None = None) -> int:
         help="the default currency (default: GBP, or BERMUDA_CURRENCY)",
     )
     parser.add_argument("--cache-file", type=Path, help="the location of the page cache (default: ~/.cache/bermuda)")
+    parser.add_argument(
+        "--costs",
+        type=Path,
+        metavar="FILE",
+        help="the cost file for total_cost (default: ~/.config/bermuda/costs.json). Edit it in bermuda-gui",
+    )
     args = parser.parse_args(argv)
 
     currency = args.currency.strip().upper()
@@ -1275,6 +1601,7 @@ def main(argv: list[str] | None = None) -> int:
         max_requests=min(max(args.max_requests, LOWEST_MAX_REQUESTS), HIGHEST_MAX_REQUESTS),
         currency=currency,
         cache_file=args.cache_file,
+        costs_file=args.costs,
     )
     logging.getLogger("primp").setLevel(logging.WARNING)  # Do not write a log line for each request to Google.
     searches = Searches(settings)
