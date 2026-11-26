@@ -152,6 +152,10 @@ tr.clickable:hover td { background: var(--surface-2); }
 .grid td.sel { outline: 2px solid var(--text); outline-offset: -2px; }
 .grid th:first-child, .grid td:first-child { text-align: left; }
 .foot { color: var(--muted); font-size: 12.5px; }
+#route-info { display: block; margin-top: 4px; }
+.jaw { color: var(--warn); }
+.summary .jaw { padding: 8px 0 0; border-top: 1px solid var(--border); }
+.grid td.cell .sub { display: block; font-weight: 400; }
 .foot a { color: var(--accent); }
 </style>
 </head>
@@ -165,10 +169,24 @@ tr.clickable:hover td { background: var(--surface-2); }
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" aria-label="From" placeholder="LON" title="Origin airports or a metropolitan-area code (LON = the six London airports)">
+        <input type="text" name="origin" aria-label="From" placeholder="LON" aria-describedby="route-info"
+          title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
         <span class="sep">→</span>
-        <input type="text" name="dest" aria-label="To" placeholder="SKG" title="Destination airports">
+        <input type="text" name="dest" aria-label="To" placeholder="SKG" aria-describedby="route-info"
+          title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
       </div>
+      <small class="sub" id="route-info" aria-live="polite"></small>
+      <div class="notice" id="route-warn" role="status" hidden></div>
+      <div class="check-row">
+        <label class="check"><input type="checkbox" name="same_dest_airport" aria-describedby="tip-same-airport"> Return from the same destination airport</label>
+        <div class="info"><button type="button" class="info-btn" aria-label="About the return airports" aria-describedby="tip-same-airport"><span aria-hidden="true">i</span></button>
+          <div class="tip" role="tooltip" id="tip-same-airport">
+            <p><b>Return from the same destination airport:</b> the return leaves from the airport where you land. If you clear this box, the return can leave from a different airport. For example, fly to SKG and fly home from ATH (an open-jaw trip).</p>
+            <p><b>Return to the same home airport:</b> the return lands at the airport where you leave home. If you clear this box, you can leave from LGW and come back to STN.</p>
+            <p>Each box has an effect only if you search more than one airport at that end. The outbound trip and the return trip are always separate tickets.</p>
+          </div></div>
+      </div>
+      <label class="check"><input type="checkbox" name="same_home_airport" aria-describedby="tip-same-airport"> Return to the same home airport</label>
     </fieldset>
     <fieldset>
       <legend>Leave home between</legend>
@@ -341,6 +359,7 @@ function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
   form.elements.back_leave_after.disabled = form.elements.back_land_by.disabled = !hasReturn;
+  form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
 }
@@ -438,10 +457,13 @@ function syncHubs() {
   $("#schengen-hubs").hidden = listMode;
   $("#any-hubs").hidden = !listMode;
   // Use the same rules as the server: never the origin or destination airports, and no hub in the
-  // country of the destination if that is not allowed. This code does not expand metro codes such as MIL.
+  // country of the destination if that is not allowed. The server expands city codes and country codes.
+  // Until its answer arrives, this code uses the codes as you type them.
   const codes = el => el.value.toUpperCase().split(/[\s,]+/).filter(Boolean);
-  const ends = new Set([...codes(form.elements.origin), ...codes(form.elements.dest)]);
-  const destCountries = new Set(codes(form.elements.dest).map(c => hubCountry[c]).filter(Boolean));
+  const known = field => places[field].text === form.elements[field].value.trim() && places[field].airports;
+  const dests = known("dest") || codes(form.elements.dest);
+  const ends = new Set([...(known("origin") || codes(form.elements.origin)), ...dests]);
+  const destCountries = new Set(known("dest") ? Object.keys(places.dest.countries) : dests.map(c => hubCountry[c]).filter(Boolean));
   const allowDest = form.elements.allow_dest_country.checked || !zone.no_dest_country;
   const q = $("#hub-filter").value.trim().toLowerCase();
   for (const group of document.querySelectorAll(".hubgroup")) {
@@ -475,6 +497,46 @@ $("#hub-list").addEventListener("change", e => {
 $("#hub-filter").addEventListener("input", syncHubs);
 $("#hub-filter").addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
 $("#hub-clear").addEventListener("click", () => { setHubPicks([]); syncHubs(); });
+
+// ------------------------------------------------------------------ route airports
+// The server changes the From text and the To text into airports. It uses the same rules as the search:
+// 2 letters = a country, 3 letters = a city code (LON, MIL) or an airport.
+const ROUTE_HINT = "Airports, a city code such as LON or MIL, or a country code such as GR.";
+const places = { origin: { text: "", airports: null, countries: {} }, dest: { text: "", airports: null, countries: {} } };
+const placeInfo = { origin: { name: "home", line: "", warning: "" }, dest: { name: "destination", line: "", warning: "" } };
+const placeTimers = {};
+async function checkPlace(field) {
+  const el = form.elements[field], text = el.value.trim(), info = placeInfo[field];
+  let place = { text, airports: null, countries: {} }, line = "", warning = "";
+  if (text) {
+    try {
+      const d = await api(`/api/airports?${field === "origin" ? "from" : "to"}=${encodeURIComponent(text)}`);
+      place = { text, ...d };
+      const n = d.airports.length, names = Object.values(d.countries);
+      const where = names.length === 1 ? ` in ${names[0]}` : names.length > 1 ? ` in ${names.length} countries` : "";
+      const list = d.airports.slice(0, 8).join(", ") + (n > 8 ? ` and ${n - 8} more` : "");
+      if (n > 1) line = `${n} ${info.name} airports${where}: ${list}.`;
+      warning = d.warning || "";
+    } catch (err) {
+      warning = err.message;
+    }
+    if (el.value.trim() !== text) return;  // The text changed during the request.
+  }
+  places[field] = place;
+  Object.assign(info, { line, warning });
+  const lines = [ROUTE_HINT, placeInfo.origin.line, placeInfo.dest.line].filter(Boolean);
+  $("#route-info").innerHTML = lines.map(esc).join("<br>");
+  const warnings = [placeInfo.origin.warning, placeInfo.dest.warning].filter(Boolean);
+  $("#route-warn").textContent = warnings.join(" ");
+  $("#route-warn").hidden = !warnings.length;
+  syncHubs();
+}
+for (const field of ["origin", "dest"]) {
+  form.elements[field].addEventListener("input", () => {
+    clearTimeout(placeTimers[field]);
+    placeTimers[field] = setTimeout(() => checkPlace(field), 300);
+  });
+}
 
 // ------------------------------------------------------------------ polling
 async function poll() {
@@ -531,17 +593,47 @@ function cheapestBy(list, key) {
   for (const o of list) if (!best.has(key(o))) best.set(key(o), o);  // The lists show the lowest price first.
   return best;
 }
+const fromAirport = o => o.segs[0][0];  // Outbound: the home airport. Return: the destination airport.
+const toAirport = o => o.segs[o.segs.length - 1][1];
+// By default, a round trip can use different airports (an open-jaw trip). The two "Return ... same ...
+// airport" boxes make one end, or the two ends, use the same airport in the two directions.
+const sameRule = () => ({ dest: !!state.data.query.same_dest_airport, home: !!state.data.query.same_home_airport });
+const allows = (rule, o, r) => (!rule.dest || fromAirport(r) === toAirport(o)) && (!rule.home || toAirport(r) === fromAirport(o));
 function bestPair(out, ret) {
-  const outBy = cheapestBy(out, o => o.d), retBy = cheapestBy(ret, o => o.d);
+  const rule = sameRule(), any = rule.dest || rule.home;
+  const key = o => any ? `${o.d}|${fromAirport(o)}|${toAirport(o)}` : o.d;
+  const outBy = cheapestBy(out, key), retBy = cheapestBy(ret, key);
   let best = null;
   const cells = new Map();
-  for (const [d1, o] of outBy) for (const [d2, r] of retBy) {
-    if (r.segs[0][2] <= o.a) continue;
-    const pair = { out: o, ret: r, price: o.p + r.p };
-    cells.set(d1 + "|" + d2, pair);
+  for (const o of outBy.values()) for (const r of retBy.values()) {
+    if (r.segs[0][2] <= o.a || !allows(rule, o, r)) continue;
+    const pair = { out: o, ret: r, price: o.p + r.p }, cell = o.d + "|" + r.d;
+    if (!cells.has(cell) || pair.price < cells.get(cell).price) cells.set(cell, pair);
     if (!best || pair.price < best.price) best = pair;
   }
-  return { best, cells, outDays: [...outBy.keys()].sort(), retDays: [...retBy.keys()].sort() };
+  const days = m => [...new Set([...m.values()].map(o => o.d))].sort();
+  return { best, cells, outDays: days(outBy), retDays: days(retBy) };
+}
+function lowestTotal(out, ret) {  // The lowest price of one outbound option and one return option. The dates are not examined.
+  const rule = sameRule();
+  if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].p + ret[0].p : null;
+  const key = o => fromAirport(o) + "|" + toAirport(o);
+  let best = null;
+  for (const o of cheapestBy(out, key).values()) for (const r of cheapestBy(ret, key).values()) {
+    if (allows(rule, o, r) && (best === null || o.p + r.p < best)) best = o.p + r.p;
+  }
+  return best;
+}
+const airportLabel = code => { const name = HOME_NAMES[code] || airportName(code); return name === code ? code : `${name} (${code})`; };
+function airportNotes(pair) {  // Show clearly when the return uses a different airport.
+  const notes = [];
+  if (toAirport(pair.out) !== fromAirport(pair.ret)) {
+    notes.push(`you land at ${esc(airportLabel(toAirport(pair.out)))}, and the return leaves from ${esc(airportLabel(fromAirport(pair.ret)))}.`);
+  }
+  if (fromAirport(pair.out) !== toAirport(pair.ret)) {
+    notes.push(`you leave from ${esc(airportLabel(fromAirport(pair.out)))}, and the return lands at ${esc(airportLabel(toAirport(pair.ret)))}.`);
+  }
+  return notes.length ? `<div class="jaw"><b>Different airports:</b> ${notes.join(" Also, ")}</div>` : "";
 }
 // ------------------------------------------------------------------ result filters
 // Dropdown lists with check boxes for the two direction tabs, By hub, By date and the summary.
@@ -560,7 +652,17 @@ const PICKERS = [
     name: code => HOME_NAMES[code] || airportName(code),
     order: (a, b) => state.data.query.from.indexOf(a.v) - state.data.query.from.indexOf(b.v),
     off: () => state.data.query.from.length < 2 &&
-      `You searched only from ${state.data.query.from[0]}. To compare the airports of a city, search from a city code such as LON.`,
+      `You searched only from ${state.data.query.from[0]}. To compare home airports, search from a list, a city code such as LON or a country code such as GR.`,
+  },
+  {
+    id: "dest",
+    label: tab => ({ outbound: "Land at", return: "Return from" })[tab] || "Destination airport",
+    help: "One selection for the two directions: the airport where the outbound trip lands and the return trip leaves. The numbers show the options for each airport.",
+    values: o => [o.dir === "outbound" ? toAirport(o) : fromAirport(o)],
+    name: code => airportName(code),
+    order: (a, b) => state.data.query.to.indexOf(a.v) - state.data.query.to.indexOf(b.v),
+    off: () => state.data.query.to.length < 2 &&
+      `You searched only to ${state.data.query.to[0]}. To compare destination airports, search to a list, a city code such as MIL or a country code such as GR.`,
   },
   {
     id: "airline",
@@ -675,7 +777,7 @@ function renderSummary() {
     const pair = state.pair || best;
     const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show the lowest price</a>` : "lowest price for a round trip";
     el.innerHTML = pair
-      ? `<div class="total">${money(pair.price)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}`
+      ? `<div class="total">${money(pair.price)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
       : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
   }
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
@@ -750,14 +852,16 @@ function row(o) {
 function renderHubs(el) {
   const d = state.data;
   const out = cheapestBy(pool("outbound"), o => o.hc), ret = cheapestBy(pool("return"), o => o.hc);
-  const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h) }))
-    .sort((x, y) => (x.o && x.r ? x.o.p + x.r.p : 1e9 + (x.o || x.r).p) - (y.o && y.r ? y.o.p + y.r.p : 1e9 + (y.o || y.r).p));
+  const total = h => out.has(h) && ret.has(h) ? lowestTotal(pool("outbound").filter(o => o.hc === h), pool("return").filter(o => o.hc === h)) : null;
+  const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).p;
+  const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h), t: total(h) }))
+    .sort((x, y) => order(x) - order(y));
   const cell = o => o ? `${money(o.p)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
     <p class="sub">The option with the lowest price through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
-      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.o && x.r ? money(x.o.p + x.r.p) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
+      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
   el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", () => {
     for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
     state.tab = "outbound";
@@ -771,17 +875,21 @@ function renderGrid(el) {
   const prices = [...cells.values()].map(c => c.price);
   const lo = Math.min(...prices), hi = Math.max(...prices);
   const sel = state.pair ? state.pair.out.d + "|" + state.pair.ret.d : null;
+  const many = d.query.to.length > 1;  // Each cell then also shows the airports at the destination.
   const td = (d1, d2) => {
     const c = cells.get(d1 + "|" + d2);
     if (!c) return `<td class="sub">—</td>`;
     const strength = hi > lo ? 0.42 * (1 - (c.price - lo) / (hi - lo)) + 0.04 : 0.3;
     const cls = ["cell", c.price === best.price ? "best" : "", sel === d1 + "|" + d2 ? "sel" : ""].join(" ");
+    const land = toAirport(c.out), leave = fromAirport(c.ret);
+    const where = many ? `<span class="sub">${esc(land)}${leave !== land ? `/<span class="jaw">${esc(leave)}</span>` : ""}</span>` : "";
     return `<td class="${cls}" data-pair="${d1}|${d2}" style="background: rgba(var(--heat), ${strength.toFixed(2)})"
-      title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}">${c.price}</td>`;
+      title="Out via ${esc(place(c.out.hc))}, back via ${esc(place(c.ret.hc))}. Land at ${esc(land)}, return from ${esc(leave)}.">${c.price}${where}</td>`;
   };
+  const ends = d.query.to.length > 3 ? "the destination" : d.query.to.join("/");
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">The lowest-price round trip for each pair of dates (rows: leave home, columns: leave ${esc(d.query.to.join("/"))}).
-    Click a cell to see that trip at the top.</p>
+    <p class="sub">The lowest-price round trip for each pair of dates (rows: leave home, columns: leave ${esc(ends)}).
+    ${many ? "Under each price: the arrival airport, and a different return airport in color. " : ""}Click a cell to see that trip at the top.</p>
     ${!cells.size ? `<div class="empty">No round trips match these filters.</div>`
     : `<div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
     <tbody>${outDays.map(d1 => `<tr><th>${fmtDay(d1)}</th>${retDays.map(d2 => td(d1, d2)).join("")}</tr>`).join("")}</tbody></table></div>`}`;
@@ -797,7 +905,8 @@ function renderFoot() {
   const d = state.data;
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
-    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache · ${d.query.hubs.length} possible hubs
+    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache ·
+    ${d.query.to.length > 1 ? `${d.query.to.length} destination airports · ` : ""}${d.query.hubs.length} possible hubs
     in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
     minimum connection ${d.query.min_connection} minutes ·
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
@@ -900,6 +1009,8 @@ results.addEventListener("change", e => {
   if (saved.zone === undefined && saved.schengen_only === false) saved.zone = "any";  // A saved form of version 1.2.
   if (zoneError) $("#form-error").textContent = zoneError;
   fillForm({ has_return: true, ...defaults, ...saved });
+  checkPlace("origin");
+  checkPlace("dest");
 })();
 </script>
 </body>

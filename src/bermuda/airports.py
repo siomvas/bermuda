@@ -1,4 +1,4 @@
-"""Airport data: codes for metropolitan areas, airports in the same city, and the hub zones.
+"""Airport data: codes for metropolitan areas, airports in the same city, other airports, and the hub zones.
 
 The hub tables are in the hub zones (``zones.json``, see the module ``zones``). The default zone,
 ``schengen``, is large on purpose. If there is no ``--via`` list, Bermuda examines each airport in
@@ -56,6 +56,57 @@ def place_label(key: str) -> str:
     return f"{key} {city_name(key)}"
 
 
+# Airports that are not hubs in the built-in zones. Bermuda never uses them as hubs.
+# A country code in --from or --to (for example, GR) uses the airports of that country in this table and in the zones.
+# Each airport here has international flights, at least in summer.
+_NON_HUB_RAW = """
+JMK|Mykonos|GR
+JTR|Santorini|GR
+KGS|Kos|GR
+ZTH|Zakynthos|GR
+EFL|Kefalonia|GR
+PVK|Preveza|GR
+KVA|Kavala|GR
+VOL|Volos|GR
+JSI|Skiathos|GR
+MJT|Mytilene|GR
+SMI|Samos|GR
+LHR|London Heathrow|GB
+LGW|London Gatwick|GB
+STN|London Stansted|GB
+LTN|London Luton|GB
+LCY|London City|GB
+SEN|London Southend|GB
+MAN|Manchester|GB
+BHX|Birmingham|GB
+EDI|Edinburgh|GB
+GLA|Glasgow|GB
+PIK|Glasgow Prestwick|GB
+BRS|Bristol|GB
+NCL|Newcastle|GB
+LBA|Leeds Bradford|GB
+LPL|Liverpool|GB
+EMA|East Midlands|GB
+BFS|Belfast International|GB
+BHD|Belfast City|GB
+ABZ|Aberdeen|GB
+INV|Inverness|GB
+CWL|Cardiff|GB
+EXT|Exeter|GB
+BOH|Bournemouth|GB
+SOU|Southampton|GB
+NWI|Norwich|GB
+"""
+
+
+def _parse_raw(raw: str) -> dict[str, tuple[str, str]]:
+    table: dict[str, tuple[str, str]] = {}
+    for line in raw.strip().splitlines():
+        code, city, country = line.split("|")
+        table[code] = (city, country)
+    return table
+
+
 # The 1.2 tables, from the built-in zones. To change the hubs, change zones.json, or add a user zone file.
 # The notes of the zone schengen in zones.json give the Schengen members at the end of 2026.
 SCHENGEN_AIRPORTS: dict[str, tuple[str, str]] = dict(builtin().zones["schengen"].hubs)
@@ -63,6 +114,10 @@ NON_SCHENGEN_HUBS: dict[str, tuple[str, str]] = dict(builtin().zones["non-scheng
 # The hubs of the zone "any", with the Schengen airports first. --any-hub uses this table when there is no --via.
 HUB_AIRPORTS: dict[str, tuple[str, str]] = dict(builtin().zones["any"].hubs)
 SCHENGEN_COUNTRIES: frozenset[str] = builtin().zones["schengen"].countries
+NON_HUB_AIRPORTS: dict[str, tuple[str, str]] = _parse_raw(_NON_HUB_RAW)
+# The built-in airports that Bermuda knows, with a city and a country: the hubs first, then the other airports.
+# known_airports() also includes the hubs of a user zone file.
+KNOWN_AIRPORTS: dict[str, tuple[str, str]] = {**builtin().hubs, **NON_HUB_AIRPORTS}
 
 
 COUNTRY_NAMES: dict[str, str] = {
@@ -115,6 +170,7 @@ COUNTRY_NAMES: dict[str, str] = {
     "SA": "Saudi Arabia",
     "JO": "Jordan",
     "EG": "Egypt",
+    "GB": "United Kingdom",
 }
 
 
@@ -127,24 +183,44 @@ def country_names() -> dict[str, str]:
     return {**COUNTRY_NAMES, **extra}
 
 
+def known_airports() -> dict[str, tuple[str, str]]:
+    """Return all airports that Bermuda knows: the hubs of all zones, then the airports that are not hubs."""
+    return {**known_hubs(), **NON_HUB_AIRPORTS}
+
+
 def country_of(airport: str) -> str | None:
-    """Return the country of an airport in one of the zones, else None."""
-    entry = known_hubs().get(airport)
+    """Return the country of an airport that Bermuda knows, else None."""
+    entry = known_airports().get(airport)
     return entry[1] if entry else None
 
 
 def city_name(airport: str) -> str:
-    entry = known_hubs().get(airport)
+    entry = known_airports().get(airport)
     return entry[0] if entry else airport
 
 
 def expand_airports(spec: str) -> list[str]:
-    """Change ``"LON"``, ``"LHR,STN"`` or ``"MIL,FCO"`` into a list of airports. Each airport is in the list one time."""
+    """Change the --from or --to text into a list of airports. Each airport is in the list one time.
+
+    The rule for each code:
+
+    * 2 letters: a country code. ``GR`` gives all airports in Greece that Bermuda knows.
+    * 3 letters: a metropolitan-area code if it is in ``METRO_CODES`` (``LON``). Else, an airport code.
+
+    IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
+    Raises ValueError for a country with no known airports.
+    """
     out: list[str] = []
     for token in _tokens(spec):
-        for code in METRO_CODES.get(token, (token,)):
-            if code not in out:
-                out.append(code)
+        if len(token) == 2:
+            codes: tuple[str, ...] = tuple(c for c, (_, cc) in known_airports().items() if cc == token)
+            if not codes:
+                raise ValueError(
+                    f"Bermuda knows no airports in {token}. Use airport codes, or add the airports to airports.py."
+                )
+        else:
+            codes = METRO_CODES.get(token, (token,))
+        out += [c for c in codes if c not in out]
     return out
 
 

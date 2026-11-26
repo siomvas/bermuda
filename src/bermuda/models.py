@@ -181,6 +181,16 @@ class Option:
         return tuple(s for leg in self.legs for s in leg.segments)
 
     @property
+    def start(self) -> str:
+        """Return the first departure airport: home for the outbound trip, the destination for the return."""
+        return self.segments[0].origin
+
+    @property
+    def end(self) -> str:
+        """Return the last arrival airport: the destination for the outbound trip, home for the return."""
+        return self.segments[-1].destination
+
+    @property
     def _in(self) -> Segment:
         """Return the segment that lands at the hub."""
         return self.segments[0]
@@ -227,6 +237,8 @@ class Option:
     def to_dict(self, currency: str) -> dict[str, Any]:
         return {
             "direction": self.direction,
+            "from": self.start,
+            "to": self.end,
             "price": self.price,
             "currency": currency,
             "travel_date": self.travel_date.isoformat(),

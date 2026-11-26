@@ -16,7 +16,17 @@ from .cache import default_cache_path
 from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
-from .service import InvalidSearch, SearchParams, airline_tokens, make_backend, resolve, run_search, time_limits
+from .service import (
+    InvalidSearch,
+    SearchParams,
+    airline_tokens,
+    airport_list_note,
+    make_backend,
+    resolve,
+    run_search,
+    same_airports,
+    time_limits,
+)
 from .zones import DEFAULT_ZONE, ZoneError, caution, get_zone, load, user_zones_path
 
 EPILOG = """
@@ -26,12 +36,21 @@ examples:
   bermuda --to SKG --depart 2026-12-19 --stay 1-2 --via MUC,BGY,VIE
   bermuda --to SKG --depart "15-22 Dec" --zone any --via IST,BEG,TIA,DE
   bermuda --to BKK --depart "10-12 Feb" --stay 0-1 --zone gulf
+  bermuda --to SKG,ATH --depart "15-22 Dec" --return "7-15 Jan" --same-home-airport
+  bermuda --from GR --to LON --depart "2-5 Jan" --return "10-12 Jan"
 
 Dates: --depart is the date range to leave the --from airports. --return is the date range to
 leave the --to airports. --stay is the number of calendar days at the hub between the two
 flights (0 = a connection on the same day). A landing at the hub between 00:00 and 05:59 counts
 as an arrival on the evening before. Example: land on Thursday at 01:40 and leave on Friday.
 This is 2 nights.
+
+Airports: --from and --to accept airport codes, metropolitan-area codes (LON, MIL) and 2-letter
+country codes (GR = all airports in Greece that Bermuda knows). A code with 2 letters is a country.
+A code with 3 letters is a metropolitan area if Bermuda knows it as one, else an airport.
+With more than one destination airport, the return can leave from a different airport (an
+open-jaw trip). With more than one home airport, the return can land at a different airport.
+--same-dest-airport and --same-home-airport stop this, one end at a time.
 
 Hubs: a hub zone gives the possible hubs and the rules. The default zone is schengen: all
 Schengen airports that Bermuda knows, but not the airports in the country of the destination
@@ -137,9 +156,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--from",
         dest="origin",
         default="LON",
-        help="the origin airports or a metropolitan-area code (default: LON, the 6 London airports)",
+        help="the home airports: airport codes, a metropolitan-area code or a 2-letter country code "
+        "(default: LON, the 6 London airports)",
     )
-    trip.add_argument("--to", dest="dest", required=True, help="the destination airports, for example SKG")
+    trip.add_argument(
+        "--to",
+        dest="dest",
+        required=True,
+        help="the destination: airport codes, a metropolitan-area code or a 2-letter country code, "
+        "for example SKG, SKG,ATH, MIL or GR",
+    )
+    trip.add_argument(
+        "--same-dest-airport",
+        action="store_true",
+        help="make the return leave from the airport where the outbound trip landed. By default, the return "
+        "can leave from a different destination airport (an open-jaw trip)",
+    )
+    trip.add_argument(
+        "--same-home-airport",
+        action="store_true",
+        help="make the return land at the airport where the outbound trip started. By default, the return "
+        "can land at a different home airport",
+    )
     trip.add_argument("--depart", required=True, help='the date range to leave home, for example "15-22 Dec"')
     trip.add_argument(
         "--return",
@@ -266,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
             ret=parse_range(args.ret, today=depart[0]) if args.ret else None,
             origin=args.origin,
             dest=args.dest,
+            same_dest_airport=args.same_dest_airport,
+            same_home_airport=args.same_home_airport,
             stay=parse_stay(args.stay),
             via=args.via,
             exclude=args.exclude,
@@ -320,6 +360,15 @@ def main(argv: list[str] | None = None) -> int:
         + (f" · no {', '.join(airlines)}" if (airlines := airline_tokens(params.exclude_airlines)) else "")
         + (" · with cabin bag" if params.cabin_bag else "")
     )
+    for name, airports, same, rule, other in (
+        ("home", plan.origins, params.same_home_airport, "lands at the start airport", "land at a different one"),
+        ("destination", plan.dests, params.same_dest_airport, "leaves from the arrival airport", "leave from a different one"),
+    ):  # fmt: skip
+        if len(airports) > 1:
+            return_rule = f" · the return {rule if same else 'can ' + other}" if ret_range else ""
+            console.print(f"  {len(airports)} {name} airports{return_rule}")
+        if note := airport_list_note(name, airports):
+            console.print(f"[yellow]warning:[/] {note}")
     out_times, back_times = time_limits(params)
     if limits := [f"{name}: {t}" for name, t in (("out", out_times), ("back", back_times if ret_range else None)) if t]:
         console.print(f"  times {' · '.join(limits)}")
@@ -341,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
     outbound, inbound, currency = outcome.outbound, outcome.inbound, params.currency
-    print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows)
+    print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows, same=same_airports(params))
 
     for warning in outcome.warnings:
         console.print(f"[yellow]warning:[/] {warning}")
@@ -354,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
         write_csv(args.csv, [*outbound, *(inbound or [])], currency)
         console.print(f"Bermuda wrote the CSV file {args.csv}")
     if args.json:
-        write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency)
+        write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency, same_airports(params))
         console.print(f"Bermuda wrote the JSON file {args.json}")
 
     bags = "with a cabin bag; checked bags cost more" if params.cabin_bag else "bags cost more on low-cost airlines"

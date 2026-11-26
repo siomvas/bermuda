@@ -91,6 +91,28 @@ def cheapest_by(options: Sequence[Option], key) -> dict:
 
 
 @dataclass(frozen=True)
+class SameAirports:
+    """The ends of a round trip that must use the same airport in the two directions.
+
+    By default, the two ends can use different airports (an open-jaw trip).
+    """
+
+    dest: bool = False  # The return leaves from the airport where the outbound trip landed.
+    home: bool = False  # The return lands at the airport where the outbound trip started.
+
+    def __bool__(self) -> bool:
+        return self.dest or self.home
+
+    def allows(self, outbound: Option, inbound: Option) -> bool:
+        """Return True if the outbound option and the return option obey the rule."""
+        return (not self.dest or inbound.start == outbound.end) and (not self.home or inbound.end == outbound.start)
+
+    def key(self, option: Option) -> tuple:
+        """Return the key that groups the options before the pairing: the date, and the airports if a rule is on."""
+        return (option.travel_date, option.start, option.end) if self else (option.travel_date,)
+
+
+@dataclass(frozen=True)
 class Pairing:
     outbound: Option
     inbound: Option
@@ -99,14 +121,48 @@ class Pairing:
     def price(self) -> int:
         return self.outbound.price + self.inbound.price
 
+    @property
+    def airports(self) -> dict[str, str]:
+        """Return the airport at each end of the two directions."""
+        return {
+            "leave_home": self.outbound.start,
+            "land_at": self.outbound.end,
+            "return_from": self.inbound.start,
+            "land_back_at": self.inbound.end,
+        }
 
-def date_matrix(outbound: Sequence[Option], inbound: Sequence[Option]) -> dict[tuple[date, date], Pairing]:
-    """Return the round trip with the lowest price for each pair of outbound date and return date."""
-    best_out = cheapest_by(outbound, lambda o: o.travel_date)
-    best_in = cheapest_by(inbound, lambda o: o.travel_date)
-    return {
-        (d_out, d_in): Pairing(o, i)
-        for d_out, o in best_out.items()
-        for d_in, i in best_in.items()
-        if i.legs[0].depart > o.arrive
-    }
+    @property
+    def open_jaw(self) -> bool:
+        """Return True if the airports at the destination or at home are different."""
+        return not SameAirports(dest=True, home=True).allows(self.outbound, self.inbound)
+
+
+def date_matrix(
+    outbound: Sequence[Option], inbound: Sequence[Option], same: SameAirports | None = None
+) -> dict[tuple[date, date], Pairing]:
+    """Return the round trip with the lowest price for each pair of outbound date and return date.
+
+    By default, the return can use different airports (an open-jaw trip). ``same`` sets the ends
+    of the trip that must use the same airport.
+    """
+    same = same or SameAirports()
+    best_out = cheapest_by(outbound, same.key)
+    best_in = cheapest_by(inbound, same.key)
+    matrix: dict[tuple[date, date], Pairing] = {}
+    for o in best_out.values():
+        for i in best_in.values():
+            if i.legs[0].depart <= o.arrive or not same.allows(o, i):
+                continue
+            key = (o.travel_date, i.travel_date)
+            if key not in matrix or o.price + i.price < matrix[key].price:
+                matrix[key] = Pairing(o, i)
+    return matrix
+
+
+def lowest_total(outbound: Sequence[Option], inbound: Sequence[Option], same: SameAirports | None = None) -> int | None:
+    """Return the lowest price of one outbound option plus one return option. The dates are not examined."""
+    same = same or SameAirports()
+    key = (lambda o: (o.start, o.end)) if same else (lambda o: None)
+    outs, ins = cheapest_by(outbound, key).values(), cheapest_by(inbound, key).values()
+    totals = [o.price + i.price for o in outs for i in ins if same.allows(o, i)]
+    return min(totals, default=None)
