@@ -9,3 +9,4 @@ results/
 *.csv
 *.json
 !tests/fixtures/*.json
+!docs/costs.example.json

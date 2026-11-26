@@ -1,0 +1,16 @@
+{
+  "_note": "An example for --total-cost. XX and YY are not airlines. Replace them with real airline codes (for example FR or U2) and the fees from the website of each airline. All values are for all passengers, in the currency below.",
+  "currency": "GBP",
+  "checked_bags": 1,
+  "bag_fees": {
+    "XX": 25,
+    "YY": 40
+  },
+  "other_bag_fee": null,
+  "night_cost": 60,
+  "airport_change_cost": 15,
+  "airport_change_costs": {
+    "BGY-MXP": 20
+  },
+  "hour_value": 0
+}

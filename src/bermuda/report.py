@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, TextIO
@@ -15,6 +15,7 @@ from rich.text import Text
 
 from .airports import CITY_GROUPS, city_name, place_label
 from .combine import Pairing, cheapest_by, date_matrix, distinct
+from .costs import CostSettings, Estimate, estimate
 from .models import Option, Segment
 
 SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
@@ -23,6 +24,13 @@ SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
 def money(amount: int, currency: str) -> str:
     symbol = SYMBOLS.get(currency)
     return f"{symbol}{amount:,}" if symbol else f"{amount:,} {currency}"
+
+
+def value_of(costs: CostSettings | None) -> Callable[[Option], int]:
+    """Return the value that ranks the options: the fare, or the estimated total if total cost is on."""
+    if costs is None:
+        return lambda option: option.price
+    return lambda option: estimate(option, costs).total
 
 
 def short_day(d: date) -> str:
@@ -79,10 +87,38 @@ def option_cells(option: Option, currency: str) -> tuple[Text, Text]:
     )
 
 
-def options_table(title: str, options: Sequence[Option], currency: str, top: int) -> Table:
+def extra_lines(est: Estimate, option: Option, currency: str) -> list[str]:
+    """Return the extra costs of an option, for example ["+£60 bags", "+£45 1 night"]. Only the costs that are not 0."""
+    lines = []
+    if est.bags or est.no_fee:
+        lines.append(
+            f"+{money(est.bags, currency)} bags" + (f" (no fee: {', '.join(est.no_fee)})" if est.no_fee else "")
+        )
+    if est.nights:
+        lines.append(f"+{money(est.nights, currency)} {option.stay_days} night{'s' if option.stay_days > 1 else ''}")
+    if est.airport_change:
+        lines.append(f"+{money(est.airport_change, currency)} airport change")
+    if est.time:
+        lines.append(f"+{money(est.time, currency)} time ({hhmm(option.duration)})")
+    return lines
+
+
+def total_text(est: Estimate, currency: str) -> str:
+    """Return the estimated total. A "?" shows that some bag fees are not known."""
+    return money(est.total, currency) + ("?" if est.no_fee else "")
+
+
+def options_table(
+    title: str, options: Sequence[Option], currency: str, top: int, costs: CostSettings | None = None
+) -> Table:
     table = Table(title=title, title_justify="left", title_style="bold", show_lines=True, expand=False)
     table.add_column("#", justify="right", style="dim")
-    table.add_column("Total", justify="right", style="bold green")
+    if costs is not None:
+        table.add_column("Fare", justify="right")
+        table.add_column("Extra costs", style="dim")
+        table.add_column("Est. total", justify="right", style="bold green")
+    else:
+        table.add_column("Total", justify="right", style="bold green")
     table.add_column("Date")
     table.add_column("Route")
     table.add_column("Leg 1")
@@ -91,9 +127,18 @@ def options_table(title: str, options: Sequence[Option], currency: str, top: int
     table.add_column("Ticket")
     for n, option in enumerate(options[:top], 1):
         leg1, leg2 = option_cells(option, currency)
+        if costs is not None:
+            est = estimate(option, costs)
+            amounts = [
+                money(option.price, currency),
+                "\n".join(extra_lines(est, option, currency)) or "—",
+                total_text(est, currency),
+            ]
+        else:
+            amounts = [money(option.price, currency)]
         table.add_row(
             str(n),
-            money(option.price, currency),
+            *amounts,
             short_day(option.travel_date),
             route(option),
             leg1,
@@ -104,10 +149,14 @@ def options_table(title: str, options: Sequence[Option], currency: str, top: int
     return table
 
 
-def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table:
+def hub_table(
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, costs: CostSettings | None = None
+) -> Table:
+    value = value_of(costs)
     best_out = cheapest_by(outbound, lambda o: o.hub_city)
     best_in = cheapest_by(inbound, lambda o: o.hub_city)
-    table = Table(title="Lowest price for each hub", title_justify="left", title_style="bold")
+    title = "Lowest estimated total for each hub" if costs is not None else "Lowest price for each hub"
+    table = Table(title=title, title_justify="left", title_style="bold")
     table.add_column("Hub")
     table.add_column("Outbound", justify="right")
     table.add_column("Return", justify="right")
@@ -116,31 +165,40 @@ def hub_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: s
     def cell(option: Option | None) -> str:
         if option is None:
             return "—"
-        return f"{money(option.price, currency)}  {option.travel_date:%d %b}"
+        return f"{money(value(option), currency)}  {option.travel_date:%d %b}"
 
-    hubs = sorted(set(best_out) | set(best_in), key=lambda h: _hub_sort(best_out.get(h), best_in.get(h)))
+    hubs = sorted(set(best_out) | set(best_in), key=lambda h: _hub_sort(best_out.get(h), best_in.get(h), value))
     for hub in hubs:
         o, i = best_out.get(hub), best_in.get(hub)
-        both = money(o.price + i.price, currency) if o and i else "—"
+        both = money(value(o) + value(i), currency) if o and i else "—"
         table.add_row(place_label(hub), cell(o), cell(i), both)
     return table
 
 
-def _hub_sort(o: Option | None, i: Option | None) -> tuple[int, int]:
+def _hub_sort(
+    o: Option | None, i: Option | None, value: Callable[[Option], int] = Option.price.fget
+) -> tuple[int, int]:
     if o and i:
-        return (0, o.price + i.price)
-    return (1, (o or i).price if (o or i) else 0)
+        return (0, value(o) + value(i))
+    return (1, value(o or i) if (o or i) else 0)
 
 
-def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table | None:
+def matrix_table(
+    outbound: Sequence[Option], inbound: Sequence[Option], currency: str, costs: CostSettings | None = None
+) -> Table | None:
     matrix = date_matrix(outbound, inbound)
     if not matrix:
         return None
+    value = value_of(costs)
     out_days = sorted({k[0] for k in matrix})
     in_days = sorted({k[1] for k in matrix})
-    cheapest = min(p.price for p in matrix.values())
+    cheapest = min(value(p.outbound) + value(p.inbound) for p in matrix.values())
     table = Table(
-        title="Lowest-price round trip for each pair of dates",
+        title=(
+            "Lowest estimated total for a round trip, for each pair of dates"
+            if costs is not None
+            else "Lowest-price round trip for each pair of dates"
+        ),
         caption=f"rows: outbound departure · columns: departure from {_end_label(inbound)}",
         title_justify="left",
         caption_justify="left",
@@ -155,10 +213,12 @@ def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency
             pairing = matrix.get((d_out, d_in))
             if pairing is None:
                 row.append("—")
-            elif pairing.price == cheapest:
-                row.append(f"[bold green]{pairing.price}[/]")
+                continue
+            amount = value(pairing.outbound) + value(pairing.inbound)
+            if amount == cheapest:
+                row.append(f"[bold green]{amount}[/]")
             else:
-                row.append(str(pairing.price))
+                row.append(str(amount))
         table.add_row(*row)
     return table
 
@@ -167,12 +227,19 @@ def _end_label(inbound: Sequence[Option]) -> str:
     return inbound[0].segments[0].origin if inbound else "destination"
 
 
-def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option]) -> Pairing | None:
+def best_pairing(
+    outbound: Sequence[Option], inbound: Sequence[Option], costs: CostSettings | None = None
+) -> Pairing | None:
+    """Return the round trip with the lowest price, or with the lowest estimated total if total cost is on.
+
+    The options must be in order of the same value (the fare, or the estimated total).
+    """
     matrix = date_matrix(outbound, inbound)
-    return min(matrix.values(), key=lambda p: p.price) if matrix else None
+    value = value_of(costs)
+    return min(matrix.values(), key=lambda p: value(p.outbound) + value(p.inbound)) if matrix else None
 
 
-def describe_option(option: Option, currency: str) -> str:
+def describe_option(option: Option, currency: str, costs: CostSettings | None = None) -> str:
     parts = []
     for leg in option.legs:
         for seg in leg.segments:
@@ -182,11 +249,20 @@ def describe_option(option: Option, currency: str) -> str:
             )
     stay = at_hub(option).replace("\n", ", ")
     tickets = "one ticket" if option.one_ticket else "two tickets"
-    return f"{money(option.price, currency)}: " + f"  ⟶  [{stay}]  ".join(parts) + f"  · {tickets}"
+    amount = money(option.price, currency)
+    if costs is not None:
+        est = estimate(option, costs)
+        amount = (
+            f"{total_text(est, currency)} est. (fare {amount}"
+            + "".join(f", {line}" for line in extra_lines(est, option, currency))
+            + ")"
+        )
+    return f"{amount}: " + f"  ⟶  [{stay}]  ".join(parts) + f"  · {tickets}"
 
 
-def _listing_title(name: str, shown: Sequence[Option], total: int, top: int, collapsed: bool) -> str:
-    title = f"{name}: the {min(top, len(shown))} options with the lowest price, of {total}"
+def _listing_title(name: str, shown: Sequence[Option], total: int, top: int, collapsed: bool, costs=None) -> str:
+    measure = "estimated total" if costs is not None else "price"
+    title = f"{name}: the {min(top, len(shown))} options with the lowest {measure}, of {total}"
     if collapsed and len(shown) < total:
         title += " (one row for each date, hub, stay and ticket type. Use --all-rows to show all flight times.)"
     return title
@@ -199,22 +275,35 @@ def print_report(
     currency: str,
     top: int,
     all_rows: bool = False,
+    costs: CostSettings | None = None,
 ) -> None:
+    """Print the tables. With ``costs`` (total cost is on), the options must be in order of the estimated total."""
     for name, options in (("Outbound", outbound), ("Return", inbound)):
         if options is None:
             continue
         shown = list(options) if all_rows else distinct(options)
+        title = _listing_title(name, shown, len(options), top, not all_rows, costs)
         console.print()
-        console.print(options_table(_listing_title(name, shown, len(options), top, not all_rows), shown, currency, top))
+        console.print(options_table(title, shown, currency, top, costs))
     if outbound and inbound:
         console.print()
-        console.print(hub_table(outbound, inbound, currency))
-        matrix = matrix_table(outbound, inbound, currency)
+        console.print(hub_table(outbound, inbound, currency, costs))
+        matrix = matrix_table(outbound, inbound, currency, costs)
         if matrix is not None:
             console.print()
             console.print(matrix)
-        best = best_pairing(outbound, inbound)
-        if best:
+        best = best_pairing(outbound, inbound, costs)
+        if best and costs is not None:
+            out, back = estimate(best.outbound, costs), estimate(best.inbound, costs)
+            total = money(out.total + back.total, currency) + ("?" if out.no_fee or back.no_fee else "")
+            console.print()
+            console.print(
+                f"[bold]Lowest estimated total for a round trip: [green]{total}[/green][/bold] "
+                f"(fare {money(best.price, currency)} + extra costs {money(out.extras + back.extras, currency)})"
+            )
+            console.print(f"  Out:  {describe_option(best.outbound, currency, costs)}")
+            console.print(f"  Back: {describe_option(best.inbound, currency, costs)}")
+        elif best:
             console.print()
             console.print(f"[bold]Lowest-price round trip: [green]{money(best.price, currency)}[/green][/bold]")
             console.print(f"  Out:  {describe_option(best.outbound, currency)}")
@@ -228,6 +317,21 @@ CSV_FIELDS = [
     "leg1_flights", "leg1_from", "leg1_depart", "leg1_to", "leg1_arrive", "leg1_airline", "leg1_price", "leg1_link",
     "leg2_flights", "leg2_from", "leg2_depart", "leg2_to", "leg2_arrive", "leg2_airline", "leg2_price", "leg2_link",
 ]  # fmt: skip
+
+# Only with total cost. The column "total" stays the Google fare.
+COST_FIELDS = ["bags_cost", "nights_cost", "airport_change_cost", "time_cost", "estimated_total", "no_bag_fee"]
+
+
+def _cost_columns(option: Option, costs: CostSettings) -> dict[str, Any]:
+    est = estimate(option, costs)
+    return {
+        "bags_cost": est.bags,
+        "nights_cost": est.nights,
+        "airport_change_cost": est.airport_change,
+        "time_cost": est.time,
+        "estimated_total": est.total,
+        "no_bag_fee": " ".join(est.no_fee),
+    }
 
 
 def _csv_row(option: Option, currency: str) -> dict[str, Any]:
@@ -256,21 +360,33 @@ def _csv_row(option: Option, currency: str) -> dict[str, Any]:
     return row
 
 
-def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str) -> None:
-    """Write each option as one CSV row, to a path or to an open text stream."""
+def write_csv(dest: Path | TextIO, options: Sequence[Option], currency: str, costs: CostSettings | None = None) -> None:
+    """Write each option as one CSV row, to a path or to an open text stream.
+
+    With ``costs`` (total cost is on), the file has the columns of COST_FIELDS at the end.
+    """
     if isinstance(dest, Path):
         with dest.open("w", newline="") as fh:
-            write_csv(fh, options, currency)
+            write_csv(fh, options, currency, costs)
         return
-    writer = csv.DictWriter(dest, fieldnames=CSV_FIELDS)
+    writer = csv.DictWriter(dest, fieldnames=CSV_FIELDS + (COST_FIELDS if costs is not None else []))
     writer.writeheader()
     for option in options:
-        writer.writerow(_csv_row(option, currency))
+        row = _csv_row(option, currency)
+        if costs is not None:
+            row.update(_cost_columns(option, costs))
+        writer.writerow(row)
 
 
 def json_document(
-    query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+    query: dict[str, Any],
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    currency: str,
+    costs: CostSettings | None = None,
 ) -> dict[str, Any]:
+    if costs is not None:
+        return _json_with_costs(query, outbound, inbound, currency, costs)
     best = best_pairing(outbound, inbound)
     return {
         "query": query,
@@ -284,7 +400,51 @@ def json_document(
     }
 
 
+def _json_with_costs(
+    query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str, costs: CostSettings
+) -> dict[str, Any]:
+    """Return the JSON document with an "estimate" for each option. The options are in order of the estimated total.
+
+    "cheapest_round_trip" stays the round trip with the lowest fare.
+    """
+    cheapest = best_pairing(sorted(outbound, key=Option.sort_key), sorted(inbound, key=Option.sort_key))
+    best = best_pairing(outbound, inbound, costs)
+
+    def option(o: Option) -> dict[str, Any]:
+        return {**o.to_dict(currency), "estimate": estimate(o, costs).to_dict()}
+
+    estimated = None
+    if best:
+        out, back = estimate(best.outbound, costs), estimate(best.inbound, costs)
+        estimated = {
+            "estimated_total": out.total + back.total,
+            "fare": best.price,
+            "outbound": option(best.outbound),
+            "return": option(best.inbound),
+        }
+    return {
+        "query": query,
+        "cheapest_round_trip": (
+            {
+                "total": cheapest.price,
+                "outbound": cheapest.outbound.to_dict(currency),
+                "return": cheapest.inbound.to_dict(currency),
+            }
+            if cheapest
+            else None
+        ),
+        "lowest_estimated_round_trip": estimated,
+        "outbound": [option(o) for o in outbound],
+        "return": [option(o) for o in inbound],
+    }
+
+
 def write_json(
-    path: Path, query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option], currency: str
+    path: Path,
+    query: dict[str, Any],
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    currency: str,
+    costs: CostSettings | None = None,
 ) -> None:
-    path.write_text(json.dumps(json_document(query, outbound, inbound, currency), indent=2))
+    path.write_text(json.dumps(json_document(query, outbound, inbound, currency, costs), indent=2))
