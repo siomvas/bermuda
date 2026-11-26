@@ -39,6 +39,55 @@ By default, Bermuda uses only hubs in the Schengen area. You can change this:
 > **NOTE:** With a hub out of the Schengen area, you enter the Schengen area at the destination.
 > For example, the flight Istanbul → SKG lands in Greece. For this reason, `--any-hub` is not the default.
 
+## Destinations and open-jaw trips
+
+The destination (`--to`, or the second field of **Route** in the GUI) accepts these codes.
+Put commas between the codes.
+
+- An airport code, for example `SKG`.
+- A list of airports, for example `SKG,ATH`.
+- A metropolitan-area code, for example `MIL` (MXP, LIN and BGY).
+- A 2-letter country code, for example `GR`. Bermuda then uses all the airports in that country
+  that it knows. For Greece, this is 18 airports.
+
+Bermuda uses the number of letters to find the type of each code:
+
+- A code with 2 letters is a country.
+- A code with 3 letters is a metropolitan area if it is in the table of metropolitan areas. Else, it is an airport.
+
+IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
+The airports of each country are in `src/bermuda/airports.py`. If Bermuda knows no airports in
+a country, it shows an error. You can add the airports to the table.
+
+**Open-jaw trips:** With more than one destination airport, the return can leave from a
+different airport. For example, you fly to SKG and you fly home from ATH. The outbound trip and
+the return trip are always separate tickets. Thus the price of a round trip is the sum of the two
+directions. The same rule applies to the home airports. With `--from LON`, you can leave from
+LGW and come back to STN.
+
+To use the same airports for the return, use `--same-airport`. In the GUI, select
+**Return between the same airports**. The return then leaves from the airport where you land.
+It lands at the airport where you leave home.
+
+When the airports of a round trip are different, the results show it:
+
+- Under the round trip with the lowest price, a **Different airports** line gives the airports.
+- With more than one destination airport, each price in the grid of dates also shows the arrival
+  airport. A different return airport is in color.
+- The CSV file has a `from` column and a `to` column: the first departure airport and the last
+  arrival airport of each option.
+- In the JSON file, each option has `from` and `to`. `cheapest_round_trip` has `airports`
+  (`leave_home`, `land_at`, `return_from` and `land_back_at`) and `open_jaw` (`true` if the
+  airports are different).
+
+**Hubs:** Bermuda does not use hubs in the country of each destination airport. For example, for
+`--to SKG,LCA`, Bermuda uses no hubs in Greece or Cyprus. Bermuda never uses a destination airport as a hub.
+
+**The number of requests:** A query to Google can have a maximum of 10 airports on each side.
+Bermuda divides a longer list into groups of 10 airports or fewer. Thus a search to the 18
+airports in Greece sends approximately 2 times the requests of a search to one airport. Bermuda
+shows the number of destination airports. It shows a warning when the list has more than 10 airports.
+
 ## Install
 
 You must have Python 3.10 or later.
@@ -85,6 +134,11 @@ Other computers cannot connect to it.
 
 - Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
 - For a return trip, set the two date ranges. For a one-way trip, clear **Return trip**.
+- **Route:** the destination field accepts airports, a city code or a country code (see
+  [Destinations and open-jaw trips](#destinations-and-open-jaw-trips)). Under the field, the
+  GUI shows the number of destination airports. It shows a warning for a large list.
+- **Return between the same airports** makes the return leave from the airport where you land.
+  If you clear it (the default), the return can use a different airport.
 - **Hubs:**
   - **Schengen hubs only** is selected by default.
   - **Only these hubs** limits the search to some airports or countries, for example `DE, AT, MIL`.
@@ -106,13 +160,17 @@ Other computers cannot connect to it.
     hub, ticket type and maximum price. You can sort them by price, departure time or travel time.
   - **By hub** shows the option with the lowest price through each hub. Click a row to see its flights.
   - **By date** shows a grid of outbound dates and return dates. Click a cell to show that trip at the top.
-- Two dropdown lists with check boxes apply to all tabs and to the trip at the top:
+- Three dropdown lists with check boxes apply to all tabs and to the trip at the top:
   - **Leave from** (on the **Return** tab: **Land back at**) selects the airports of your home city.
     It applies to the departure airport of the outbound trip and to the arrival airport of the
     return trip. It operates only when you search from a city code such as `LON`.
+  - **Land at** (on the **Return** tab: **Return from**) selects the destination airports. It
+    applies to the arrival airport of the outbound trip and to the departure airport of the
+    return trip. It operates only when you search more than one destination airport.
   - **Airlines** shows all airlines in the results. Clear an airline (for example, Ryanair) to
     hide all options with a flight on that airline.
-- The **ⓘ** buttons give an explanation of one-ticket connections and of
+- If the round trip at the top uses different airports, a **Different airports** line gives them.
+- The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
   **One row per date, hub and stay**.
 - Each flight number is a link to the related search in Google Flights.
 - To download all options, use **CSV** or **JSON** at the bottom of the page.
@@ -127,6 +185,8 @@ bermuda --from LON --to SKG --depart "15-22 Dec" --return "7-15 Jan" --stay 0-2
 ```
 
 - `--from LON` includes the six London airports (LHR, LGW, STN, LTN, LCY, SEN). This is the default.
+- `--to SKG` is the destination. You can also use a list (`SKG,ATH`), a metropolitan-area code
+  (`MIL`) or a country code (`GR`). See [Destinations and open-jaw trips](#destinations-and-open-jaw-trips).
 - `--depart` is the range of dates to leave home. `--return` is the range of dates to leave the destination.
 - `--stay 0-2` is the number of days at the hub. 0 is a connection on the same day. 2 is two nights.
 
@@ -169,7 +229,9 @@ Bermuda shows these tables, with the lowest price first:
 2. **Return:** the same for the return trip.
 3. **Lowest price for each hub**, in the two directions.
 4. **Lowest-price round trip for each pair of dates:** a grid of outbound dates and return dates.
-5. The round trip with the lowest price, with all its flights.
+   With more than one destination airport, each cell also shows the airports at the destination.
+5. The round trip with the lowest price, with all its flights. If the airports are different,
+   a **Different airports** line gives them.
 
 In terminals that support links, each flight number is a link to the Google Flights page.
 `--csv trips.csv` and `--json trips.json` save all options, not only the top rows.
@@ -179,6 +241,7 @@ In terminals that support links, each flight number is a link to the Google Flig
 | Option | Function |
 |---|---|
 | `--via DE,AT,MUC,MIL` | Search only these hubs. You can use country codes, airport codes and metropolitan-area codes. The default is approximately 130 Schengen airports. To see them, use `--list-hubs`. |
+| `--same-airport` | The return leaves from the airport where the outbound trip landed, and lands at the airport where the outbound trip started. By default, the airports can be different (an open-jaw trip). |
 | `--exclude IT,BVA` | Do not use these hubs. This option applies after `--via`, in the two hub modes. Bermuda does not use the country of the destination, except with `--allow-dest-country`. |
 | `--any-hub` | Do not limit the hubs to the Schengen area. Without `--via`, Bermuda searches the Schengen table and approximately 20 hubs out of the Schengen area (IST SAW BEG TIA SKP TGD TIV SJJ PRN LCA PFO DUB RMO and more). With `--via`, you can use all airport codes and country codes, for example `--any-hub --via TR,BEG,DE`. |
 | `--allow-dest-country` | Also use hubs in the country of the destination, for example ATH for SKG. Bermuda never uses the destination airport as a hub. |
@@ -214,6 +277,7 @@ remove some queries that follow. Thus, if you make a limit wider, Bermuda can re
    obey the land-by dates and the flight times.
    The outbound trip and the return trip are separate tickets. Thus, for a pair of dates, the best
    round trip is the lowest-price outbound option and the lowest-price return option.
+   With `--same-airport`, the two options must also use the same airports.
 
 A full search for Christmas (8 outbound days × 9 return days × stays of 0 to 2 days × all London
 airports × 130 hubs) sent 371 requests and took approximately 7 minutes. A new search uses the cache.
