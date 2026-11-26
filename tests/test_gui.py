@@ -195,6 +195,8 @@ def test_cancel_marks_job_cancelled(tmp_path):
             break
         time.sleep(0.05)
     assert job.state == "cancelled"
+    job.thread.join(5)  # The thread of a cancelled search can stop a short time after the cancel.
+    assert not job.thread.is_alive()
 
 
 def _result(srv, form):

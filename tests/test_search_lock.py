@@ -216,7 +216,8 @@ def test_gui_does_not_start_a_search_while_a_different_program_searches(tmp_path
 
 
 def test_gui_search_stops_if_a_different_program_takes_the_lock_after_the_check(tmp_path, monkeypatch):
-    monkeypatch.setattr(gui, "current_owner", lambda: None)  # The check sees no owner. Then the other program starts.
+    # The check sees no owner. Then the other program starts.
+    monkeypatch.setattr(gui, "current_owner", lambda path=None: None)
     backend = fake()
     app = App(backend_factory=lambda params: backend, cache_file=tmp_path / "c.sqlite3")
     with other_process("bermuda-mcp") as child:
@@ -255,6 +256,40 @@ def test_gui_new_search_waits_for_the_cancelled_search_of_the_same_program(tmp_p
     assert current_owner() is None
 
 
+def test_gui_search_uses_the_lock_file_from_the_start_of_the_search(tmp_path, monkeypatch):
+    """The search thread can start after a change of the environment. It must use the lock file of the start.
+
+    Before this fix, the thread found the lock file at its first request. In the tests, a search that
+    continued into the next test then took the lock of that test, and the search of that test was "busy".
+    """
+    start_lock = Path(os.environ["XDG_CACHE_HOME"]) / "bermuda" / "search.lock"
+    backend = Hold()
+    held, go_on = threading.Event(), threading.Event()
+    real_run_search = gui.run_search
+
+    def late_run_search(*args, **kwargs):  # The thread starts the search after the change below.
+        held.set()
+        assert go_on.wait(10)
+        return real_run_search(*args, **kwargs)
+
+    monkeypatch.setattr(gui, "run_search", late_run_search)
+    app = App(backend_factory=lambda params: backend, cache_file=tmp_path / "c.sqlite3")
+    job = app.start(FORM)
+    assert held.wait(10)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "a-different-cache"))
+    go_on.set()
+    try:
+        assert backend.inside.wait(10)  # The search takes the lock before its first request.
+        owner = current_owner(start_lock)
+        assert owner is not None and owner.this_process
+        assert not default_lock_path().exists()  # Nothing in the new directory.
+    finally:
+        backend.go.set()
+        wait_for(job)
+    assert job.state == "done", job.error
+    assert current_owner(start_lock) is None
+
+
 # --------------------------------------------------------------------------- the MCP server
 
 
@@ -281,7 +316,7 @@ def test_mcp_start_search_tells_the_agent_to_wait(tmp_path, monkeypatch):
     assert searches.app.jobs == {} and backend.queries == []
 
     # The other program takes the lock after the check: the search stops, and get_search tells the agent to wait.
-    monkeypatch.setattr(gui, "current_owner", lambda: None)
+    monkeypatch.setattr(gui, "current_owner", lambda path=None: None)
 
     async def stopped(client):
         started = await client.call_tool("start_search", MCP_TRIP)

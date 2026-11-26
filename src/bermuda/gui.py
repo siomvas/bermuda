@@ -49,7 +49,7 @@ from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
-from .searchlock import SearchBusy, current_owner, set_program
+from .searchlock import SearchBusy, SearchLock, current_owner, set_program
 from .service import (
     InvalidSearch,
     Plan,
@@ -118,6 +118,10 @@ class JobReporter:
 # --------------------------------------------------------------------------- jobs
 
 
+SEARCH_THREAD_PREFIX = "bermuda-search-"
+"""The start of the name of each search thread. The tests use it to find the searches that continue."""
+
+
 @dataclass
 class Job:
     id: str
@@ -133,6 +137,8 @@ class Job:
     started: float = field(default_factory=time.time)
     finished: float | None = None
     thread: threading.Thread | None = field(default=None, repr=False)
+    # The search lock. start_params makes it, thus its file is the lock file at the start of the search.
+    lock: SearchLock | None = field(default=None, repr=False)
 
     def status(self) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -177,7 +183,10 @@ class App:
             except CostError as exc:
                 raise InvalidSearch(str(exc)) from None
         plan = resolve(params)
-        self._check_lock(params, plan)
+        # Find the lock file in this thread, now. The search thread can start later, after a change of the
+        # environment (for example XDG_CACHE_HOME in the tests). Then it must use the same file.
+        search_lock = SearchLock()
+        self._check_lock(params, plan, search_lock)
         with self._lock:
             for job in self.jobs.values():  # One search at a time: a new search replaces the old search.
                 if job.state == "running":
@@ -185,19 +194,22 @@ class App:
             # A cancelled search keeps the search lock until its threads stop. The new search waits for them.
             previous = [j.thread for j in self.jobs.values() if j.thread is not None and j.thread.is_alive()]
             job = Job(id=uuid.uuid4().hex[:12], params=params, plan=plan, backend=self.backend_factory(params))
-            job.thread = threading.Thread(target=self._run, args=(job, previous), daemon=True)
+            job.lock = search_lock
+            job.thread = threading.Thread(
+                target=self._run, args=(job, previous), daemon=True, name=f"{SEARCH_THREAD_PREFIX}{job.id}"
+            )
             self.jobs[job.id] = job
             for old in list(self.jobs)[:-KEEP_JOBS]:
                 del self.jobs[old]
         job.thread.start()
         return job
 
-    def _check_lock(self, params: SearchParams, plan: Plan) -> None:
+    def _check_lock(self, params: SearchParams, plan: Plan, search_lock: SearchLock) -> None:
         """Raise SearchBusy if a different program has the search lock, and this search must send requests to Google.
 
         A search that reads only the cache does not need the lock. The estimate tells if the cache has all pages.
         """
-        owner = current_owner()
+        owner = current_owner(search_lock.path)
         if owner is None or owner.this_process:
             return
         if estimate_search(params, self.backend_factory(params), plan=plan).requests_max == 0:
@@ -250,7 +262,8 @@ class App:
                     thread.join(PREVIOUS_SEARCH_WAIT)
             if job.state != "running":
                 return
-            outcome = run_search(job.params, job.reporter, backend=job.backend, plan=job.plan)
+            lock = job.lock if job.lock is not None else True
+            outcome = run_search(job.params, job.reporter, backend=job.backend, plan=job.plan, lock=lock)
             if job.state == "running":
                 job.outcome = outcome
                 job.result = serialize(outcome)

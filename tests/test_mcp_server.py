@@ -345,6 +345,7 @@ def test_country_codes_in_origin_and_destination(tmp_path):
         country = await client.call_tool("estimate_search", {**TRIP, "origin": "GB", "destination": "gr"})
         started = await client.call_tool("start_search", {**TRIP, "destination": "SKG GR"})
         await client.call_tool("cancel_search", {"search_id": started.structured_content["search_id"]})
+        await finish(client, started.structured_content["search_id"])
         unknown = await client.call_tool("estimate_search", {**TRIP, "destination": "QQ"})
         uk = await client.call_tool("estimate_search", {**TRIP, "origin": "UK"})
         no_airports = await client.call_tool("estimate_search", {**TRIP, "destination": "AQ"})
@@ -521,7 +522,9 @@ def test_model_can_lower_the_request_limit(tmp_path):
     _, server = make(tmp_path)
 
     async def steps(client):
-        return await client.call_tool("start_search", {**TRIP, "max_requests": 50})
+        started = await client.call_tool("start_search", {**TRIP, "max_requests": 50})
+        await finish(client, started.structured_content["search_id"])  # Do not leave the search to the next test.
+        return started
 
     assert run(server, steps).structured_content["request_limit"] == 50
 

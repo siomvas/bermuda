@@ -288,14 +288,16 @@ def run_search(
     backend: SearchBackend | GoogleFlights | None = None,
     plan: Plan | None = None,
     cache: PageCache | None = None,
-    lock: bool = True,
+    lock: bool | SearchLock = True,
 ) -> SearchOutcome:
     """Read the flights from Google or from the cache, and make the options.
 
     ``cache``: use this cache, and do not close it. The estimate uses this to read the cache without a change.
     ``lock``: take the search lock before the first request to Google, and keep it until the requests end
     (see the module searchlock). A search that reads only the cache does not take the lock. The estimate
-    sets False, because it sends no requests to Google.
+    sets False, because it sends no requests to Google. True makes a ``SearchLock`` for the default lock
+    file. A program that starts the search in a different thread gives its own ``SearchLock``, made when
+    the search starts. Then the lock file does not change if the environment changes before the first request.
     Raises RateLimited, ConsentRequired, Cancelled or SearchBusy.
     """
     plan = plan or resolve(params)
@@ -317,7 +319,7 @@ def run_search(
     )
     out_times, back_times = time_limits(params)
     rules = search_rules(params, plan)
-    search_lock = SearchLock() if lock else None
+    search_lock = lock if isinstance(lock, SearchLock) else SearchLock() if lock else None
     fetcher = LegFetcher(
         backend,
         cache,
