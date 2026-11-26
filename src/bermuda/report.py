@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
+from rich import box
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -16,6 +17,7 @@ from rich.text import Text
 from .airports import CITY_GROUPS, city_name, place_label
 from .combine import Pairing, cheapest_by, date_matrix, distinct
 from .models import Option, Segment
+from .search import day_range
 
 SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
 
@@ -132,39 +134,129 @@ def _hub_sort(o: Option | None, i: Option | None) -> tuple[int, int]:
     return (1, (o or i).price if (o or i) else 0)
 
 
-def matrix_table(outbound: Sequence[Option], inbound: Sequence[Option], currency: str) -> Table | None:
-    matrix = date_matrix(outbound, inbound)
-    if not matrix:
-        return None
-    out_days = sorted({k[0] for k in matrix})
-    in_days = sorted({k[1] for k in matrix})
-    cheapest = min(p.price for p in matrix.values())
-    table = Table(
-        title="Lowest-price round trip for each pair of dates",
-        caption=f"rows: outbound departure · columns: departure from {_end_label(inbound)}",
-        title_justify="left",
-        caption_justify="left",
-        title_style="bold",
+# --------------------------------------------------------------------------- date grid
+
+
+def grid_days(
+    query: dict[str, Any], outbound: Sequence[Option], inbound: Sequence[Option] | None
+) -> tuple[list[date], list[date] | None]:
+    """Return the dates of the grid: all dates in the searched ranges. None for the return dates of a one-way trip.
+
+    If the query has no date ranges, use the dates of the options.
+    """
+
+    def days(span: Any, options: Sequence[Option]) -> list[date]:
+        if span:
+            return day_range(date.fromisoformat(span[0]), date.fromisoformat(span[1]))
+        return sorted({o.travel_date for o in options})
+
+    one_way = query.get("return") is None if "return" in query else inbound is None
+    return days(query.get("depart"), outbound), None if one_way else days(query.get("return"), inbound or [])
+
+
+def date_grid(
+    outbound: Sequence[Option],
+    inbound: Sequence[Option] | None,
+    out_days: Sequence[date],
+    ret_days: Sequence[date] | None,
+) -> dict[str, Any]:
+    """Return the date grid for the JSON file. The grid uses the same options as the table in the terminal.
+
+    Round trip: ``prices[i][j]`` is the lowest total price to leave home on ``outbound_dates[i]`` and
+    to leave the destination on ``return_dates[j]``. One way: ``prices[i]`` is the lowest price on
+    ``outbound_dates[i]``. ``None`` means that there is no option.
+    """
+    best_out = cheapest_by(outbound, lambda o: o.travel_date)
+    by_out = [best_out[d].price if d in best_out else None for d in out_days]
+    doc: dict[str, Any] = {"outbound_dates": [d.isoformat() for d in out_days], "return_dates": None}
+    if ret_days is None:
+        doc.update(prices=by_out, outbound_by_date=by_out, return_by_date=None)
+        cells = by_out
+    else:
+        matrix = date_matrix(outbound, inbound or [])
+        best_in = cheapest_by(inbound or [], lambda o: o.travel_date)
+        prices = [[p.price if (p := matrix.get((a, b))) else None for b in ret_days] for a in out_days]
+        doc.update(
+            return_dates=[d.isoformat() for d in ret_days],
+            prices=prices,
+            outbound_by_date=by_out,
+            return_by_date=[best_in[d].price if d in best_in else None for d in ret_days],
+        )
+        cells = [p for row in prices for p in row]
+    doc["lowest"] = min((p for p in cells if p is not None), default=None)
+    return doc
+
+
+def price_bins(prices: Sequence[int], n: int = 5) -> list[int]:
+    """Return the lower limits of the price classes 2 to n. Each class has approximately the same number of cells.
+
+    The GUI uses the same rule for the colors of the grid.
+    """
+    values = sorted(prices)
+    limits = {values[k * len(values) // n] for k in range(1, n)} if values else set()
+    return sorted(limits - {values[0]}) if values else []
+
+
+def _grid_title(currency: str, one_way: bool) -> str:
+    what = "one-way trip for each date" if one_way else "round trip for each pair of dates"
+    return f"Lowest-price {what} ({currency})"
+
+
+def _grid_caption(one_way: bool, stay: tuple[int, int] | None, green: bool) -> str:
+    parts = [
+        "Columns: the date to leave home."
+        if one_way
+        else "Rows: the date to leave home. Columns: the date to leave the destination."
+    ]
+    if stay is not None:
+        parts.append(f"{stay[0]}–{stay[1]} days at the hub.")
+    parts.append(
+        "— = no option. * = lowest price." + (" Green: approximately the lowest 20% of the prices." if green else "")
     )
-    table.add_column("Out \\ Back")
-    for d in in_days:
-        table.add_column(d.strftime("%a\n%d %b"), justify="right")
-    for d_out in out_days:
-        row = [d_out.strftime("%a %d %b")]
-        for d_in in in_days:
-            pairing = matrix.get((d_out, d_in))
-            if pairing is None:
-                row.append("—")
-            elif pairing.price == cheapest:
-                row.append(f"[bold green]{pairing.price}[/]")
-            else:
-                row.append(str(pairing.price))
-        table.add_row(*row)
-    return table
+    return " ".join(parts)
 
 
-def _end_label(inbound: Sequence[Option]) -> str:
-    return inbound[0].segments[0].origin if inbound else "destination"
+def _grid_cell(price: int | None, lowest: int, first_limit: int | None) -> Text:
+    if price is None:
+        return Text("—", style="dim")
+    if price == lowest:
+        return Text(f"{price:,}*", style="bold green")
+    return Text(f"{price:,}", style="green" if first_limit is not None and price < first_limit else "")
+
+
+def grid_table(
+    outbound: Sequence[Option],
+    inbound: Sequence[Option] | None,
+    out_days: Sequence[date],
+    ret_days: Sequence[date] | None,
+) -> tuple[Table, bool] | None:
+    """Return a compact grid of the lowest prices (one row for a one-way trip), and True if some cells are green.
+
+    Return None if there is no option.
+    """
+    doc = date_grid(outbound, inbound, out_days, ret_days)
+    if doc["lowest"] is None:
+        return None
+    one_way = ret_days is None
+    rows: list[list[int | None]] = [doc["prices"]] if one_way else doc["prices"]
+    limits = price_bins([p for row in rows for p in row if p is not None])
+    first_limit = limits[0] if limits else None
+    table = Table(box=box.SIMPLE_HEAD, padding=0, pad_edge=False)
+    table.add_column("\n\n" if one_way else "\n\nOut \\ Back", no_wrap=True)
+    month = None
+    for d in out_days if one_way else ret_days or ():  # The header shows the month only at the start of each month.
+        table.add_column(f"{d:%b}\n{d:%a}\n{d.day}" if d.month != month else f"\n{d:%a}\n{d.day}", justify="right")
+        month = d.month
+    labels = ["Price"] if one_way else [d.strftime("%a %d %b") for d in out_days]
+    for label, row in zip(labels, rows, strict=True):
+        table.add_row(label, *(_grid_cell(p, doc["lowest"], first_limit) for p in row))
+    return table, first_limit is not None
+
+
+def best_pairs_text(outbound: Sequence[Option], inbound: Sequence[Option], currency: str, n: int = 5) -> list[str]:
+    """Return the pairs of dates with the lowest prices, one line for each pair. Bermuda shows them if the grid is too wide."""
+    pairs = sorted(date_matrix(outbound, inbound).items(), key=lambda kv: (kv[1].price, kv[0]))[:n]
+    return [f"  {money(p.price, currency):>8}  out {short_day(a)} · back {short_day(b)}" for (a, b), p in pairs]
 
 
 def best_pairing(outbound: Sequence[Option], inbound: Sequence[Option]) -> Pairing | None:
@@ -192,6 +284,40 @@ def _listing_title(name: str, shown: Sequence[Option], total: int, top: int, col
     return title
 
 
+def print_grid(
+    console: Console,
+    outbound: Sequence[Option],
+    inbound: Sequence[Option] | None,
+    currency: str,
+    days: tuple[Sequence[date], Sequence[date] | None],
+    stay: tuple[int, int] | None = None,
+) -> None:
+    """Show the date grid if it fits in the terminal. If not, show the dates with the lowest prices."""
+    grid = grid_table(outbound, inbound, days[0], days[1])
+    if grid is None:
+        return
+    table, green = grid
+    one_way = days[1] is None
+    console.print()
+    console.print(f"[bold]{_grid_title(currency, one_way)}[/]")
+    # Measure without the limit of the terminal width. Thus a wide grid does not fit, and Bermuda does not cut it.
+    if console.measure(table, options=console.options.update_width(10_000)).maximum <= console.width:
+        console.print(table)
+        console.print(_grid_caption(one_way, stay, green), style="dim", highlight=False)
+        return
+    console.print(
+        f"[dim]The grid has {len(days[0] if one_way else days[1] or ())} columns. It is too wide for this terminal "
+        f"({console.width} characters). Use a wider terminal, or use --json to get the full grid.[/]",
+        highlight=False,
+    )
+    if inbound is None:
+        best = sorted(cheapest_by(outbound, lambda o: o.travel_date).values(), key=lambda o: (o.price, o.travel_date))
+        lines = [f"  {money(o.price, currency):>8}  {short_day(o.travel_date)}" for o in best[:5]]
+    else:
+        lines = best_pairs_text(outbound, inbound, currency)
+    console.print("The dates with the lowest prices:\n" + "\n".join(lines), highlight=False)
+
+
 def print_report(
     console: Console,
     outbound: Sequence[Option] | None,
@@ -199,20 +325,22 @@ def print_report(
     currency: str,
     top: int,
     all_rows: bool = False,
+    days: tuple[Sequence[date], Sequence[date] | None] | None = None,
+    stay: tuple[int, int] | None = None,
 ) -> None:
+    """Show the tables. ``days`` gives the searched dates for the date grid. Without it, the grid uses the dates of the options."""
     for name, options in (("Outbound", outbound), ("Return", inbound)):
         if options is None:
             continue
         shown = list(options) if all_rows else distinct(options)
         console.print()
         console.print(options_table(_listing_title(name, shown, len(options), top, not all_rows), shown, currency, top))
+    if outbound and inbound is None:
+        print_grid(console, outbound, None, currency, days or grid_days({}, outbound, None), stay)
     if outbound and inbound:
         console.print()
         console.print(hub_table(outbound, inbound, currency))
-        matrix = matrix_table(outbound, inbound, currency)
-        if matrix is not None:
-            console.print()
-            console.print(matrix)
+        print_grid(console, outbound, inbound, currency, days or grid_days({}, outbound, inbound), stay)
         best = best_pairing(outbound, inbound)
         if best:
             console.print()
@@ -279,6 +407,7 @@ def json_document(
             if best
             else None
         ),
+        "date_grid": date_grid(outbound, inbound, *grid_days(query, outbound, inbound)),
         "outbound": [o.to_dict(currency) for o in outbound],
         "return": [o.to_dict(currency) for o in inbound],
     }

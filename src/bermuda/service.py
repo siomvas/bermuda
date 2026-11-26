@@ -93,6 +93,15 @@ class SearchOutcome:
             "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
             "return": [d.isoformat() for d in p.ret] if p.ret else None,
             "stay": list(p.stay),
+            # The filters that change the prices in the date grid. None or False: not in use.
+            "times": {
+                name: t.strftime("%H:%M") if (t := getattr(p, name)) else None
+                for name in ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by")
+            },
+            "arrive_by": p.arrive_by.isoformat() if p.arrive_by else None,
+            "back_by": p.back_by.isoformat() if p.back_by else None,
+            "max_price": p.max_price,
+            "one_ticket": p.one_ticket,
             "currency": p.currency.upper(),
             "adults": p.adults,
             "cabin_bag": p.cabin_bag,
@@ -209,9 +218,11 @@ def run_search(
     reporter: Reporter | None = None,
     backend: SearchBackend | GoogleFlights | None = None,
     plan: Plan | None = None,
+    cache: PageCache | None = None,
 ) -> SearchOutcome:
     """Read the flights from Google or from the cache, and make the options.
 
+    ``cache``: use this cache, and do not close it. The estimate uses this to read the cache without a change.
     Raises RateLimited, ConsentRequired or Cancelled.
     """
     plan = plan or resolve(params)
@@ -219,7 +230,8 @@ def run_search(
     backend = backend or make_backend(params)
     if hasattr(backend, "on_wait") and getattr(backend, "on_wait", None) is None:
         backend.on_wait = reporter.note
-    cache = PageCache(
+    own_cache = cache is None
+    cache = cache or PageCache(
         params.cache_file or default_cache_path(),
         ttl_seconds=0 if params.refresh else params.cache_hours * 3600,
     )
@@ -256,7 +268,8 @@ def run_search(
             else None
         )
     finally:
-        cache.close()
+        if own_cache:
+            cache.close()
 
     rules = Rules(
         stay_min=params.stay[0],

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .airports import city_key
 from .models import Itinerary, Option, TimeLimits, hub_day
@@ -100,13 +101,56 @@ class Pairing:
         return self.outbound.price + self.inbound.price
 
 
+class _Departures:
+    """The return options of one date, in order of departure. Find the best option that leaves after a time."""
+
+    def __init__(self, options: Sequence[Option]):
+        ordered = sorted(options, key=lambda o: o.legs[0].depart)
+        self.times = [o.legs[0].depart for o in ordered]
+        self.lowest = min((o.price for o in options), default=0)
+        # best_from[k]: the option with the lowest sort key in ordered[k:].
+        self.best_from: list[Option | None] = [None] * (len(ordered) + 1)
+        for k in range(len(ordered) - 1, -1, -1):
+            later = self.best_from[k + 1]
+            self.best_from[k] = ordered[k] if later is None or ordered[k].sort_key() <= later.sort_key() else later
+
+    def best_after(self, moment: datetime) -> Option | None:
+        return self.best_from[bisect_right(self.times, moment)]
+
+
+def _cheapest_pairing(outs: Sequence[Option], returns: _Departures) -> Pairing | None:
+    """Return the pair with the lowest total price. The return must leave after the outbound trip lands.
+
+    ``outs`` must be in order of price. Usually the first outbound option and the first return
+    option agree, and the loop stops after one step. If the date ranges overlap, the loop finds
+    the best pair that agrees.
+    """
+    best: Pairing | None = None
+    for o in outs:
+        if best is not None and o.price + returns.lowest >= best.price:
+            break
+        back = returns.best_after(o.arrive)
+        if back is not None and (best is None or o.price + back.price < best.price):
+            best = Pairing(o, back)
+    return best
+
+
 def date_matrix(outbound: Sequence[Option], inbound: Sequence[Option]) -> dict[tuple[date, date], Pairing]:
-    """Return the round trip with the lowest price for each pair of outbound date and return date."""
-    best_out = cheapest_by(outbound, lambda o: o.travel_date)
-    best_in = cheapest_by(inbound, lambda o: o.travel_date)
-    return {
-        (d_out, d_in): Pairing(o, i)
-        for d_out, o in best_out.items()
-        for d_in, i in best_in.items()
-        if i.legs[0].depart > o.arrive
-    }
+    """Return the round trip with the lowest price for each pair of outbound date and return date.
+
+    The return trip must leave after the outbound trip lands. A pair of dates with no such trip is not in the result.
+    The lists must be in order of price, lowest first (as ``build_options`` gives them).
+    """
+    out_by: dict[date, list[Option]] = defaultdict(list)
+    for o in outbound:
+        out_by[o.travel_date].append(o)
+    in_by: dict[date, list[Option]] = defaultdict(list)
+    for i in inbound:
+        in_by[i.travel_date].append(i)
+    returns = {d_in: _Departures(options) for d_in, options in in_by.items()}
+    matrix = {}
+    for d_out, outs in out_by.items():
+        for d_in, later in returns.items():
+            if pairing := _cheapest_pairing(outs, later):
+                matrix[(d_out, d_in)] = pairing
+    return matrix

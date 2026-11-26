@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 from . import __version__
 from .airports import CITY_GROUPS, COUNTRY_NAMES, HUB_AIRPORTS, SCHENGEN_AIRPORTS, city_name
 from .dates import DateRangeError, parse_time
+from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
@@ -135,6 +136,13 @@ class App:
                 del self.jobs[old]
         threading.Thread(target=self._run, args=(job,), daemon=True).start()
         return job
+
+    def estimate(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Return the estimate for a search: the requests, the pages in the cache and the time. Send no requests."""
+        params = params_from_json(payload)
+        params.cache_file = self.cache_file
+        plan = resolve(params)
+        return {**estimate_search(params, self.backend_factory(params), plan=plan).to_dict(), "hubs": len(plan.hubs)}
 
     def get(self, job_id: str) -> Job | None:
         with self._lock:
@@ -468,10 +476,12 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid JSON"})
         path = urlparse(self.path).path
-        if path == "/api/search":
+        if path in ("/api/search", "/api/estimate"):
             if not isinstance(payload, dict):
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": "the JSON must be an object"})
             try:
+                if path == "/api/estimate":
+                    return self._json(HTTPStatus.OK, self.app.estimate(payload))
                 job = self.app.start(payload)
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

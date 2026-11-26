@@ -13,6 +13,7 @@ from . import __version__
 from .airports import city_name, country_of
 from .cache import default_cache_path
 from .dates import DateRangeError, parse_range, parse_stay, parse_time
+from .estimate import estimate_search
 from .google import ConsentRequired, RateLimited
 from .report import print_report, write_csv, write_json
 from .service import InvalidSearch, SearchParams, airline_tokens, make_backend, resolve, run_search, time_limits
@@ -193,6 +194,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     net.add_argument("--cache-file", type=Path, default=None, help=f"default: {default_cache_path()}")
     net.add_argument(
+        "--plan",
+        action="store_true",
+        help="show the number of requests and the time for the search, then stop. Bermuda sends no requests to Google",
+    )
+    net.add_argument(
         "--debug-dir",
         type=Path,
         help="the directory for the Google pages that Bermuda cannot read (default: ~/.cache/bermuda/unreadable)",
@@ -265,6 +271,17 @@ def main(argv: list[str] | None = None) -> int:
     out_times, back_times = time_limits(params)
     if limits := [f"{name}: {t}" for name, t in (("out", out_times), ("back", back_times if ret_range else None)) if t]:
         console.print(f"  times {' · '.join(limits)}")
+    estimate = estimate_search(params, make_backend(params), plan=plan)
+    console.print(f"  {estimate.describe()}", style="dim", highlight=False)
+    if args.plan:
+        if estimate.requests_min != estimate.requests_max:
+            console.print(
+                "The number of requests depends on the flights that the first queries find. "
+                "If Google sends more than 100 results for a query, Bermuda divides it and sends some more requests.",
+                highlight=False,
+            )
+        console.print("Bermuda sent no requests to Google. To do the search, remove --plan.", highlight=False)
+        return 0
 
     try:
         with RichReporter(console) as reporter:
@@ -281,7 +298,8 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
     outbound, inbound, currency = outcome.outbound, outcome.inbound, params.currency
-    print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows)
+    days = (plan.depart_days, plan.return_days if inbound is not None else None)
+    print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows, days=days, stay=params.stay)
 
     for warning in outcome.warnings:
         console.print(f"[yellow]warning:[/] {warning}")
