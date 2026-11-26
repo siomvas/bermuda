@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -138,31 +138,51 @@ class Pairing:
 
 
 def date_matrix(
-    outbound: Sequence[Option], inbound: Sequence[Option], same: SameAirports | None = None
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    same: SameAirports | None = None,
+    value: Callable[[Option], int] | None = None,
 ) -> dict[tuple[date, date], Pairing]:
-    """Return the round trip with the lowest price for each pair of outbound date and return date.
+    """Return the round trip with the lowest value for each pair of outbound date and return date.
 
     By default, the return can use different airports (an open-jaw trip). ``same`` sets the ends
-    of the trip that must use the same airport.
+    of the trip that must use the same airport. ``value`` ranks the options (default: the fare).
+    The options must be in order of the same value.
     """
     same = same or SameAirports()
+    value = value or _fare
     best_out = cheapest_by(outbound, same.key)
     best_in = cheapest_by(inbound, same.key)
     matrix: dict[tuple[date, date], Pairing] = {}
+    totals: dict[tuple[date, date], int] = {}
     for o in best_out.values():
         for i in best_in.values():
             if i.legs[0].depart <= o.arrive or not same.allows(o, i):
                 continue
             key = (o.travel_date, i.travel_date)
-            if key not in matrix or o.price + i.price < matrix[key].price:
-                matrix[key] = Pairing(o, i)
+            total = value(o) + value(i)
+            if key not in matrix or total < totals[key]:
+                matrix[key], totals[key] = Pairing(o, i), total
     return matrix
 
 
-def lowest_total(outbound: Sequence[Option], inbound: Sequence[Option], same: SameAirports | None = None) -> int | None:
-    """Return the lowest price of one outbound option plus one return option. The dates are not examined."""
+def lowest_total(
+    outbound: Sequence[Option],
+    inbound: Sequence[Option],
+    same: SameAirports | None = None,
+    value: Callable[[Option], int] | None = None,
+) -> int | None:
+    """Return the lowest value of one outbound option plus one return option. The dates are not examined.
+
+    ``value`` ranks the options (default: the fare). The options must be in order of the same value.
+    """
     same = same or SameAirports()
+    value = value or _fare
     key = (lambda o: (o.start, o.end)) if same else (lambda o: None)
     outs, ins = cheapest_by(outbound, key).values(), cheapest_by(inbound, key).values()
-    totals = [o.price + i.price for o in outs for i in ins if same.allows(o, i)]
+    totals = [value(o) + value(i) for o in outs for i in ins if same.allows(o, i)]
     return min(totals, default=None)
+
+
+def _fare(option: Option) -> int:
+    return option.price

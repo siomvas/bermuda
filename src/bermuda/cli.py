@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from rich.console import Console
@@ -13,9 +14,10 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskID, TextC
 from . import __version__
 from .airports import city_name, country_of
 from .cache import default_cache_path
+from .costs import DISCLAIMER, MAX_BAGS, CostError, CostSettings, default_costs_path, load_costs
 from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .google import ConsentRequired, RateLimited
-from .report import print_report, write_csv, write_json
+from .report import money, print_report, write_csv, write_json
 from .service import (
     InvalidSearch,
     SearchParams,
@@ -274,6 +276,30 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--json", type=Path, help="write all options to this JSON file")
     out.add_argument("--list-hubs", action="store_true", help="show the hub airports for the search, then stop")
 
+    cost = p.add_argument_group(
+        "estimated total cost (off by default)",
+        "Add your own estimates to the Google fare: checked bags, nights at the hub, a change of airport and "
+        "travel time. The fare does not change. The values are in a JSON file (see the README). "
+        "The totals are estimates: examine the fees on the website of the airline before you book.",
+    )
+    cost.add_argument(
+        "--total-cost",
+        action="store_true",
+        help="show the estimated total for each option, and sort the options by it",
+    )
+    cost.add_argument(
+        "--costs",
+        type=Path,
+        metavar="FILE",
+        help=f"the cost file for --total-cost (default: {default_costs_path()})",
+    )
+    cost.add_argument(
+        "--checked-bags",
+        type=int,
+        metavar="N",
+        help="the number of checked bags for all passengers. This value replaces the value in the cost file",
+    )
+
     net = p.add_argument_group("requests to Google")
     net.add_argument("--workers", type=int, default=3, help="the number of requests at the same time (default: 3)")
     net.add_argument("--interval", type=float, default=0.7, help="seconds between requests (default: 0.7)")
@@ -291,6 +317,41 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
+
+
+def _costs(args: argparse.Namespace) -> CostSettings | None:
+    """Read the cost file for --total-cost. Raise InvalidSearch if the values are not correct."""
+    if not args.total_cost:
+        if args.costs is not None or args.checked_bags is not None:
+            raise InvalidSearch("Use --costs and --checked-bags only with --total-cost")
+        return None
+    try:
+        costs = load_costs(args.costs)
+    except CostError as exc:
+        raise InvalidSearch(str(exc)) from None
+    if args.checked_bags is not None:
+        if not 0 <= args.checked_bags <= MAX_BAGS:
+            raise InvalidSearch(f"--checked-bags: use a whole number from 0 to {MAX_BAGS}")
+        costs = replace(costs, checked_bags=args.checked_bags)
+    return costs
+
+
+def _cost_line(costs: CostSettings, currency: str) -> str:
+    """Return a short description of the cost values for the header."""
+    cur = costs.currency or currency
+
+    def m(amount: float) -> str:
+        return money(int(amount), cur) if float(amount).is_integer() else f"{amount:g} {cur}"
+
+    bags = f"{costs.checked_bags} checked bag{'' if costs.checked_bags == 1 else 's'}"
+    if costs.checked_bags:
+        bags += f" ({len(costs.bag_fees)} airline fee{'' if len(costs.bag_fees) == 1 else 's'}"
+        bags += f", other airlines {m(costs.other_bag_fee)})" if costs.other_bag_fee is not None else ")"
+    source = str(costs.path) if costs.found else f"no file at {costs.path}"
+    return (
+        f"  total cost: {bags} · {m(costs.night_cost)} a night · {m(costs.airport_change_cost)} an airport change"
+        f" · {m(costs.hour_value)} an hour · {source}"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -323,6 +384,8 @@ def main(argv: list[str] | None = None) -> int:
             back_land_by=parse_time(args.back_land_by) if args.back_land_by else None,
             max_price=args.max_price,
             cabin_bag=args.cabin_bag,
+            total_cost=args.total_cost,
+            costs=_costs(args),
             currency=args.currency.upper(),
             language=args.lang,
             adults=args.adults,
@@ -374,6 +437,8 @@ def main(argv: list[str] | None = None) -> int:
         console.print(f"  times {' · '.join(limits)}")
     if text := caution(zone):
         console.print(f"[yellow]caution:[/] {escape(text)}")
+    if params.costs is not None:
+        console.print(_cost_line(params.costs, params.currency))
 
     try:
         with RichReporter(console) as reporter:
@@ -390,7 +455,18 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
     outbound, inbound, currency = outcome.outbound, outcome.inbound, params.currency
-    print_report(console, outbound, inbound, currency, args.top, all_rows=args.all_rows, same=same_airports(params))
+    print_report(
+        console,
+        outbound,
+        inbound,
+        currency,
+        args.top,
+        all_rows=args.all_rows,
+        same=same_airports(params),
+        costs=outcome.costs,
+    )
+    if outcome.costs is not None:
+        console.print(f"\n[bold yellow]Estimated totals:[/] {DISCLAIMER}")
 
     for warning in outcome.warnings:
         console.print(f"[yellow]warning:[/] {warning}")
@@ -400,10 +476,12 @@ def main(argv: list[str] | None = None) -> int:
         console.print("[yellow]Bermuda found no return options. Try a wider --stay, --via or date range.[/]")
 
     if args.csv:
-        write_csv(args.csv, [*outbound, *(inbound or [])], currency)
+        write_csv(args.csv, [*outbound, *(inbound or [])], currency, outcome.costs)
         console.print(f"Bermuda wrote the CSV file {args.csv}")
     if args.json:
-        write_json(args.json, outcome.query_summary(), outbound, inbound or [], currency, same_airports(params))
+        write_json(
+            args.json, outcome.query_summary(), outbound, inbound or [], currency, same_airports(params), outcome.costs
+        )
         console.print(f"Bermuda wrote the JSON file {args.json}")
 
     bags = "with a cabin bag; checked bags cost more" if params.cabin_bag else "bags cost more on low-cost airlines"

@@ -10,3 +10,4 @@ results/
 *.json
 !tests/fixtures/*.json
 !src/bermuda/zones.json
+!docs/costs.example.json

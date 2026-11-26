@@ -157,6 +157,20 @@ tr.clickable:hover td { background: var(--surface-2); }
 .summary .jaw { padding: 8px 0 0; border-top: 1px solid var(--border); }
 .grid td.cell .sub { display: block; font-weight: 400; }
 .foot a { color: var(--accent); }
+/* Estimated total cost: the editor in the form, and the columns in the results. */
+#cost-box .notice { margin: 0 0 10px; font-size: 12.5px; }
+.cost-rows { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
+.cost-rows:empty { display: none; }
+.cost-row { display: grid; grid-template-columns: 84px 76px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.cost-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cost-box .row:has(> button) { flex-wrap: wrap; }
+.cost-row button, #cost-box .row > button { flex: 0 0 auto; padding: 5px 10px; }
+#cost-box .buttons { margin: 4px 0 6px; }
+#cost-status.bad { color: var(--bad); }
+td.price.fare { color: var(--text); font-weight: 600; }
+td.est { text-align: right; font-variant-numeric: tabular-nums; }
+td.est b { color: var(--good); }
+.warn { color: var(--warn); }
 </style>
 </head>
 <body>
@@ -284,6 +298,46 @@ tr.clickable:hover td { background: var(--surface-2); }
       </div>
       <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
     </details>
+    <details id="cost-box">
+      <summary>Estimated total cost</summary>
+      <div class="check-row">
+        <label class="check"><input type="checkbox" name="total_cost" aria-describedby="tip-total-cost"> Rank by estimated total cost</label>
+        <div class="info"><button type="button" class="info-btn" aria-label="What is the estimated total cost?" aria-describedby="tip-total-cost"><span aria-hidden="true">i</span></button>
+          <div class="tip" role="tooltip" id="tip-total-cost">
+            <p>Bermuda adds your values below to the Google fare: checked bags, nights at the hub, a change of airport and travel time. The results show the fare, the extra costs and the estimated total. Bermuda sorts the results by the estimated total.</p>
+            <p>The fare from Google does not change. Off by default.</p>
+          </div></div>
+      </div>
+      <p class="notice">These values are your estimates, not prices. Airline fees change. Examine the fees on the website of the airline before you book.</p>
+      <div class="row field">
+        <label><span>Currency</span><input type="text" data-cost="currency" form="cost-form" maxlength="3" placeholder="as search"></label>
+        <label><span>Checked bags</span><input type="number" data-cost="checked_bags" form="cost-form" min="0" max="20" step="1"></label>
+      </div>
+      <div class="field">
+        <span>Fee for one checked bag on one ticket</span>
+        <div class="cost-rows" id="fee-rows"></div>
+        <div class="row"><button type="button" id="fee-add">Add an airline</button><button type="button" id="fee-results">Add the airlines in the results</button></div>
+        <small>Checked bags: the number for all passengers. Use the 2-character airline code, for example FR. Two tickets have two fees. One ticket has one fee.</small>
+      </div>
+      <label class="field"><span>Fee for other airlines</span>
+        <input type="number" data-cost="other_bag_fee" form="cost-form" min="0" step="any" placeholder="not known">
+        <small>Empty: Bermuda does not add bags for these airlines, and shows "?" after the total.</small></label>
+      <label class="field"><span>Each night at the hub</span>
+        <input type="number" data-cost="night_cost" form="cost-form" min="0" step="any">
+        <small>A landing at the hub at 00:00–05:59 adds one night.</small></label>
+      <label class="field"><span>Each change of airport in a city</span>
+        <input type="number" data-cost="airport_change_cost" form="cost-form" min="0" step="any"></label>
+      <div class="field">
+        <span>Change of airport: values for some pairs</span>
+        <div class="cost-rows" id="pair-rows"></div>
+        <div class="row"><button type="button" id="pair-add">Add a pair, for example BGY-MXP</button></div>
+      </div>
+      <label class="field"><span>Each hour of travel time</span>
+        <input type="number" data-cost="hour_value" form="cost-form" min="0" step="any">
+        <small>From the first takeoff to the last landing, with the time at the hub. 0 = not used.</small></label>
+      <div class="buttons"><button type="button" id="cost-save">Save the costs</button></div>
+      <small class="sub" id="cost-status" role="status"></small>
+    </details>
     <div class="buttons">
       <button class="primary" type="submit" id="go">Search</button>
       <button type="button" id="stop" hidden>Cancel</button>
@@ -298,6 +352,7 @@ tr.clickable:hover td { background: var(--surface-2); }
     </div>
   </section>
 </main>
+<form id="cost-form" hidden></form>
 
 <script>
 "use strict";
@@ -377,6 +432,7 @@ form.addEventListener("submit", async e => {
   e.preventDefault();
   $("#form-error").textContent = "";
   const values = readForm();
+  if (values.total_cost && costState.dirty && !(await saveCosts())) return;
   store(STORE, JSON.stringify({ ...values, refresh: false }));
   const payload = { ...values };
   if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.back_leave_after = payload.back_land_by = ""; }
@@ -537,6 +593,99 @@ for (const field of ["origin", "dest"]) {
     placeTimers[field] = setTimeout(() => checkPlace(field), 300);
   });
 }
+// ------------------------------------------------------------------ estimated total cost
+// The cost values are in a file on this computer (GET and POST /api/costs). They are not in the search form:
+// their inputs belong to #cost-form. The search reads the file. Thus a search saves changed values first.
+const costBox = $("#cost-box");
+const costState = { dirty: false };
+const costInput = key => costBox.querySelector(`[data-cost="${key}"]`);
+const COST_KEYS = ["currency", "checked_bags", "other_bag_fee", "night_cost", "airport_change_cost", "hour_value"];
+function costStatus(text, bad = false) { const el = $("#cost-status"); el.textContent = text; el.classList.toggle("bad", bad); }
+function costRow(kind, key = "", value = "") {
+  const fee = kind === "fee", row = document.createElement("div");
+  row.className = "cost-row";
+  row.innerHTML = `<input type="text" class="k" form="cost-form" maxlength="${fee ? 2 : 7}" placeholder="${fee ? "FR" : "BGY-MXP"}"
+      aria-label="${fee ? "Airline code" : "Two airports"}" value="${esc(key)}">
+    <input type="number" class="v" form="cost-form" min="0" step="any" aria-label="${fee ? "Fee for one bag" : "Cost"}" value="${esc(value)}">
+    <span class="sub name"></span><button type="button" class="x" aria-label="Remove">×</button>`;
+  $(fee ? "#fee-rows" : "#pair-rows").append(row);
+  nameRow(row);
+  return row;
+}
+function nameRow(row) {  // Show the name of the airline, from the last results.
+  if (row.parentElement.id !== "fee-rows") return;
+  row.querySelector(".name").textContent = state.data?.carriers?.[row.querySelector(".k").value.trim().toUpperCase()] || "";
+}
+function fillCosts(c) {
+  for (const key of COST_KEYS) costInput(key).value = c[key] ?? "";
+  $("#fee-rows").innerHTML = $("#pair-rows").innerHTML = "";
+  for (const [k, v] of Object.entries(c.bag_fees || {})) costRow("fee", k, v);
+  for (const [k, v] of Object.entries(c.airport_change_costs || {})) costRow("pair", k, v);
+  costState.dirty = false;
+}
+function readCosts() {
+  const num = (el, empty) => el.value.trim() === "" ? empty : Number(el.value);
+  const table = sel => {  // A row without a code or without a value is not used.
+    const out = {};
+    for (const row of document.querySelectorAll(`${sel} .cost-row`)) {
+      const k = row.querySelector(".k").value.trim().toUpperCase(), v = row.querySelector(".v");
+      if (k && v.value.trim() !== "") out[k] = Number(v.value);
+    }
+    return out;
+  };
+  return {
+    // Empty: the currency of the search form. The search stops if the two currencies are different.
+    currency: costInput("currency").value.trim().toUpperCase() || form.elements.currency.value.trim().toUpperCase() || null,
+    checked_bags: num(costInput("checked_bags"), 0),
+    bag_fees: table("#fee-rows"),
+    other_bag_fee: num(costInput("other_bag_fee"), null),
+    night_cost: num(costInput("night_cost"), 0),
+    airport_change_cost: num(costInput("airport_change_cost"), 0),
+    airport_change_costs: table("#pair-rows"),
+    hour_value: num(costInput("hour_value"), 0),
+  };
+}
+async function loadCosts() {
+  try {
+    const res = await api("/api/costs");
+    fillCosts(res.costs);
+    if (res.error) costStatus(res.error, true);
+    else costStatus(res.found ? `File: ${res.path}` : `No cost file. "Save the costs" writes ${res.path}.`);
+  } catch (e) { /* The search form shows the connection error. */ }
+}
+async function saveCosts() {
+  try {
+    const res = await api("/api/costs", readCosts());
+    fillCosts(res.costs);
+    costStatus(`Saved in ${res.path}`);
+    return true;
+  } catch (err) {
+    costBox.open = true;
+    costStatus(err.message, true);
+    return false;
+  }
+}
+costBox.addEventListener("input", e => {
+  if (e.target.getAttribute("form") !== "cost-form") return;
+  costState.dirty = true;
+  if (e.target.classList.contains("k")) nameRow(e.target.parentElement);
+});
+costBox.addEventListener("click", e => {
+  const x = e.target.closest(".x");
+  if (x) { x.parentElement.remove(); costState.dirty = true; }
+});
+$("#cost-form").addEventListener("submit", e => { e.preventDefault(); saveCosts(); });
+$("#cost-save").addEventListener("click", saveCosts);
+$("#fee-add").addEventListener("click", () => { costRow("fee").querySelector(".k").focus(); costState.dirty = true; });
+$("#pair-add").addEventListener("click", () => { costRow("pair").querySelector(".k").focus(); costState.dirty = true; });
+$("#fee-results").addEventListener("click", () => {
+  if (!state.data) return costStatus("Do a search first. Then Bermuda can add the airlines in the results.");
+  const have = new Set([...document.querySelectorAll("#fee-rows .k")].map(i => i.value.trim().toUpperCase()));
+  const codes = Object.keys(state.data.carriers).filter(c => c && !have.has(c)).sort();
+  for (const code of codes) costRow("fee", code);
+  if (codes.length) { costState.dirty = true; [...document.querySelectorAll("#fee-rows .v")].find(i => !i.value)?.focus(); }
+  costStatus(codes.length ? `Bermuda added ${codes.length} airline${codes.length > 1 ? "s" : ""}. Enter their fees, then save.` : "All airlines in the results are in the list.");
+});
 
 // ------------------------------------------------------------------ polling
 async function poll() {
@@ -572,11 +721,12 @@ function renderError(message) {
 
 // ------------------------------------------------------------------ data
 function prepare(res) {
-  const mk = (o, dir) => ({ ...o, dir, legs: o.l.map(i => res.legs[i]), segs: o.l.flatMap(i => res.legs[i].segs) });
+  const tc = res.query.total_cost || null;  // The cost values, if total cost is on. Then "v" (the rank value) is the estimated total.
+  const mk = (o, dir) => ({ ...o, dir, v: tc ? o.e : o.p, legs: o.l.map(i => res.legs[i]), segs: o.l.flatMap(i => res.legs[i].segs) });
   const out = res.outbound.map(o => mk(o, "outbound"));
   const ret = res.return ? res.return.map(o => mk(o, "return")) : null;
   for (const dir of ["outbound", "return"]) {
-    state.view[dir] = { hub: "", date: "", stay: "", tickets: "", max: "", distinct: true, sort: "price", limit: PAGE };
+    state.view[dir] = { hub: "", date: "", stay: "", tickets: "", max: "", distinct: true, sort: tc ? "total" : "price", limit: PAGE };
   }
   state.tab = "outbound";
   state.picks = Object.fromEntries(PICKERS.map(f => [f.id, new Set()]));
@@ -584,7 +734,7 @@ function prepare(res) {
   state.facets = {};
   const carriers = {};  // "FR" -> "Ryanair"
   for (const leg of res.legs) for (const s of leg.segs) if (!(carrier(s) in carriers)) carriers[carrier(s)] = s[5];
-  return { ...res, outbound: out, return: ret, carriers };
+  return { ...res, outbound: out, return: ret, carriers, tc };
 }
 const place = hc => state.data.places[hc] || hc;
 const airportName = code => state.data.airports[code] || code;
@@ -607,20 +757,20 @@ function bestPair(out, ret) {
   const cells = new Map();
   for (const o of outBy.values()) for (const r of retBy.values()) {
     if (r.segs[0][2] <= o.a || !allows(rule, o, r)) continue;
-    const pair = { out: o, ret: r, price: o.p + r.p }, cell = o.d + "|" + r.d;
+    const pair = { out: o, ret: r, price: o.v + r.v }, cell = o.d + "|" + r.d;
     if (!cells.has(cell) || pair.price < cells.get(cell).price) cells.set(cell, pair);
     if (!best || pair.price < best.price) best = pair;
   }
   const days = m => [...new Set([...m.values()].map(o => o.d))].sort();
   return { best, cells, outDays: days(outBy), retDays: days(retBy) };
 }
-function lowestTotal(out, ret) {  // The lowest price of one outbound option and one return option. The dates are not examined.
+function lowestTotal(out, ret) {  // The lowest value ("v") of one outbound option and one return option. The dates are not examined.
   const rule = sameRule();
-  if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].p + ret[0].p : null;
+  if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].v + ret[0].v : null;
   const key = o => fromAirport(o) + "|" + toAirport(o);
   let best = null;
   for (const o of cheapestBy(out, key).values()) for (const r of cheapestBy(ret, key).values()) {
-    if (allows(rule, o, r) && (best === null || o.p + r.p < best)) best = o.p + r.p;
+    if (allows(rule, o, r) && (best === null || o.v + r.v < best)) best = o.v + r.v;
   }
   return best;
 }
@@ -729,7 +879,8 @@ function view(dir) {
     const seen = new Set();
     list = list.filter(o => { const k = `${o.d}|${o.hc}|${o.s}|${o.t}`; if (seen.has(k)) return false; seen.add(k); return true; });
   }
-  const by = { price: (a, b) => a.p - b.p || a.u - b.u,
+  const by = { total: (a, b) => a.v - b.v || a.p - b.p || a.u - b.u,
+               price: (a, b) => a.p - b.p || a.u - b.u,
                depart: (a, b) => a.segs[0][2].localeCompare(b.segs[0][2]) || a.p - b.p,
                duration: (a, b) => a.u - b.u || a.p - b.p }[v.sort];
   return list.slice().sort(by);
@@ -749,37 +900,51 @@ function renderResults() {
     </div>
     <div class="foot" id="foot"></div>`;
   results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
+  document.querySelectorAll("#fee-rows .cost-row").forEach(nameRow);
   renderSummary();
   renderTab();
   renderFoot();
 }
 
+function extraLines(o) {  // The extra costs that are not 0, for example "+£60 bags".
+  const [bags, nights, change, time] = o.c, lines = [];
+  if (bags || o.q.length) lines.push(`+${money(bags)} bags${o.q.length ? ` <span class="warn">(no fee: ${esc(o.q.join(", "))})</span>` : ""}`);
+  if (nights) lines.push(`+${money(nights)} ${o.s} night${o.s > 1 ? "s" : ""}`);
+  if (change) lines.push(`+${money(change)} airport change`);
+  if (time) lines.push(`+${money(time)} time (${hm(o.u)})`);
+  return lines;
+}
+const estTotal = o => money(o.e) + (o.q.length ? "?" : "");  // "?": some bag fees are not known.
 function tripLine(label, o) {
   if (!o) return `<div class="trip"><b>${label}</b><span class="sub">No options with these settings</span><span></span></div>`;
   const s = o.segs;
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
   const seg = x => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${esc(x[4])}</span>`;
   return `<div class="trip"><b>${label}</b><span>${seg(s[0])} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1])}
-    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span><span class="p">${money(o.p)}</span></div>`;
+    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span>${state.data.tc
+      ? `<span class="p">${estTotal(o)}<div class="sub">fare ${money(o.p)}</div></span>` : `<span class="p">${money(o.p)}</span>`}</div>`;
 }
 function renderSummary() {
   const d = state.data, el = $("#summary"), out = pool("outbound");
   const active = activePickers();
   const filters = active.length ? ` · filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))} · <a href="#" id="clear-picks">clear</a>` : "";
   const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
+  const what = d.tc ? "lowest estimated total" : "lowest price";
+  const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   if (!d.return) {
     const o = out[0];
-    el.innerHTML = o ? `<div class="total">${money(o.p)}<span>lowest price, one way${filters}</span></div>${tripLine("Out", o)}`
+    el.innerHTML = o ? `<div class="total">${money(o.v)}${mark(o)}<span>${what}, one way${filters}</span></div>${tripLine("Out", o)}`
                      : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
   } else {
     const ret = pool("return");
     const { best } = bestPair(out, ret);
     const pair = state.pair || best;
-    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show the lowest price</a>` : "lowest price for a round trip";
+    const label = state.pair ? `selected dates · <a href="#" id="reset-pair">show the ${what}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
-      ? `<div class="total">${money(pair.price)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
+      ? `<div class="total">${money(pair.price)}${mark(pair.out, pair.ret)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
       : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
   }
+  if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); state.pair = null; renderSummary(); if (state.tab === "grid") renderTab(); });
   $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
 }
@@ -811,12 +976,14 @@ function renderOptions(el, dir) {
       <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
       ${pickers(dir)}
       <label>Maximum price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
-      <label>Sort<select data-f="sort">${options([["price", "Lowest price"], ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
+      <label>Sort<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
+        ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
       <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
         ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
     </div>
     ${list.length ? `<div class="scroll"><table>
-      <thead><tr><th style="text-align:right">Total</th><th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
+      <thead><tr>${state.data.tc ? `<th style="text-align:right">Fare</th><th style="text-align:right">Estimated total</th>`
+        : `<th style="text-align:right">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
       <tbody>${list.slice(0, v.limit).map(row).join("")}</tbody></table></div>`
       : `<div class="empty">No options match these filters.</div>`}
     ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`;
@@ -844,7 +1011,10 @@ function row(o) {
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
   const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
   const badge = `<span class="badge${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</span>`;
-  return `<tr><td class="price">${money(o.p)}<br>${badge}</td>
+  const amount = state.data.tc
+    ? `<td class="price fare">${money(o.p)}<br>${badge}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
+    : `<td class="price">${money(o.p)}<br>${badge}</td>`;
+  return `<tr>${amount}
     <td>${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}<div class="sub">${fmtDay(o.d)}</div></td>
     <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
 }
@@ -853,12 +1023,12 @@ function renderHubs(el) {
   const d = state.data;
   const out = cheapestBy(pool("outbound"), o => o.hc), ret = cheapestBy(pool("return"), o => o.hc);
   const total = h => out.has(h) && ret.has(h) ? lowestTotal(pool("outbound").filter(o => o.hc === h), pool("return").filter(o => o.hc === h)) : null;
-  const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).p;
+  const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).v;
   const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h), t: total(h) }))
     .sort((x, y) => order(x) - order(y));
-  const cell = o => o ? `${money(o.p)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
+  const cell = o => o ? `${money(o.v)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">The option with the lowest price through each hub. Click a row to see its flights.</p>
+    <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
       <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
@@ -888,7 +1058,7 @@ function renderGrid(el) {
   };
   const ends = d.query.to.length > 3 ? "the destination" : d.query.to.join("/");
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
-    <p class="sub">The lowest-price round trip for each pair of dates (rows: leave home, columns: leave ${esc(ends)}).
+    <p class="sub">The ${d.tc ? "lowest estimated total for a round trip" : "lowest-price round trip"} for each pair of dates (rows: leave home, columns: leave ${esc(ends)}).
     ${many ? "Under each price: the arrival airport, and a different return airport in color. " : ""}Click a cell to see that trip at the top.</p>
     ${!cells.size ? `<div class="empty">No round trips match these filters.</div>`
     : `<div class="scroll"><table class="grid"><thead><tr><th>Out \\ Back</th>${retDays.map(x => `<th>${fmtDay(x)}</th>`).join("")}</tr></thead>
@@ -912,7 +1082,17 @@ function renderFoot() {
     Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
-    Each flight number opens the search in Google Flights.</p>`;
+    Each flight number opens the search in Google Flights.</p>${d.tc ? costFoot(d) : ""}`;
+}
+function costFoot(d) {  // The cost values of this search, and the disclaimer.
+  const c = d.tc, n = c.checked_bags;
+  const fees = Object.entries(c.bag_fees).map(([k, v]) => `${k} ${money(v)}`).join(", ") || "none";
+  return `<p><b>Estimated totals:</b> ${esc(c.disclaimer)}
+    Cost values: ${n} checked bag${n === 1 ? "" : "s"}; fees for one bag on one ticket: ${esc(fees)}; other airlines:
+    ${c.other_bag_fee == null ? "not known" : money(c.other_bag_fee)}; ${money(c.night_cost)} each night at the hub;
+    ${money(c.airport_change_cost)} each change of airport; ${money(c.hour_value)} each hour of travel time.
+    ${c.found ? `File: ${esc(c.file)}.` : `There is no cost file (${esc(c.file)}), thus all extra costs are 0.`}
+    ${d.query.cabin_bag && n ? "With a cabin suitcase in the price, Google can show a fare type that also includes a checked bag. Bermuda cannot see this. If your fare includes a checked bag, set the fee of that airline to 0." : ""}</p>`;
 }
 
 // ------------------------------------------------------------------ popups: info tips and dropdown checklists
@@ -1011,6 +1191,7 @@ results.addEventListener("change", e => {
   fillForm({ has_return: true, ...defaults, ...saved });
   checkPlace("origin");
   checkPlace("dest");
+  loadCosts();
 })();
 </script>
 </body>

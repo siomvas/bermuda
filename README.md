@@ -228,6 +228,10 @@ Other computers cannot connect to it.
   times, the maximum price, **Cabin suitcase in the price**, the currency and the number of adults.
   If the minimum connection is empty, Bermuda uses the value of the zone.
   The command line has the same settings.
+- **Estimated total cost** contains the switch **Rank by estimated total cost** (off by default)
+  and the editor for your cost values. **Save the costs** writes the values to the cost file.
+  **Add the airlines in the results** adds a row for each airline of the last search.
+  See [Estimated total cost](#estimated-total-cost).
 
 ### The results
 
@@ -249,6 +253,8 @@ Other computers cannot connect to it.
 - The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
   **One row per date, hub and stay**.
 - Each flight number is a link to the related search in Google Flights.
+- With **Rank by estimated total cost**, each option shows the Google fare and the estimated total,
+  with the extra costs below it. The tabs, the sort order and the trip at the top use the estimated total.
 - To download all options, use **CSV** or **JSON** at the bottom of the page.
 - The first search can take some minutes. The page shows the progress. Bermuda keeps the pages
   from Google in a cache for 6 hours. Thus a new search with different filters, stays or dates
@@ -331,6 +337,8 @@ In terminals that support links, each flight number is a link to the Google Flig
 | `--exclude-airline FR,"Wizz Air"` | Remove all options with a flight on these airlines. Use IATA codes or names (full words, upper case or lower case). You can use this option more than one time. |
 | `--max-price 250` | Remove the options with a higher total price than this, for each direction. |
 | `--cabin-bag` | Show only fares with a cabin suitcase (a large cabin bag) in the price, one for each adult. See [Bags](#bags). |
+| `--total-cost` | Show an estimated total for each option (the fare plus your costs), and sort by it. Off by default. See [Estimated total cost](#estimated-total-cost). |
+| `--costs FILE`, `--checked-bags 1` | The cost file for `--total-cost` (default: `~/.config/bermuda/costs.json`), and the number of checked bags for all passengers. `--checked-bags` replaces the value in the file. |
 | `--currency EUR`, `--adults 2` | The currency and the number of passengers. The prices are for all adults. |
 | `--workers 3 --interval 0.7` | The rate of requests. If Google limits the requests, decrease `--workers` or increase `--interval`. |
 | `--cache-hours 6`, `--refresh` | The cache for the Google pages is in `~/.cache/bermuda/`. |
@@ -383,6 +391,92 @@ divides the query until each page is complete.
 
 With `--cabin-bag`, the Google query is different. Thus it has its own pages in the cache and
 its own Google Flights links.
+
+## Estimated total cost
+
+The lowest fare is not always the lowest cost. For example, a trip with two tickets has two bag
+fees, and a night at the hub can need a hotel. Bermuda can add your own estimates of these costs
+to the fare. This function is off by default.
+
+> **CAUTION:** The estimated totals are estimates, not prices. Bermuda does not know the fees of
+> the airlines. Airline fees change, and they are different for each route and date. Examine the
+> fees on the website of the airline before you book.
+
+To use the function:
+
+- In the GUI, open **Estimated total cost**. Enter your values, then push **Save the costs**.
+  Select **Rank by estimated total cost**, then push **Search**.
+- On the command line, write the cost file (see below). Then use `--total-cost`:
+
+  ```bash
+  bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" --total-cost --checked-bags 1
+  ```
+
+Bermuda adds these costs to the Google fare of each option:
+
+| Cost | Calculation |
+|---|---|
+| Checked bags | The number of checked bags × the fee of the airline, for each ticket. Two tickets have two fees. One ticket has one fee, also with a connection. If one ticket has two airlines, Bermuda uses the higher fee. |
+| Nights at the hub | The cost of one night × the number of nights at the hub. A landing at the hub between 00:00 and 05:59 adds one night (see **Night landings** in [Use the command line](#use-the-command-line)). |
+| Change of airport | The cost for each change of airport in the same city, for example BGY → MXP. You can set a different cost for each pair of airports. |
+| Travel time | Your value for each hour from the first takeoff to the last landing. This time includes the time at the hub. The default is 0 (not used). |
+
+The results show the Google fare without changes, the extra costs, and the estimated total.
+Bermuda sorts the options by the estimated total. The hub table, the date grid and the best round
+trip also use the estimated total. `--max-price` applies to the fare.
+The terminal output and the GUI show the caution above next to the totals.
+
+### The cost file
+
+By default, the file is `~/.config/bermuda/costs.json`. To use a different file, use
+`--costs FILE` (also with `bermuda-gui`). The GUI writes this file when you push **Save the costs**.
+This is an example:
+
+```json
+{
+  "currency": "GBP",
+  "checked_bags": 1,
+  "bag_fees": {"XX": 25, "YY": 40},
+  "other_bag_fee": null,
+  "night_cost": 60,
+  "airport_change_cost": 15,
+  "airport_change_costs": {"BGY-MXP": 20},
+  "hour_value": 0
+}
+```
+
+- All values are for all passengers together, in the currency of the file. If the currency of the
+  search is different, Bermuda stops. Bermuda does not convert currencies.
+- `checked_bags` is the number of checked bags for all passengers. `--checked-bags N` replaces
+  this value for one search.
+- `bag_fees` gives the fee for one checked bag on one ticket, for each airline code. The code is
+  the first part of the flight number, for example `FR` for `FR 730`.
+- `other_bag_fee` is the fee for the airlines that are not in `bag_fees`. If the value is `null`,
+  Bermuda does not add bags for these airlines. Bermuda then shows `?` after the total, and it
+  gives a warning with the names of the airlines.
+- Keys that start with `_` are notes. Bermuda ignores them. Bermuda stops if a key is not known,
+  because a spelling error can give incorrect totals.
+
+Bermuda does not supply airline fees. The fees for checked bags change, and they are different for
+each route, date and bag weight. Find the fees on the website of each airline. The example file
+[docs/costs.example.json](docs/costs.example.json) uses XX and YY, which are not airlines.
+
+**With `--cabin-bag`:** the Google fare includes the cabin suitcase. Bermuda adds only the fees
+for checked bags. Google can show a fare type that also includes a checked bag (for example, with
+some full-service airlines). Bermuda cannot see this. If your fare includes a checked bag, set the
+fee for that airline to 0.
+
+**Travel time:** Bermuda uses the local times of the airports. Thus the travel time is not exact if
+the two ends of the trip are in different time zones. The error is the same for all options in one
+direction, and for a round trip the two errors cancel.
+
+**CSV and JSON:** with `--total-cost`, the CSV file has these extra columns: `bags_cost`,
+`nights_cost`, `airport_change_cost`, `time_cost`, `estimated_total` and `no_bag_fee`. The column
+`total` stays the Google fare. In the JSON file, each option has an `estimate`, and the query has
+the cost values. `cheapest_round_trip` stays the round trip with the lowest fare.
+`lowest_estimated_round_trip` is the round trip with the lowest estimated total.
+
+Without `--total-cost`, Bermuda does not read the cost file, and the output is the same as in Bermuda 1.2.
 
 ## Limits
 
@@ -439,6 +533,7 @@ The modules in `src/bermuda/` are:
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.
 - `report.py`: makes the tables and the exports.
+- `costs.py`: the cost file and the estimated total cost.
 - `airports.py`: the airport data and the hub lists for a search.
 - `zones.py` and `zones.json`: the hub zones and their rules, and the user zone file.
 

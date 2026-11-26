@@ -13,6 +13,7 @@ from typing import Any
 from .airports import country_of, expand_airports, not_in_zone, resolve_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, SameAirports, build_options
+from .costs import CostError, CostSettings, check_currency, cost_warnings, rank
 from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights
 from .models import Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
@@ -52,6 +53,8 @@ class SearchParams:
     back_land_by: time | None = None
     max_price: int | None = None
     cabin_bag: bool = False  # Only fares with a cabin bag in the price.
+    total_cost: bool = False  # Rank the options by the estimated total cost (see costs.py). Off by default.
+    costs: CostSettings | None = None  # The cost values for total_cost. None: no extra costs.
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
@@ -88,6 +91,11 @@ class SearchOutcome:
     requests: int
     cache_hits: int
 
+    @property
+    def costs(self) -> CostSettings | None:
+        """Return the cost values if total_cost is on. Otherwise return None."""
+        return (self.params.costs or CostSettings()) if self.params.total_cost else None
+
     def query_summary(self) -> dict[str, Any]:
         p, plan = self.params, self.plan
         return {
@@ -108,6 +116,7 @@ class SearchOutcome:
             "adults": p.adults,
             "cabin_bag": p.cabin_bag,
             "fetched": date.today().isoformat(),
+            **({"total_cost": self.costs.summary()} if self.costs else {}),
         }
 
 
@@ -169,6 +178,11 @@ def resolve(params: SearchParams) -> Plan:
         raise InvalidSearch("Days at the hub: the minimum must be 0 or more, and not more than the maximum")
     if hi > 14:
         raise InvalidSearch("Days at the hub: the maximum is 14")
+    if params.total_cost and params.costs:
+        try:
+            check_currency(params.costs, params.currency)
+        except CostError as exc:
+            raise InvalidSearch(str(exc)) from None
 
     try:
         origins = expand_airports(params.origin)
@@ -323,6 +337,11 @@ def run_search(
             warnings.append(
                 f"These excluded airlines are not in the results (make sure that the spelling is correct): {', '.join(missing)}"
             )
+    if params.total_cost:
+        costs = params.costs or CostSettings()
+        outbound = rank(outbound, costs)
+        inbound = rank(inbound, costs) if inbound is not None else None
+        warnings += cost_warnings(costs, [*outbound, *(inbound or [])])
     return SearchOutcome(
         params=params,
         plan=plan,

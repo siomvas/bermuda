@@ -39,6 +39,7 @@ from .airports import (
     expand_airports,
     known_airports,
 )
+from .costs import CostError, CostSettings, default_costs_path, estimate, load_costs, save_costs
 from .dates import DateRangeError, parse_time
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
@@ -135,15 +136,22 @@ class App:
         self,
         backend_factory: Callable[[SearchParams], Any] = make_backend,
         cache_file: Path | None = None,
+        costs_file: Path | None = None,
     ) -> None:
         self.backend_factory = backend_factory
         self.cache_file = cache_file
+        self.costs_file = costs_file  # None: the default file (costs.default_costs_path).
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
 
     def start(self, payload: dict[str, Any]) -> Job:
         params = params_from_json(payload)
         params.cache_file = self.cache_file
+        if params.total_cost:
+            try:
+                params.costs = load_costs(self.costs_file)
+            except CostError as exc:
+                raise InvalidSearch(str(exc)) from None
         plan = resolve(params)
         with self._lock:
             for job in self.jobs.values():  # One search at a time: a new search replaces the old search.
@@ -302,6 +310,7 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         back_land_by=_time(d.get("back_land_by"), "Return: land by"),
         max_price=_int(d.get("max_price"), "Maximum price", None, 1, 100_000),
         cabin_bag=bool(d.get("cabin_bag", False)),
+        total_cost=bool(d.get("total_cost", False)),
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
         refresh=bool(d.get("refresh", False)),
@@ -333,6 +342,7 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
         return index[key]
 
     places: dict[str, str] = {}
+    costs = outcome.costs
 
     def option(o: Option) -> dict[str, Any]:
         places.setdefault(o.hub_city, _place(o.hub_city))
@@ -347,6 +357,7 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
             "l": [leg_ref(leg) for leg in o.legs],
             "a": o.arrive.isoformat(timespec="minutes"),
             "u": int(o.duration.total_seconds() // 60),
+            **(_estimate_fields(o, costs) if costs else {}),
         }
 
     outbound = [option(o) for o in outcome.outbound]
@@ -389,6 +400,12 @@ def airport_list(spec: str, name: str) -> dict[str, Any]:
     }
 
 
+def _estimate_fields(o: Option, costs: CostSettings) -> dict[str, Any]:
+    """Return the estimated total "e", its parts "c" (bags, nights, airport change, time) and "q": the airlines with no bag fee."""
+    est = estimate(o, costs)
+    return {"e": est.total, "c": [est.bags, est.nights, est.airport_change, est.time], "q": list(est.no_fee)}
+
+
 def default_form(today: date | None = None) -> dict[str, Any]:
     """Return the default values for the form: the next Christmas trip (leave on 15-22 Dec, return on 7-15 Jan)."""
     today = today or date.today()
@@ -421,6 +438,7 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "back_land_by": "",
         "max_price": "",
         "cabin_bag": False,
+        "total_cost": False,
         "currency": "GBP",
         "adults": 1,
         "refresh": False,
@@ -519,6 +537,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, airport_list((query.get("from") or query.get("to") or [""])[0], name))
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        if path == "/api/costs":
+            file = self.app.costs_file or default_costs_path()
+            try:
+                costs = load_costs(file)
+            except CostError as exc:  # The page shows the error. A save writes a correct file.
+                body = {"costs": CostSettings().to_dict(), "path": str(file), "found": True, "error": str(exc)}
+                return self._json(HTTPStatus.OK, body)
+            return self._json(HTTPStatus.OK, {"costs": costs.to_dict(), "path": str(file), "found": costs.found})
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())
@@ -536,10 +562,10 @@ class Handler(BaseHTTPRequestHandler):
             disposition = {"Content-Disposition": f'attachment; filename="{name}"'}
             if m.group(2) == "csv":
                 buf = io.StringIO()
-                write_csv(buf, options, o.params.currency)
+                write_csv(buf, options, o.params.currency, o.costs)
                 return self._send(HTTPStatus.OK, buf.getvalue().encode(), "text/csv; charset=utf-8", disposition)
             doc = json_document(
-                o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params)
+                o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params), o.costs
             )
             return self._send(HTTPStatus.OK, json.dumps(doc, indent=2).encode(), "application/json", disposition)
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -566,6 +592,16 @@ class Handler(BaseHTTPRequestHandler):
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return self._json(HTTPStatus.OK, {"job": job.id, "hubs": len(job.plan.hubs)})
+        if path == "/api/costs":
+            try:
+                costs = save_costs(CostSettings.from_dict(payload), self.app.costs_file)
+            except CostError as exc:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except OSError as exc:
+                return self._json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Bermuda cannot write the cost file: {exc}"}
+                )
+            return self._json(HTTPStatus.OK, {"costs": costs.to_dict(), "path": str(costs.path), "found": True})
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)/cancel", path):
             found = self.app.cancel(m.group(1))
             return self._json(HTTPStatus.OK if found else HTTPStatus.NOT_FOUND, {"ok": found})
@@ -592,9 +628,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     parser.add_argument("--cache-file", type=Path, help="the location of the page cache (default: ~/.cache/bermuda)")
+    parser.add_argument(
+        "--costs",
+        type=Path,
+        metavar="FILE",
+        help="the cost file for the estimated total cost (default: ~/.config/bermuda/costs.json)",
+    )
     args = parser.parse_args(argv)
 
-    app = App(cache_file=args.cache_file)
+    app = App(cache_file=args.cache_file, costs_file=args.costs)
     server = make_server(app, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"The Bermuda GUI runs at {url}. Push Ctrl-C to stop it.")

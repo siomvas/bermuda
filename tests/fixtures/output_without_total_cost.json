@@ -1,0 +1,808 @@
+{
+ "report": {
+  "all_rows=False": "\nOutbound: the 4 options with the lowest price, of 4                                                                               \n┏━━━┳━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓\n┃ # ┃ Total ┃ Date       ┃ Route           ┃ Leg 1                 ┃ At hub                 ┃ Leg 2                  ┃ Ticket    ┃\n┡━━━╇━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩\n│ 1 │   £80 │ Fri 18 Dec │ STN→MLA→SKG     │ 22:30→01:40+1         │ 1 night in Malta       │ Sat 19 Dec 16:00→19:00 │ 2 tickets │\n│   │       │            │                 │ FR 2 Ryanair · £35    │                        │ FR 3 Ryanair · £45     │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 2 │  £100 │ Sat 19 Dec │ LGW→BGY/MXP→SKG │ 06:00→09:10           │ 5h20 connection        │ 14:30→17:40            │ 2 tickets │\n│   │       │            │                 │ U2 8461 easyJet · £40 │ change airport BGY→MXP │ W6 4301 Wizz Air · £60 │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 3 │  £210 │ Sat 19 Dec │ LHR→MUC→SKG     │ 07:00→10:00           │ 2h00 connection        │ 12:00→15:00            │ 1 ticket  │\n│   │       │            │                 │ LH 1 Lufthansa        │                        │ LH 2 Lufthansa         │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 4 │  £242 │ Sat 19 Dec │ STN→VIE→SKG     │ 19:40→22:50           │ 1 night in Vienna      │ Sun 20 Dec 18:35→21:25 │ 2 tickets │\n│   │       │            │                 │ FR 730 Ryanair · £123 │                        │ FR 180 Ryanair · £119  │           │\n└───┴───────┴────────────┴─────────────────┴───────────────────────┴────────────────────────┴────────────────────────┴───────────┘\n\nReturn: the 3 options with the lowest price, of 3                                                                                 \n┏━━━┳━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓\n┃ # ┃ Total ┃ Date       ┃ Route           ┃ Leg 1                 ┃ At hub                 ┃ Leg 2                  ┃ Ticket    ┃\n┡━━━╇━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩\n│ 1 │  £100 │ Fri 08 Jan │ SKG→VIE→LGW     │ 10:00→11:00           │ 2 nights in Vienna     │ Sun 10 Jan 09:00→10:30 │ 2 tickets │\n│   │       │            │                 │ OS 802 Austrian · £70 │                        │ U2 8462 easyJet · £30  │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 2 │  £104 │ Sat 09 Jan │ SKG→BGY/MXP→STN │ 11:30→12:40           │ 5h15 connection        │ 17:55→19:00            │ 2 tickets │\n│   │       │            │                 │ FR 412 Ryanair · £88  │ change airport BGY→MXP │ FR 8317 Ryanair · £16  │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 3 │  £150 │ Sat 09 Jan │ SKG→MUC→LHR     │ 21:30→00:30+1         │ 1 night in Munich      │ Sun 10 Jan 07:00→08:00 │ 1 ticket  │\n│   │       │            │                 │ LH 1 Lufthansa        │                        │ LH 2 Lufthansa         │           │\n└───┴───────┴────────────┴─────────────────┴───────────────────────┴────────────────────────┴────────────────────────┴───────────┘\n\nLowest price for each hub                                   \n┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━┓\n┃ Hub                 ┃     Outbound ┃       Return ┃ Both ┃\n┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━┩\n│ Milan (MXP/LIN/BGY) │ £100  19 Dec │ £104  09 Jan │ £204 │\n│ VIE Vienna          │ £242  19 Dec │ £100  08 Jan │ £342 │\n│ MUC Munich          │ £210  19 Dec │ £150  09 Jan │ £360 │\n│ MLA Malta           │  £80  18 Dec │            — │    — │\n└─────────────────────┴──────────────┴──────────────┴──────┘\n\nLowest-price round trip for each\npair of dates                   \n┏━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━┓\n┃            ┃    Fri ┃    Sat ┃\n┃ Out \\ Back ┃ 08 Jan ┃ 09 Jan ┃\n┡━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━┩\n│ Fri 18 Dec │    180 │    184 │\n│ Sat 19 Dec │    200 │    204 │\n└────────────┴────────┴────────┘\nrows: outbound departure ·      \ncolumns: departure from SKG     \n\nLowest-price round trip: £180\n  Out:  £80: Fri 18 Dec STN 22:30 → MLA 01:40 (FR 2)  ⟶  [1 night in Malta]  Sat 19 Dec MLA 16:00 → SKG 19:00 (FR 3)  · two tickets\n  Back: £100: Fri 08 Jan SKG 10:00 → VIE 11:00 (OS 802)  ⟶  [2 nights in Vienna]  Sun 10 Jan VIE 09:00 → LGW 10:30 (U2 8462)  · two tickets\n  Different airports: you leave from STN, and the return lands at LGW.\n",
+  "all_rows=True": "\nOutbound: the 4 options with the lowest price, of 4                                                                               \n┏━━━┳━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓\n┃ # ┃ Total ┃ Date       ┃ Route           ┃ Leg 1                 ┃ At hub                 ┃ Leg 2                  ┃ Ticket    ┃\n┡━━━╇━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩\n│ 1 │   £80 │ Fri 18 Dec │ STN→MLA→SKG     │ 22:30→01:40+1         │ 1 night in Malta       │ Sat 19 Dec 16:00→19:00 │ 2 tickets │\n│   │       │            │                 │ FR 2 Ryanair · £35    │                        │ FR 3 Ryanair · £45     │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 2 │  £100 │ Sat 19 Dec │ LGW→BGY/MXP→SKG │ 06:00→09:10           │ 5h20 connection        │ 14:30→17:40            │ 2 tickets │\n│   │       │            │                 │ U2 8461 easyJet · £40 │ change airport BGY→MXP │ W6 4301 Wizz Air · £60 │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 3 │  £210 │ Sat 19 Dec │ LHR→MUC→SKG     │ 07:00→10:00           │ 2h00 connection        │ 12:00→15:00            │ 1 ticket  │\n│   │       │            │                 │ LH 1 Lufthansa        │                        │ LH 2 Lufthansa         │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 4 │  £242 │ Sat 19 Dec │ STN→VIE→SKG     │ 19:40→22:50           │ 1 night in Vienna      │ Sun 20 Dec 18:35→21:25 │ 2 tickets │\n│   │       │            │                 │ FR 730 Ryanair · £123 │                        │ FR 180 Ryanair · £119  │           │\n└───┴───────┴────────────┴─────────────────┴───────────────────────┴────────────────────────┴────────────────────────┴───────────┘\n\nReturn: the 3 options with the lowest price, of 3                                                                                 \n┏━━━┳━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓\n┃ # ┃ Total ┃ Date       ┃ Route           ┃ Leg 1                 ┃ At hub                 ┃ Leg 2                  ┃ Ticket    ┃\n┡━━━╇━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩\n│ 1 │  £100 │ Fri 08 Jan │ SKG→VIE→LGW     │ 10:00→11:00           │ 2 nights in Vienna     │ Sun 10 Jan 09:00→10:30 │ 2 tickets │\n│   │       │            │                 │ OS 802 Austrian · £70 │                        │ U2 8462 easyJet · £30  │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 2 │  £104 │ Sat 09 Jan │ SKG→BGY/MXP→STN │ 11:30→12:40           │ 5h15 connection        │ 17:55→19:00            │ 2 tickets │\n│   │       │            │                 │ FR 412 Ryanair · £88  │ change airport BGY→MXP │ FR 8317 Ryanair · £16  │           │\n├───┼───────┼────────────┼─────────────────┼───────────────────────┼────────────────────────┼────────────────────────┼───────────┤\n│ 3 │  £150 │ Sat 09 Jan │ SKG→MUC→LHR     │ 21:30→00:30+1         │ 1 night in Munich      │ Sun 10 Jan 07:00→08:00 │ 1 ticket  │\n│   │       │            │                 │ LH 1 Lufthansa        │                        │ LH 2 Lufthansa         │           │\n└───┴───────┴────────────┴─────────────────┴───────────────────────┴────────────────────────┴────────────────────────┴───────────┘\n\nLowest price for each hub                                   \n┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━┓\n┃ Hub                 ┃     Outbound ┃       Return ┃ Both ┃\n┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━┩\n│ Milan (MXP/LIN/BGY) │ £100  19 Dec │ £104  09 Jan │ £204 │\n│ VIE Vienna          │ £242  19 Dec │ £100  08 Jan │ £342 │\n│ MUC Munich          │ £210  19 Dec │ £150  09 Jan │ £360 │\n│ MLA Malta           │  £80  18 Dec │            — │    — │\n└─────────────────────┴──────────────┴──────────────┴──────┘\n\nLowest-price round trip for each\npair of dates                   \n┏━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━┓\n┃            ┃    Fri ┃    Sat ┃\n┃ Out \\ Back ┃ 08 Jan ┃ 09 Jan ┃\n┡━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━┩\n│ Fri 18 Dec │    180 │    184 │\n│ Sat 19 Dec │    200 │    204 │\n└────────────┴────────┴────────┘\nrows: outbound departure ·      \ncolumns: departure from SKG     \n\nLowest-price round trip: £180\n  Out:  £80: Fri 18 Dec STN 22:30 → MLA 01:40 (FR 2)  ⟶  [1 night in Malta]  Sat 19 Dec MLA 16:00 → SKG 19:00 (FR 3)  · two tickets\n  Back: £100: Fri 08 Jan SKG 10:00 → VIE 11:00 (OS 802)  ⟶  [2 nights in Vienna]  Sun 10 Jan VIE 09:00 → LGW 10:30 (U2 8462)  · two tickets\n  Different airports: you leave from STN, and the return lands at LGW.\n"
+ },
+ "csv": "direction,total,currency,travel_date,tickets,hub,stay_days,connection,from,to,leg1_flights,leg1_from,leg1_depart,leg1_to,leg1_arrive,leg1_airline,leg1_price,leg1_link,leg2_flights,leg2_from,leg2_depart,leg2_to,leg2_arrive,leg2_airline,leg2_price,leg2_link\r\noutbound,80,GBP,2026-12-18,2,MLA,1,14h20,STN,SKG,FR 2,STN,2026-12-18T22:30,MLA,2026-12-19T01:40,Ryanair,35,https://example.test/STNMLA2026-12-18 22:30,FR 3,MLA,2026-12-19T16:00,SKG,2026-12-19T19:00,Ryanair,45,https://example.test/MLASKG2026-12-19 16:00\r\noutbound,100,GBP,2026-12-19,2,BGY/MXP,0,5h20,LGW,SKG,U2 8461,LGW,2026-12-19T06:00,BGY,2026-12-19T09:10,easyJet,40,https://example.test/LGWBGY2026-12-19 06:00,W6 4301,MXP,2026-12-19T14:30,SKG,2026-12-19T17:40,Wizz Air,60,https://example.test/MXPSKG2026-12-19 14:30\r\noutbound,210,GBP,2026-12-19,1,MUC,0,2h00,LHR,SKG,LH 1,LHR,2026-12-19T07:00,MUC,2026-12-19T10:00,Lufthansa,,https://example.test/conn,LH 2,MUC,2026-12-19T12:00,SKG,2026-12-19T15:00,Lufthansa,,https://example.test/conn\r\noutbound,242,GBP,2026-12-19,2,VIE,1,19h45,STN,SKG,FR 730,STN,2026-12-19T19:40,VIE,2026-12-19T22:50,Ryanair,123,https://example.test/STNVIE2026-12-19 19:40,FR 180,VIE,2026-12-20T18:35,SKG,2026-12-20T21:25,Ryanair,119,https://example.test/VIESKG2026-12-20 18:35\r\nreturn,100,GBP,2027-01-08,2,VIE,2,46h00,SKG,LGW,OS 802,SKG,2027-01-08T10:00,VIE,2027-01-08T11:00,Austrian,70,https://example.test/SKGVIE2027-01-08 10:00,U2 8462,VIE,2027-01-10T09:00,LGW,2027-01-10T10:30,easyJet,30,https://example.test/VIELGW2027-01-10 09:00\r\nreturn,104,GBP,2027-01-09,2,BGY/MXP,0,5h15,SKG,STN,FR 412,SKG,2027-01-09T11:30,BGY,2027-01-09T12:40,Ryanair,88,https://example.test/SKGBGY2027-01-09 11:30,FR 8317,MXP,2027-01-09T17:55,STN,2027-01-09T19:00,Ryanair,16,https://example.test/MXPSTN2027-01-09 17:55\r\nreturn,150,GBP,2027-01-09,1,MUC,1,6h30,SKG,LHR,LH 1,SKG,2027-01-09T21:30,MUC,2027-01-10T00:30,Lufthansa,,https://example.test/conn,LH 2,MUC,2027-01-10T07:00,LHR,2027-01-10T08:00,Lufthansa,,https://example.test/conn\r\n",
+ "json": {
+  "query": {
+   "from": [
+    "LHR",
+    "LGW",
+    "STN"
+   ],
+   "to": [
+    "SKG"
+   ],
+   "same_dest_airport": false,
+   "same_home_airport": false,
+   "hubs": [
+    "VIE",
+    "BGY",
+    "MXP",
+    "MLA",
+    "MUC"
+   ],
+   "excluded_countries": [
+    "GR"
+   ],
+   "excluded_airlines": [],
+   "schengen_only": true,
+   "zone": "schengen",
+   "min_connection": 150,
+   "depart": [
+    "2026-12-18",
+    "2026-12-20"
+   ],
+   "return": [
+    "2027-01-08",
+    "2027-01-10"
+   ],
+   "stay": [
+    0,
+    2
+   ],
+   "currency": "GBP",
+   "adults": 1,
+   "cabin_bag": false,
+   "fetched": "<today>"
+  },
+  "cheapest_round_trip": {
+   "total": 180,
+   "airports": {
+    "leave_home": "STN",
+    "land_at": "SKG",
+    "return_from": "SKG",
+    "land_back_at": "LGW"
+   },
+   "open_jaw": true,
+   "outbound": {
+    "direction": "outbound",
+    "from": "STN",
+    "to": "SKG",
+    "price": 80,
+    "currency": "GBP",
+    "travel_date": "2026-12-18",
+    "tickets": 2,
+    "hub": "MLA",
+    "stay_days": 1,
+    "connection_minutes": 860,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "STN",
+        "destination": "MLA",
+        "depart": "2026-12-18T22:30:00",
+        "arrive": "2026-12-19T01:40:00",
+        "flight": "FR 2",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 35,
+      "airline": "Ryanair",
+      "link": "https://example.test/STNMLA2026-12-18 22:30"
+     },
+     {
+      "segments": [
+       {
+        "origin": "MLA",
+        "destination": "SKG",
+        "depart": "2026-12-19T16:00:00",
+        "arrive": "2026-12-19T19:00:00",
+        "flight": "FR 3",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 45,
+      "airline": "Ryanair",
+      "link": "https://example.test/MLASKG2026-12-19 16:00"
+     }
+    ]
+   },
+   "return": {
+    "direction": "return",
+    "from": "SKG",
+    "to": "LGW",
+    "price": 100,
+    "currency": "GBP",
+    "travel_date": "2027-01-08",
+    "tickets": 2,
+    "hub": "VIE",
+    "stay_days": 2,
+    "connection_minutes": 2760,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "SKG",
+        "destination": "VIE",
+        "depart": "2027-01-08T10:00:00",
+        "arrive": "2027-01-08T11:00:00",
+        "flight": "OS 802",
+        "airline": "Austrian"
+       }
+      ],
+      "price": 70,
+      "airline": "Austrian",
+      "link": "https://example.test/SKGVIE2027-01-08 10:00"
+     },
+     {
+      "segments": [
+       {
+        "origin": "VIE",
+        "destination": "LGW",
+        "depart": "2027-01-10T09:00:00",
+        "arrive": "2027-01-10T10:30:00",
+        "flight": "U2 8462",
+        "airline": "easyJet"
+       }
+      ],
+      "price": 30,
+      "airline": "easyJet",
+      "link": "https://example.test/VIELGW2027-01-10 09:00"
+     }
+    ]
+   }
+  },
+  "outbound": [
+   {
+    "direction": "outbound",
+    "from": "STN",
+    "to": "SKG",
+    "price": 80,
+    "currency": "GBP",
+    "travel_date": "2026-12-18",
+    "tickets": 2,
+    "hub": "MLA",
+    "stay_days": 1,
+    "connection_minutes": 860,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "STN",
+        "destination": "MLA",
+        "depart": "2026-12-18T22:30:00",
+        "arrive": "2026-12-19T01:40:00",
+        "flight": "FR 2",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 35,
+      "airline": "Ryanair",
+      "link": "https://example.test/STNMLA2026-12-18 22:30"
+     },
+     {
+      "segments": [
+       {
+        "origin": "MLA",
+        "destination": "SKG",
+        "depart": "2026-12-19T16:00:00",
+        "arrive": "2026-12-19T19:00:00",
+        "flight": "FR 3",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 45,
+      "airline": "Ryanair",
+      "link": "https://example.test/MLASKG2026-12-19 16:00"
+     }
+    ]
+   },
+   {
+    "direction": "outbound",
+    "from": "LGW",
+    "to": "SKG",
+    "price": 100,
+    "currency": "GBP",
+    "travel_date": "2026-12-19",
+    "tickets": 2,
+    "hub": "BGY/MXP",
+    "stay_days": 0,
+    "connection_minutes": 320,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "LGW",
+        "destination": "BGY",
+        "depart": "2026-12-19T06:00:00",
+        "arrive": "2026-12-19T09:10:00",
+        "flight": "U2 8461",
+        "airline": "easyJet"
+       }
+      ],
+      "price": 40,
+      "airline": "easyJet",
+      "link": "https://example.test/LGWBGY2026-12-19 06:00"
+     },
+     {
+      "segments": [
+       {
+        "origin": "MXP",
+        "destination": "SKG",
+        "depart": "2026-12-19T14:30:00",
+        "arrive": "2026-12-19T17:40:00",
+        "flight": "W6 4301",
+        "airline": "Wizz Air"
+       }
+      ],
+      "price": 60,
+      "airline": "Wizz Air",
+      "link": "https://example.test/MXPSKG2026-12-19 14:30"
+     }
+    ]
+   },
+   {
+    "direction": "outbound",
+    "from": "LHR",
+    "to": "SKG",
+    "price": 210,
+    "currency": "GBP",
+    "travel_date": "2026-12-19",
+    "tickets": 1,
+    "hub": "MUC",
+    "stay_days": 0,
+    "connection_minutes": 120,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "LHR",
+        "destination": "MUC",
+        "depart": "2026-12-19T07:00:00",
+        "arrive": "2026-12-19T10:00:00",
+        "flight": "LH 1",
+        "airline": "Lufthansa"
+       },
+       {
+        "origin": "MUC",
+        "destination": "SKG",
+        "depart": "2026-12-19T12:00:00",
+        "arrive": "2026-12-19T15:00:00",
+        "flight": "LH 2",
+        "airline": "Lufthansa"
+       }
+      ],
+      "price": 210,
+      "airline": "Lufthansa",
+      "link": "https://example.test/conn"
+     }
+    ]
+   },
+   {
+    "direction": "outbound",
+    "from": "STN",
+    "to": "SKG",
+    "price": 242,
+    "currency": "GBP",
+    "travel_date": "2026-12-19",
+    "tickets": 2,
+    "hub": "VIE",
+    "stay_days": 1,
+    "connection_minutes": 1185,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "STN",
+        "destination": "VIE",
+        "depart": "2026-12-19T19:40:00",
+        "arrive": "2026-12-19T22:50:00",
+        "flight": "FR 730",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 123,
+      "airline": "Ryanair",
+      "link": "https://example.test/STNVIE2026-12-19 19:40"
+     },
+     {
+      "segments": [
+       {
+        "origin": "VIE",
+        "destination": "SKG",
+        "depart": "2026-12-20T18:35:00",
+        "arrive": "2026-12-20T21:25:00",
+        "flight": "FR 180",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 119,
+      "airline": "Ryanair",
+      "link": "https://example.test/VIESKG2026-12-20 18:35"
+     }
+    ]
+   }
+  ],
+  "return": [
+   {
+    "direction": "return",
+    "from": "SKG",
+    "to": "LGW",
+    "price": 100,
+    "currency": "GBP",
+    "travel_date": "2027-01-08",
+    "tickets": 2,
+    "hub": "VIE",
+    "stay_days": 2,
+    "connection_minutes": 2760,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "SKG",
+        "destination": "VIE",
+        "depart": "2027-01-08T10:00:00",
+        "arrive": "2027-01-08T11:00:00",
+        "flight": "OS 802",
+        "airline": "Austrian"
+       }
+      ],
+      "price": 70,
+      "airline": "Austrian",
+      "link": "https://example.test/SKGVIE2027-01-08 10:00"
+     },
+     {
+      "segments": [
+       {
+        "origin": "VIE",
+        "destination": "LGW",
+        "depart": "2027-01-10T09:00:00",
+        "arrive": "2027-01-10T10:30:00",
+        "flight": "U2 8462",
+        "airline": "easyJet"
+       }
+      ],
+      "price": 30,
+      "airline": "easyJet",
+      "link": "https://example.test/VIELGW2027-01-10 09:00"
+     }
+    ]
+   },
+   {
+    "direction": "return",
+    "from": "SKG",
+    "to": "STN",
+    "price": 104,
+    "currency": "GBP",
+    "travel_date": "2027-01-09",
+    "tickets": 2,
+    "hub": "BGY/MXP",
+    "stay_days": 0,
+    "connection_minutes": 315,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "SKG",
+        "destination": "BGY",
+        "depart": "2027-01-09T11:30:00",
+        "arrive": "2027-01-09T12:40:00",
+        "flight": "FR 412",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 88,
+      "airline": "Ryanair",
+      "link": "https://example.test/SKGBGY2027-01-09 11:30"
+     },
+     {
+      "segments": [
+       {
+        "origin": "MXP",
+        "destination": "STN",
+        "depart": "2027-01-09T17:55:00",
+        "arrive": "2027-01-09T19:00:00",
+        "flight": "FR 8317",
+        "airline": "Ryanair"
+       }
+      ],
+      "price": 16,
+      "airline": "Ryanair",
+      "link": "https://example.test/MXPSTN2027-01-09 17:55"
+     }
+    ]
+   },
+   {
+    "direction": "return",
+    "from": "SKG",
+    "to": "LHR",
+    "price": 150,
+    "currency": "GBP",
+    "travel_date": "2027-01-09",
+    "tickets": 1,
+    "hub": "MUC",
+    "stay_days": 1,
+    "connection_minutes": 390,
+    "legs": [
+     {
+      "segments": [
+       {
+        "origin": "SKG",
+        "destination": "MUC",
+        "depart": "2027-01-09T21:30:00",
+        "arrive": "2027-01-10T00:30:00",
+        "flight": "LH 1",
+        "airline": "Lufthansa"
+       },
+       {
+        "origin": "MUC",
+        "destination": "LHR",
+        "depart": "2027-01-10T07:00:00",
+        "arrive": "2027-01-10T08:00:00",
+        "flight": "LH 2",
+        "airline": "Lufthansa"
+       }
+      ],
+      "price": 150,
+      "airline": "Lufthansa",
+      "link": "https://example.test/conn"
+     }
+    ]
+   }
+  ]
+ },
+ "gui": {
+  "query": {
+   "from": [
+    "LHR",
+    "LGW",
+    "STN"
+   ],
+   "to": [
+    "SKG"
+   ],
+   "same_dest_airport": false,
+   "same_home_airport": false,
+   "hubs": [
+    "VIE",
+    "BGY",
+    "MXP",
+    "MLA",
+    "MUC"
+   ],
+   "excluded_countries": [
+    "GR"
+   ],
+   "excluded_airlines": [],
+   "schengen_only": true,
+   "zone": "schengen",
+   "min_connection": 150,
+   "depart": [
+    "2026-12-18",
+    "2026-12-20"
+   ],
+   "return": [
+    "2027-01-08",
+    "2027-01-10"
+   ],
+   "stay": [
+    0,
+    2
+   ],
+   "currency": "GBP",
+   "adults": 1,
+   "cabin_bag": false,
+   "fetched": "<today>"
+  },
+  "currency": "GBP",
+  "outbound": [
+   {
+    "p": 80,
+    "d": "2026-12-18",
+    "h": "MLA",
+    "hc": "MLA",
+    "s": 1,
+    "m": 860,
+    "t": 2,
+    "l": [
+     0,
+     1
+    ],
+    "a": "2026-12-19T19:00",
+    "u": 1230
+   },
+   {
+    "p": 100,
+    "d": "2026-12-19",
+    "h": "BGY/MXP",
+    "hc": "Milan",
+    "s": 0,
+    "m": 320,
+    "t": 2,
+    "l": [
+     2,
+     3
+    ],
+    "a": "2026-12-19T17:40",
+    "u": 700
+   },
+   {
+    "p": 210,
+    "d": "2026-12-19",
+    "h": "MUC",
+    "hc": "MUC",
+    "s": 0,
+    "m": 120,
+    "t": 1,
+    "l": [
+     4
+    ],
+    "a": "2026-12-19T15:00",
+    "u": 480
+   },
+   {
+    "p": 242,
+    "d": "2026-12-19",
+    "h": "VIE",
+    "hc": "VIE",
+    "s": 1,
+    "m": 1185,
+    "t": 2,
+    "l": [
+     5,
+     6
+    ],
+    "a": "2026-12-20T21:25",
+    "u": 1545
+   }
+  ],
+  "return": [
+   {
+    "p": 100,
+    "d": "2027-01-08",
+    "h": "VIE",
+    "hc": "VIE",
+    "s": 2,
+    "m": 2760,
+    "t": 2,
+    "l": [
+     7,
+     8
+    ],
+    "a": "2027-01-10T10:30",
+    "u": 2910
+   },
+   {
+    "p": 104,
+    "d": "2027-01-09",
+    "h": "BGY/MXP",
+    "hc": "Milan",
+    "s": 0,
+    "m": 315,
+    "t": 2,
+    "l": [
+     9,
+     10
+    ],
+    "a": "2027-01-09T19:00",
+    "u": 450
+   },
+   {
+    "p": 150,
+    "d": "2027-01-09",
+    "h": "MUC",
+    "hc": "MUC",
+    "s": 1,
+    "m": 390,
+    "t": 1,
+    "l": [
+     11
+    ],
+    "a": "2027-01-10T08:00",
+    "u": 630
+   }
+  ],
+  "legs": [
+   {
+    "segs": [
+     [
+      "STN",
+      "MLA",
+      "2026-12-18T22:30",
+      "2026-12-19T01:40",
+      "FR 2",
+      "Ryanair"
+     ]
+    ],
+    "price": 35,
+    "link": "https://example.test/STNMLA2026-12-18 22:30"
+   },
+   {
+    "segs": [
+     [
+      "MLA",
+      "SKG",
+      "2026-12-19T16:00",
+      "2026-12-19T19:00",
+      "FR 3",
+      "Ryanair"
+     ]
+    ],
+    "price": 45,
+    "link": "https://example.test/MLASKG2026-12-19 16:00"
+   },
+   {
+    "segs": [
+     [
+      "LGW",
+      "BGY",
+      "2026-12-19T06:00",
+      "2026-12-19T09:10",
+      "U2 8461",
+      "easyJet"
+     ]
+    ],
+    "price": 40,
+    "link": "https://example.test/LGWBGY2026-12-19 06:00"
+   },
+   {
+    "segs": [
+     [
+      "MXP",
+      "SKG",
+      "2026-12-19T14:30",
+      "2026-12-19T17:40",
+      "W6 4301",
+      "Wizz Air"
+     ]
+    ],
+    "price": 60,
+    "link": "https://example.test/MXPSKG2026-12-19 14:30"
+   },
+   {
+    "segs": [
+     [
+      "LHR",
+      "MUC",
+      "2026-12-19T07:00",
+      "2026-12-19T10:00",
+      "LH 1",
+      "Lufthansa"
+     ],
+     [
+      "MUC",
+      "SKG",
+      "2026-12-19T12:00",
+      "2026-12-19T15:00",
+      "LH 2",
+      "Lufthansa"
+     ]
+    ],
+    "price": 210,
+    "link": "https://example.test/conn"
+   },
+   {
+    "segs": [
+     [
+      "STN",
+      "VIE",
+      "2026-12-19T19:40",
+      "2026-12-19T22:50",
+      "FR 730",
+      "Ryanair"
+     ]
+    ],
+    "price": 123,
+    "link": "https://example.test/STNVIE2026-12-19 19:40"
+   },
+   {
+    "segs": [
+     [
+      "VIE",
+      "SKG",
+      "2026-12-20T18:35",
+      "2026-12-20T21:25",
+      "FR 180",
+      "Ryanair"
+     ]
+    ],
+    "price": 119,
+    "link": "https://example.test/VIESKG2026-12-20 18:35"
+   },
+   {
+    "segs": [
+     [
+      "SKG",
+      "VIE",
+      "2027-01-08T10:00",
+      "2027-01-08T11:00",
+      "OS 802",
+      "Austrian"
+     ]
+    ],
+    "price": 70,
+    "link": "https://example.test/SKGVIE2027-01-08 10:00"
+   },
+   {
+    "segs": [
+     [
+      "VIE",
+      "LGW",
+      "2027-01-10T09:00",
+      "2027-01-10T10:30",
+      "U2 8462",
+      "easyJet"
+     ]
+    ],
+    "price": 30,
+    "link": "https://example.test/VIELGW2027-01-10 09:00"
+   },
+   {
+    "segs": [
+     [
+      "SKG",
+      "BGY",
+      "2027-01-09T11:30",
+      "2027-01-09T12:40",
+      "FR 412",
+      "Ryanair"
+     ]
+    ],
+    "price": 88,
+    "link": "https://example.test/SKGBGY2027-01-09 11:30"
+   },
+   {
+    "segs": [
+     [
+      "MXP",
+      "STN",
+      "2027-01-09T17:55",
+      "2027-01-09T19:00",
+      "FR 8317",
+      "Ryanair"
+     ]
+    ],
+    "price": 16,
+    "link": "https://example.test/MXPSTN2027-01-09 17:55"
+   },
+   {
+    "segs": [
+     [
+      "SKG",
+      "MUC",
+      "2027-01-09T21:30",
+      "2027-01-10T00:30",
+      "LH 1",
+      "Lufthansa"
+     ],
+     [
+      "MUC",
+      "LHR",
+      "2027-01-10T07:00",
+      "2027-01-10T08:00",
+      "LH 2",
+      "Lufthansa"
+     ]
+    ],
+    "price": 150,
+    "link": "https://example.test/conn"
+   }
+  ],
+  "places": {
+   "MLA": "Malta",
+   "Milan": "Milan",
+   "MUC": "Munich",
+   "VIE": "Vienna"
+  },
+  "groups": {
+   "Milan": "MXP/LIN/BGY"
+  },
+  "airports": {
+   "STN": "London Stansted",
+   "MLA": "Malta",
+   "SKG": "Thessaloniki",
+   "LGW": "London Gatwick",
+   "BGY": "Milan Bergamo",
+   "MXP": "Milan Malpensa",
+   "LHR": "London Heathrow",
+   "MUC": "Munich",
+   "VIE": "Vienna"
+  },
+  "warnings": [],
+  "requests": 0,
+  "cache_hits": 0
+ }
+}
