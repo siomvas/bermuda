@@ -3,6 +3,10 @@
 The GUI uses only the standard library (http.server and threads). Each search runs in a
 background thread. The page asks ``/api/job/<id>`` for the progress at intervals, and it
 receives the results as compact JSON.
+
+If a search in a different program (the CLI or the MCP server) has the search lock, the GUI does not
+start a search that must send requests to Google. ``/api/search`` then replies with HTTP 409 and the
+owner of the lock. See the module searchlock.
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .models import Itinerary, Option
 from .report import json_document, write_csv
+from .searchlock import SearchBusy, current_owner, set_program
 from .service import (
     InvalidSearch,
     Plan,
@@ -60,6 +65,8 @@ from .zones import DEFAULT_ZONE, Zone, ZoneData, ZoneError, builtin, caution, lo
 
 MAX_BODY = 64 * 1024
 KEEP_JOBS = 5
+PREVIOUS_SEARCH_WAIT = 45.0
+"""Seconds that a new search waits for the previous search of this program to stop. A request to Google stops after 30 s."""
 
 
 # --------------------------------------------------------------------------- progress
@@ -120,10 +127,12 @@ class Job:
     reporter: JobReporter = field(default_factory=JobReporter)
     state: str = "running"  # running, done, error or cancelled.
     error: str | None = None
+    busy: bool = False  # True if the search stopped because a different program has the search lock.
     outcome: SearchOutcome | None = None
     result: dict[str, Any] | None = None
     started: float = field(default_factory=time.time)
     finished: float | None = None
+    thread: threading.Thread | None = field(default=None, repr=False)
 
     def status(self) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -157,7 +166,10 @@ class App:
         return self.start_params(params_from_json(payload))
 
     def start_params(self, params: SearchParams) -> Job:
-        """Start the search in a background thread. The MCP server also uses this function."""
+        """Start the search in a background thread. The MCP server also uses this function.
+
+        Raise SearchBusy if a different program has the search lock, and the search must send requests to Google.
+        """
         params.cache_file = self.cache_file
         if params.total_cost:
             try:
@@ -165,16 +177,32 @@ class App:
             except CostError as exc:
                 raise InvalidSearch(str(exc)) from None
         plan = resolve(params)
+        self._check_lock(params, plan)
         with self._lock:
             for job in self.jobs.values():  # One search at a time: a new search replaces the old search.
                 if job.state == "running":
                     self._cancel(job)
+            # A cancelled search keeps the search lock until its threads stop. The new search waits for them.
+            previous = [j.thread for j in self.jobs.values() if j.thread is not None and j.thread.is_alive()]
             job = Job(id=uuid.uuid4().hex[:12], params=params, plan=plan, backend=self.backend_factory(params))
+            job.thread = threading.Thread(target=self._run, args=(job, previous), daemon=True)
             self.jobs[job.id] = job
             for old in list(self.jobs)[:-KEEP_JOBS]:
                 del self.jobs[old]
-        threading.Thread(target=self._run, args=(job,), daemon=True).start()
+        job.thread.start()
         return job
+
+    def _check_lock(self, params: SearchParams, plan: Plan) -> None:
+        """Raise SearchBusy if a different program has the search lock, and this search must send requests to Google.
+
+        A search that reads only the cache does not need the lock. The estimate tells if the cache has all pages.
+        """
+        owner = current_owner()
+        if owner is None or owner.this_process:
+            return
+        if estimate_search(params, self.backend_factory(params), plan=plan).requests_max == 0:
+            return
+        raise SearchBusy(owner)
 
     def estimate(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Return the estimate for a search: the requests, the pages in the cache and the time. Send no requests."""
@@ -214,8 +242,14 @@ class App:
             job.state = "cancelled"
             job.finished = time.time()
 
-    def _run(self, job: Job) -> None:
+    def _run(self, job: Job, previous: list[threading.Thread] | None = None) -> None:
         try:
+            if waits := [t for t in previous or [] if t.is_alive()]:
+                job.reporter.note("Bermuda waits for the previous search to stop.")
+                for thread in waits:
+                    thread.join(PREVIOUS_SEARCH_WAIT)
+            if job.state != "running":
+                return
             outcome = run_search(job.params, job.reporter, backend=job.backend, plan=job.plan)
             if job.state == "running":
                 job.outcome = outcome
@@ -225,6 +259,8 @@ class App:
             job.state = "cancelled"
         except (RateLimited, ConsentRequired) as exc:
             job.state, job.error = "error", str(exc)
+        except SearchBusy as exc:  # A different program took the lock after the check in start_params.
+            job.state, job.error, job.busy = "error", str(exc), True
         except Exception as exc:  # Show the error in the page. Do not stop without a message.
             traceback.print_exc()
             job.state, job.error = "error", f"An error occurred: {exc}"
@@ -627,6 +663,8 @@ class Handler(BaseHTTPRequestHandler):
                 job = self.app.start(payload)
             except InvalidSearch as exc:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except SearchBusy as exc:  # The page shows the error. The search does not start.
+                return self._json(HTTPStatus.CONFLICT, {"error": str(exc), "busy": True})
             return self._json(HTTPStatus.OK, {"job": job.id, "hubs": len(job.plan.hubs)})
         if path == "/api/costs":
             try:
@@ -672,6 +710,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    set_program("bermuda-gui")
     app = App(cache_file=args.cache_file, costs_file=args.costs)
     server = make_server(app, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"

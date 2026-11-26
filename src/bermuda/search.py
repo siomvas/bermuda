@@ -14,7 +14,7 @@ hubs that have flights.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -130,6 +130,9 @@ class LegFetcher:
     workers: int = 3
     reporter: Reporter = field(default_factory=NullReporter)
     warnings: list[str] = field(default_factory=list)
+    # The fetcher calls this function before each request to Google, but not for a page from the cache.
+    # run_search uses it to take the search lock (see the module searchlock).
+    before_request: Callable[[], None] | None = None
 
     def fetch(self, queries: list[Query], label: str) -> list[Itinerary]:
         """Run the queries and return each itinerary one time.
@@ -211,6 +214,8 @@ class LegFetcher:
             cached = self.cache.get(url)
             if cached is not None:
                 return cached
+        if self.before_request is not None:
+            self.before_request()
         page = self.backend.search(q.day, q.origins, q.destinations, max_stops=q.max_stops, connecting=q.connecting)
         if self.cache is not None:
             self.cache.put(url, page)

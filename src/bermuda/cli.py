@@ -19,6 +19,7 @@ from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .estimate import estimate_search
 from .google import ConsentRequired, RateLimited
 from .report import money, print_report, write_csv, write_json
+from .searchlock import SearchBusy, current_owner, set_program
 from .service import (
     InvalidSearch,
     SearchParams,
@@ -66,7 +67,16 @@ the old name for --zone any. --zone gulf uses large hubs in Istanbul and the Gul
 for example London to Bangkok. --exclude applies in all zones, after --via.
 --allow-dest-country also lets Bermuda use hubs in the country of the destination (for example,
 ATH for SKG).
+
+One search at a time: only one search on this computer can send requests to Google. bermuda,
+bermuda-gui and bermuda-mcp use the same lock file (search.lock in the cache directory). If a
+different search has the lock, bermuda does not wait: it shows that search and stops with exit
+code 75. Start the search again when the other search ends. A search that reads only the cache,
+and --plan, do not need the lock.
 """
+
+EXIT_BUSY = 75
+"""The exit code if a different search has the search lock (EX_TEMPFAIL: try again later)."""
 
 
 class RichReporter:
@@ -364,6 +374,7 @@ def _cost_line(costs: CostSettings, currency: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     console = Console()
+    set_program("bermuda")
 
     try:
         depart = parse_range(args.depart)
@@ -457,6 +468,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         console.print("Bermuda sent no requests to Google. To do the search, remove --plan.", highlight=False)
         return 0
+    # A search that reads only the cache does not need the search lock. run_search takes the lock at the
+    # first request to Google. This check only stops the search before the progress bars start.
+    if estimate.requests_max and (owner := current_owner()) is not None:
+        console.print(f"[red]{escape(str(SearchBusy(owner)))}[/]")
+        return EXIT_BUSY
 
     try:
         with RichReporter(console) as reporter:
@@ -466,6 +482,11 @@ def main(argv: list[str] | None = None) -> int:
     except (RateLimited, ConsentRequired) as exc:
         console.print(f"[red]{exc}[/]")
         return 3
+    except SearchBusy as exc:
+        console.print(
+            f"[red]{escape(str(exc))}[/] [yellow]The cache keeps the pages that Bermuda received before it stopped.[/]"
+        )
+        return EXIT_BUSY
     except KeyboardInterrupt:
         console.print(
             "[yellow]The search stopped. The cache keeps the pages that Bermuda received. Do the search again to continue.[/]"

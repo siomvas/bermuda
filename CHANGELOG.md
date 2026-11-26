@@ -20,6 +20,17 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
   the warnings tell you when a round trip uses different airports. With `total_cost`, each option
   has an `estimate`, and the warnings have the disclaimer.
 - `bermuda-mcp --costs FILE`: the cost file for `total_cost`.
+- **One search at a time on the computer.** The command line, the GUI and the MCP server use the
+  same lock file (`~/.cache/bermuda/search.lock`). Only the search that has the lock sends requests
+  to Google. Before this change, two programs could send requests at the same time, and a rate
+  limit was more probable. A search takes the lock before its first request to Google. A search
+  that reads only the cache, the estimate and `--plan` do not need the lock. If a program stops,
+  the operating system releases its lock. Thus a lock from a program that stopped does not block a search.
+  - If a different program has the lock, the message gives that program, its process ID and its start time.
+  - The command line does not wait: it stops with exit code 75.
+  - The GUI does not start the search. `/api/search` replies with HTTP 409.
+  - The MCP tool `start_search` tells the agent to wait 2 minutes and then to try again.
+    `get_search` has the new error code `busy`.
 
 ### Changed
 
@@ -27,6 +38,8 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
   round trip.
 - `find_airports` now tells the agent that a country code is also correct in `origin` and `destination`.
 - `any_hub` is now the old name for `zone: "any"`. It continues to work.
+- In the GUI and in the MCP server, a new search that replaces a running search now waits until
+  the old search stops (a maximum of 45 seconds). Then it starts.
 
 ## [2.0.0] - 2026-11-26
 

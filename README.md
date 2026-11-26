@@ -240,6 +240,9 @@ Other computers cannot connect to it.
   to Google, the number of pages in the cache and the time. The estimate changes when you change
   the form. It sends no requests to Google. See [Plan a search](#plan-a-search).
 - If the search is large (more than 400 requests), Bermuda asks you to confirm it before it starts.
+- If a different Bermuda program (the command line or the MCP server) sends requests to Google,
+  the GUI does not start the search. It shows which program has the lock. See
+  [One search at a time](#one-search-at-a-time).
 
 ### The results
 
@@ -388,6 +391,9 @@ The JSON file also contains `date_grid`, with the same prices as the grid:
 | `--cache-hours 6`, `--refresh` | The cache for the Google pages is in `~/.cache/bermuda/`. |
 | `--plan` | Show the estimate for the search (requests, pages in the cache and time), then stop. Bermuda sends no requests to Google. See [Plan a search](#plan-a-search). |
 
+If a different Bermuda search sends requests to Google, `bermuda` does not wait. It shows that
+search and stops with exit code 75. See [One search at a time](#one-search-at-a-time).
+
 Because of the cache, a new search with a different `--stay`, `--min-connection`, `--top`,
 `--max-price` or flight time shows the results immediately. If a search stops (for example,
 because Google limits the requests), the next search continues from that point.
@@ -420,6 +426,30 @@ from London to Thessaloniki. Out 15–22 Dec, back 7–15 Jan."
 
 For Claude Desktop, you install a bundle with a double-click. You do not use a terminal.
 For the instructions, see [docs/agents.md](docs/agents.md).
+
+## One search at a time
+
+Only one search on your computer can send requests to Google at a time. Two searches from the
+same network at the same time make a rate limit or a "Verifying…" bot check more probable.
+The command line (`bermuda`), the GUI (`bermuda-gui`) and the MCP server (`bermuda-mcp`) use
+the same lock file for this: `~/.cache/bermuda/search.lock` (or `$XDG_CACHE_HOME/bermuda/search.lock`).
+The lock file does not move with `--cache-file`.
+
+- A search takes the lock before its first request to Google. It releases the lock when its
+  requests end, also when it stops because of an error or Ctrl-C.
+- A search that reads only the cache does not need the lock. The estimate and `--plan` never take it.
+- If a different program has the lock, the new search does not start. The message gives that
+  program, its process ID and its start time, for example
+  `bermuda-gui (process 4242), started at 14:05`. Wait until that search ends, and then start
+  your search again.
+  - The command line stops with exit code 75. It does not wait.
+  - The GUI shows the message below the **Search** button.
+  - The MCP server tells the agent to wait 2 minutes, and then to try again.
+- The operating system keeps the lock, not the file. If a program stops (also after a crash),
+  the operating system releases its lock. Thus a lock from a program that stopped does not block
+  a search. You do not have to delete the file.
+- In the GUI and in the MCP server, a new search replaces the search that runs. The new search
+  waits some seconds until the old search stops and releases the lock.
 
 ## How Bermuda searches
 
@@ -601,7 +631,8 @@ For the rules for contributions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The modules in `src/bermuda/` are:
 
-- `service.py`: runs one full search. The CLI and the GUI use this module.
+- `service.py`: runs one full search. The CLI, the GUI and the MCP server use this module.
+- `searchlock.py`: the search lock. Only one search on the computer sends requests to Google at a time.
 - `gui.py` and `static/index.html`: the local web GUI. They use only the standard library and plain JavaScript.
 - `google.py`: encodes the queries, parses the pages and controls the rate of requests.
 - `search.py`: plans, groups and divides the queries.

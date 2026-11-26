@@ -84,6 +84,9 @@ libraries that Bermuda uses. Your computer must be connected to the internet.
 - **Claude says that Google limits the request rate:** wait 10 minutes. Then ask again. The cache keeps the
   pages that Bermuda received. Thus the next search continues from that point.
 - **Claude says that the search needed more requests than the limit:** ask for a shorter range of dates.
+- **Claude says that a different Bermuda search sends requests to Google:** the Bermuda GUI or the
+  `bermuda` command on this computer does a search. Only one search at a time can send requests.
+  Wait until that search ends. Then ask again. The message gives the program and its start time.
 
 ## Claude Code
 
@@ -234,6 +237,14 @@ The SDK does not support the tasks extension of MCP yet. Thus the agent asks `ge
 The server keeps the load on Google low:
 
 - Only one search runs at a time. The server refuses a second search until the first search stops.
+- Only one search on the computer sends requests to Google at a time. The server, the Bermuda GUI and
+  the `bermuda` command use the same lock file (`~/.cache/bermuda/search.lock`). If a different
+  program has the lock, `start_search` does not start the search. Its error gives the program, the
+  process ID and the start time, and it tells the agent to wait 2 minutes and then to call
+  `start_search` again. If the other program takes the lock after the search starts, the search stops
+  before its first request, and `get_search` gives the error code `busy`. A search that reads only
+  the cache does not need the lock, and `estimate_search` never takes it. For more, see
+  [One search at a time](../README.md#one-search-at-a-time).
 - Each search has a maximum number of requests to Google (default: 500). The agent can set a lower
   limit, but not a higher limit. A page from the cache is not a request.
 - After Google limits the request rate, the server refuses new searches for 10 minutes.

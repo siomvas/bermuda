@@ -10,6 +10,8 @@ The default transport is stdio. ``--http`` serves Streamable HTTP on 127.0.0.1, 
 Guardrails keep the load on Google low: one search at a time, a maximum number of requests for
 each search, a pause after Google limits the request rate, the default interval between
 requests, and the page cache. The agent cannot change the interval or ignore the cache.
+The search lock (see the module searchlock) also stops a search while the GUI or the CLI on this
+computer sends requests to Google.
 
 This module needs the MCP Python SDK (``pip install 'bermuda[mcp]'``). Do not name a module
 ``mcp.py``, because that name hides the SDK.
@@ -52,6 +54,7 @@ from .gui import App, Job
 from .models import Itinerary, Option, Segment
 from .places import countries, find_places, is_known
 from .report import at_hub, different_airports, extra_lines, money, short_day, total_text, value_of
+from .searchlock import SearchBusy, set_program
 from .service import (
     InvalidSearch,
     Plan,
@@ -73,6 +76,8 @@ HIGHEST_MAX_REQUESTS = 3000
 LOWEST_MAX_REQUESTS = 10
 RATE_LIMIT_PAUSE = timedelta(minutes=10)
 """After Google limits the request rate, Bermuda refuses new searches for this time."""
+BUSY_WAIT_MINUTES = 2
+"""If a different Bermuda program has the search lock, the agent waits this time before it tries again."""
 WAIT_DEFAULT = 20  # Seconds that get_search waits for the end of a search.
 WAIT_MAX = 50  # Many clients stop a tool call after 60 seconds.
 TOP_DEFAULT = 5
@@ -120,6 +125,9 @@ Search settings (use them only if the user asks, or if the trip needs them):
 
 Rules:
 - Only one search can run at a time. Each search has a maximum number of requests to Google.
+- Only one search on this computer can send requests to Google at a time. The Bermuda GUI and the bermuda
+  command also count. If start_search tells you that a different search sends requests, wait, and then
+  call start_search again.
 - If a tool tells you to wait, do not start a search before that time.
 - Each result has a next_step field. It tells you what to do next.
 """
@@ -172,6 +180,16 @@ def _error(message: str) -> CallToolResult:
 
 def _clock_time(seconds: float) -> str:
     return datetime.fromtimestamp(seconds).strftime("%H:%M")
+
+
+def busy_next_step() -> str:
+    """Return the next step for the model when a different Bermuda program has the search lock."""
+    return (
+        "Do not start the search again now. Tell the user that a different Bermuda search on this computer "
+        f"(for example, in the Bermuda GUI or in a terminal) sends requests to Google. Wait {BUSY_WAIT_MINUTES} "
+        "minutes, and then call start_search again with the same inputs. If the other search continues, wait again. "
+        "estimate_search does not need the lock. You can call it now."
+    )
 
 
 # --------------------------------------------------------------------------- guardrails
@@ -308,6 +326,8 @@ class Searches:
                 return self.app.start_params(params)
             except InvalidSearch as exc:
                 raise ToolProblem(f"{exc}. Correct the input, and then call start_search again.") from None
+            except SearchBusy as exc:
+                raise ToolProblem(f"Bermuda did not start the search. {exc}\n{busy_next_step()}") from None
 
     def estimate(self, params: SearchParams) -> tuple[Plan, Estimate]:
         """Return the plan and the estimate of a search. Send no requests to Google."""
@@ -571,7 +591,7 @@ class Step(BaseModel):
 
 
 class SearchError(BaseModel):
-    code: Literal["request_limit", "rate_limited", "consent_required", "failed"]
+    code: Literal["request_limit", "rate_limited", "consent_required", "busy", "failed"]
     message: str
 
 
@@ -914,6 +934,10 @@ def search_status(searches: Searches, job: Job, top: int = TOP_DEFAULT) -> Searc
         status = "failed"
         error = SearchError(code="consent_required", message=job.error or "Google sent its cookie-consent page.")
         next_step = "Tell the user this error message. Do not start the search again."
+    elif job.busy:
+        status = "failed"
+        error = SearchError(code="busy", message=job.error or "A different Bermuda search sends requests to Google.")
+        next_step = busy_next_step()
     else:
         status = "failed"
         error = SearchError(code="failed", message=job.error or "An error occurred.")
@@ -1604,6 +1628,7 @@ def main(argv: list[str] | None = None) -> int:
         costs_file=args.costs,
     )
     logging.getLogger("primp").setLevel(logging.WARNING)  # Do not write a log line for each request to Google.
+    set_program("bermuda-mcp")
     searches = Searches(settings)
     server = build_server(searches)
     try:

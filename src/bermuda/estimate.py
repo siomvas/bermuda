@@ -1,4 +1,5 @@
-"""Estimate the size of a search before it starts. The estimate sends no requests to Google.
+"""Estimate the size of a search before it starts. The estimate sends no requests to Google,
+and it does not take the search lock (see the module searchlock).
 
 Bermuda runs the search plan with a backend that only counts the requests, and with a cache that it
 does not change. The pages in the cache give real flights. Thus the estimate is exact when the cache
@@ -191,13 +192,13 @@ def estimate_search(
     try:
         low_cache = _ReadOnlyCache(real)
         low = _CountingBackend(url_backend, fill=False)
-        run_search(params, backend=low, plan=plan, cache=low_cache)
+        run_search(params, backend=low, plan=plan, cache=low_cache, lock=False)
         high = low
         if low.requests_made:
             # The time limits remove some flights before the second queries. Without them, the maximum is safe.
             loose = replace(params, out_leave_after=None, out_land_by=None, back_leave_after=None, back_land_by=None)
             high = _CountingBackend(url_backend, fill=True)
-            run_search(loose, backend=high, plan=plan, cache=_ReadOnlyCache(real))
+            run_search(loose, backend=high, plan=plan, cache=_ReadOnlyCache(real), lock=False)
     finally:
         if own:
             real.close()
