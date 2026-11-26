@@ -28,6 +28,10 @@ dependencies = [
     "rich>=13",
 ]
 
+[project.optional-dependencies]
+# The MCP server for AI agents (bermuda-mcp). The base install does not need it.
+mcp = ["mcp>=2.3,<3"]
+
 [project.urls]
 Homepage = "https://github.com/siomvas/bermuda"
 Issues = "https://github.com/siomvas/bermuda/issues"
@@ -36,9 +40,10 @@ Changelog = "https://github.com/siomvas/bermuda/blob/main/CHANGELOG.md"
 [project.scripts]
 bermuda = "bermuda.cli:main"
 bermuda-gui = "bermuda.gui:main"
+bermuda-mcp = "bermuda.mcp_server:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = ["pytest>=8", "ruff>=0.8", "mcp>=2.3,<3"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

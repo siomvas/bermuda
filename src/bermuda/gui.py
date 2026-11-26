@@ -122,7 +122,10 @@ class App:
         self._lock = threading.Lock()
 
     def start(self, payload: dict[str, Any]) -> Job:
-        params = params_from_json(payload)
+        return self.start_params(params_from_json(payload))
+
+    def start_params(self, params: SearchParams) -> Job:
+        """Start the search in a background thread. The MCP server also uses this function."""
         params.cache_file = self.cache_file
         plan = resolve(params)
         with self._lock:
