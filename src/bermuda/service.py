@@ -202,6 +202,17 @@ def time_limits(params: SearchParams) -> tuple[TimeLimits, TimeLimits]:
     )
 
 
+def search_rules(params: SearchParams) -> Rules:
+    """Return the rules that join the legs into options."""
+    return Rules(
+        stay_min=params.stay[0],
+        stay_max=params.stay[1],
+        min_connection=timedelta(minutes=params.min_connection),
+        airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
+        max_price=params.max_price,
+    )
+
+
 def make_backend(params: SearchParams) -> GoogleFlights:
     return GoogleFlights(
         currency=params.currency.upper(),
@@ -254,6 +265,10 @@ def run_search(
             times=out_times,
             **common,
         )
+        if plan.return_days and (partial := getattr(reporter, "partial", None)):
+            # Give the outbound options before the return search starts. The GUI shows them during the search.
+            early = build_options(outbound_result, plan.depart_days, search_rules(params), params.arrive_by, out_times)
+            partial("outbound", drop_airlines(early, airline_tokens(params.exclude_airlines)))
         inbound_result = (
             search_direction(
                 fetcher,
@@ -271,13 +286,7 @@ def run_search(
         if own_cache:
             cache.close()
 
-    rules = Rules(
-        stay_min=params.stay[0],
-        stay_max=params.stay[1],
-        min_connection=timedelta(minutes=params.min_connection),
-        airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
-        max_price=params.max_price,
-    )
+    rules = search_rules(params)
     outbound = build_options(outbound_result, plan.depart_days, rules, arrive_by=params.arrive_by, times=out_times)
     inbound = (
         build_options(inbound_result, plan.return_days, rules, arrive_by=params.back_by, times=back_times)

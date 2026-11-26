@@ -123,6 +123,10 @@ Other computers cannot connect to it.
 - The first search can take some minutes. The page shows the progress. Bermuda keeps the pages
   from Google in a cache for 6 hours. Thus a new search with different filters, stays or dates
   in the same range is immediate.
+- During a round-trip search, the page shows the outbound options when the outbound search ends.
+  The return search continues above them. The grid then shows the lowest outbound price for each
+  date. You can filter and sort the outbound options. At the end of the search, the page shows the
+  round trips, and it keeps your outbound filters. If the search stops, the outbound options stay.
 
 ### The date grid
 

@@ -51,6 +51,7 @@ class JobReporter:
         self._lock = threading.Lock()
         self.phases: list[dict[str, Any]] = []
         self.notes: list[str] = []
+        self.early: list[Option] | None = None  # The outbound options, before the return search ends.
         self._current: int | None = None
 
     def start(self, label: str, total: int) -> None:
@@ -75,6 +76,11 @@ class JobReporter:
     def note(self, message: str) -> None:
         with self._lock:
             self.notes.append(message)
+
+    def partial(self, direction: str, options: list[Option]) -> None:
+        if direction == "outbound":
+            with self._lock:
+                self.early = options
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -104,6 +110,8 @@ class Job:
             "state": self.state,
             "error": self.error,
             "elapsed": round((self.finished or time.time()) - self.started, 1),
+            # "outbound": the page can read the outbound options at /api/job/<id>/partial during the search.
+            "partial": "outbound" if self.reporter.early is not None else None,
             **self.reporter.snapshot(),
         }
         if self.state == "done":
@@ -158,6 +166,14 @@ class App:
     def cancel_all(self) -> None:
         for job in list(self.jobs.values()):
             self._cancel(job)
+
+    def partial(self, job: Job) -> dict[str, Any] | None:
+        """Return the outbound options of a search that continues, in the format of the result. "return" is None."""
+        early = job.reporter.early
+        if early is None:
+            return None
+        outcome = SearchOutcome(job.params, job.plan, early, None, [], getattr(job.backend, "requests_made", 0), 0)
+        return {**serialize(outcome), "partial": True}
 
     def _cancel(self, job: Job) -> None:
         if job.state == "running":
@@ -443,6 +459,13 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())
+            return None
+        if m := re.fullmatch(r"/api/job/([0-9a-f]+)/partial", path):
+            if job := self._job_or_404(m.group(1)):
+                partial = self.app.partial(job)
+                if partial is None:
+                    return self._json(HTTPStatus.CONFLICT, {"error": "The outbound options are not ready"})
+                self._json(HTTPStatus.OK, partial)
             return None
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)/trips\.(csv|json)", path):
             job = self._job_or_404(m.group(1))

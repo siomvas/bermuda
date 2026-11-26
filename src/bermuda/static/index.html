@@ -431,7 +431,9 @@ async function start(payload, est) {
     state.job = job;
     state.data = null;
     state.estimate = est;
+    state.partialAsked = false;
     setRunning(true);
+    results.innerHTML = "";
     renderProgress({ state: "running", phases: [], notes: [], elapsed: 0 });
     results.scrollIntoView({ behavior: "smooth", block: "start" });
     poll();
@@ -559,14 +561,33 @@ async function poll() {
   if (job !== state.job) return;  // A newer search replaced this search.
   if (status.state === "running") {
     renderProgress(status);
+    if (status.partial && !state.partialAsked) { state.partialAsked = true; loadPartial(job); }
     state.timer = setTimeout(poll, 700);
     return;
   }
   setRunning(false);
   updateEstimate();  // The cache has new pages now.
-  if (status.state === "done") { state.data = prepare(status.result); renderResults(); }
-  else if (status.state === "cancelled") renderError("The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point.");
-  else renderError(status.error || "The search failed");
+  if (status.state === "done") {
+    // Keep the filters that the user set on the outbound options during the search.
+    const keep = state.data?.partial ? { view: state.view.outbound, picks: state.picks } : null;
+    state.data = prepare(status.result);
+    if (keep) { state.picks = keep.picks; state.pools = {}; state.view.outbound = keep.view; }
+    return renderResults();
+  }
+  const message = status.state === "cancelled"
+    ? "The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point."
+    : status.error || "The search failed";
+  if (!state.data?.partial) return renderError(message);
+  $("#progress").innerHTML = `<div class="error">${esc(message)}</div>
+    <p class="sub">The outbound options below are complete. Bermuda has no return options for this search.</p>`;
+}
+// The outbound options arrive before the return search ends. The page shows them below the progress.
+async function loadPartial(job) {
+  let res;
+  try { res = await api(`/api/job/${job}/partial`); } catch (err) { return; }
+  if (job !== state.job || state.data) return;  // The search ended, or a new search started.
+  state.data = prepare(res);
+  renderResults();
 }
 
 function renderProgress(status) {
@@ -577,8 +598,14 @@ function renderProgress(status) {
   const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
   const est = state.estimate;
   const plan = est && est.requests_max ? `<p class="sub">Estimate before the search: ${esc(est.text)}</p>` : "";
-  results.innerHTML = `<div class="panel"><div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
-    ${plan}${phases || '<div class="sub">Starting…</div>'}${notes}</div>`;
+  const early = state.data?.partial ? `<p class="sub">The outbound options are ready below. The return search continues.</p>` : "";
+  let el = $("#progress");
+  if (!el) {
+    results.insertAdjacentHTML("afterbegin", `<div class="panel" id="progress"></div>`);
+    el = $("#progress");
+  }
+  el.innerHTML = `<div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
+    ${plan}${early}${phases || '<div class="sub">Starting…</div>'}${notes}`;
 }
 function renderError(message) {
   results.innerHTML = `<div class="panel"><div class="error">${esc(message)}</div></div>`;
@@ -778,18 +805,21 @@ function renderResults() {
   const d = state.data;
   const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
   if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"]);
+  if (d.partial) tabs.push(["return", "Return (search in progress)", true]);
   const grid = $("#grid .dg-wrap");  // Keep the scroll position of the grid and the focus in the grid.
   const scroll = grid ? [grid.scrollLeft, grid.scrollTop] : null;
   const focus = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
+  const progress = d.partial ? $("#progress") : null;  // During the search, the progress stays at the top.
   results.innerHTML = `
     <div class="panel summary" id="summary"></div>
     <div class="panel" id="grid"></div>
     <div class="panel" id="tabs-panel">
-      <div class="tabs" role="tablist">${tabs.map(([id, label]) =>
-        `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}</button>`).join("")}</div>
+      <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
+        `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>
       <div id="tab"></div>
     </div>
     <div class="foot" id="foot"></div>`;
+  if (progress) results.prepend(progress);
   results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
   renderSummary();
   renderGrid(scroll, focus);
@@ -812,7 +842,8 @@ function renderSummary() {
   const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
-    const label = sel ? `selected date · <a href="#" id="reset-pair">show the lowest price</a>` : "lowest price, one way";
+    const label = sel ? `selected date · <a href="#" id="reset-pair">show the lowest price</a>`
+      : d.partial ? "lowest outbound price · the return search continues" : "lowest price, one way";
     el.innerHTML = o ? `<div class="total">${money(o.p)}<span>${label}${filters}</span></div>${tripLine("Out", o)}`
                      : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
   } else {
@@ -956,7 +987,8 @@ function renderGrid(scroll, focusKey) {
   scroll = scroll || (wrap ? [wrap.scrollLeft, wrap.scrollTop] : null);
   if (focusKey === undefined) focusKey = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
   const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
-  const what = oneWay ? "Lowest price for each date" : "Lowest round-trip price for each pair of dates";
+  const what = d.partial ? "Lowest outbound price for each date. The round trips come at the end of the search"
+    : oneWay ? "Lowest price for each date" : "Lowest round-trip price for each pair of dates";
   const from = d.query.from.length > 1 ? "home" : d.query.from[0], to = d.query.to.join("/");
   const head = `<div class="dg-head"><h2>Prices by date<span>${what}, in ${esc(d.currency)}</span></h2>
     <button type="button" id="grid-toggle" aria-expanded="${!hidden}" aria-controls="grid-body">${hidden ? "Show the grid" : "Hide the grid"}</button></div>`;
@@ -1096,6 +1128,10 @@ function tipHtml(grid, out, back) {
 
 function renderFoot() {
   const d = state.data;
+  if (d.partial) {
+    $("#foot").innerHTML = `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
+    return;
+  }
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
     <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache · ${d.query.hubs.length} possible hubs

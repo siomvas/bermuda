@@ -79,6 +79,11 @@ def day_range(first: date, last: date) -> list[date]:
 
 
 class Reporter(Protocol):
+    """The progress of a search. A reporter can also have ``partial(direction, options)``.
+
+    Then ``run_search`` gives it the outbound options before the return search starts.
+    """
+
     def start(self, label: str, total: int) -> None: ...
     def advance(self, n: int = 1) -> None: ...
     def add_total(self, n: int) -> None: ...
