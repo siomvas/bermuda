@@ -55,7 +55,6 @@ main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 0 32px; 
   #form { flex: 1; min-height: 0; overflow-y: auto; }
 }
 @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 0; } main > #results { padding-left: 16px; padding-right: 16px; } }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
 details .field { margin-bottom: 12px; }
 fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
 legend, .label { font: 600 14px/1.3 var(--face-text); color: var(--ink); margin-bottom: 8px; padding: 0; }
@@ -111,15 +110,34 @@ button:disabled { opacity: .55; cursor: default; }
 #form-error { margin-top: 10px; padding: 4px 0 4px 12px; border-left: 4px solid var(--bad); }
 #estimate { margin: 8px 0 0; min-height: 1.45em; font-size: 12.5px; color: var(--muted); }
 #estimate.large { color: var(--warn); font-weight: 600; }
+/* The dialog for a large search: the only frame in the results, because the search waits for an answer. */
+.confirm { max-width: 75ch; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 4px; }
 .confirm h2 { font-size: 16px; margin: 0 0 8px; }
 .confirm p { margin: 0 0 10px; }
+.confirm .buttons .primary { flex: 0 1 auto; }
 /* Warnings: words with an amber bar. The bar is not the only mark: the text says what the problem is. */
 .notice { margin-top: 8px; padding: 4px 0 4px 12px; border-left: 4px solid var(--warn-bar); color: var(--ink); }
 #results { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 0 40px; }
-.empty { color: var(--muted); text-align: center; padding: 48px 16px; }
-.phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 70px; gap: 10px; align-items: center; margin: 4px 0; }
+.empty { color: var(--muted); text-align: center; padding: 32px 16px; }
+#results > :first-child { border-top: 0; padding-top: 0; }
+.intro { max-width: 60ch; margin: 0; font-size: 16px; color: var(--muted); }
+.intro b { color: var(--ink); }
+/* Errors: words with a red bar. */
+.alert { max-width: 75ch; padding: 6px 0 6px 14px; border-left: 4px solid var(--bad); color: var(--bad); }
+/* Progress: the bars show the pages done of the total. No spinner, because the progress is known. */
+.progress-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.progress h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.progress .time { font: 15px/1.2 var(--face-data); font-variant-numeric: tabular-nums; color: var(--muted); }
+.overall { margin: 10px 0 16px; }
+.progress + .summary { border-top: 1px solid var(--rule); padding-top: 20px; }
+.overall progress { height: 10px; margin-bottom: 4px; }
+.progress > p { margin: 0 0 10px; }
+.phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 80px; gap: 12px; align-items: center; margin: 6px 0; }
 .phase span:last-child { text-align: right; color: var(--muted); font-family: var(--face-data); font-variant-numeric: tabular-nums; }
-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 2px; background: var(--rule); appearance: none; overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--rule); }
+progress::-webkit-progress-value { background: var(--link); }
+progress::-moz-progress-bar { background: var(--link); }
 /* The route: the answer of the search, as a traveller reads it. The codes in order and large, the times under
    the codes, the stay at the hub, and the price of each direction. One ticket: the line goes on through the hub.
    Two tickets: the line breaks at the hub. In a narrow column, the route is a vertical timeline. */
@@ -312,11 +330,12 @@ table.dg td[aria-selected=true] { outline: 3px solid var(--ink); outline-offset:
   border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 360px; }
 .dg-tip b.p { font: 700 15px/1.2 var(--face-data); }
 .dg-tip .jaw { margin-top: 6px; }
-.foot { color: var(--muted); font-size: 12.5px; }
+.foot { max-width: 100ch; color: var(--muted); font-size: 12.5px; }
+.foot p { margin: 0 0 8px; }
+.foot .notice { color: var(--ink); font-size: 14px; margin: 0 0 10px; }
 #route-info { display: block; margin-top: 4px; }
 .jaw b { color: var(--warn); }
 .grid td.cell .sub { display: block; font-weight: 400; }
-.foot a { color: var(--accent); }
 /* Estimated total cost: the editor in the form, and the columns in the results. */
 #cost-box .notice { margin: 0 0 10px; font-size: 12.5px; }
 .cost-rows { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
@@ -517,10 +536,10 @@ td.est b { color: var(--ink); }
  </div>
 
   <section id="results" aria-live="polite">
-    <div class="panel empty" id="intro">
+    <p class="intro" id="intro">
       Set your dates and push <b>Search</b>. The first full search for Christmas takes some minutes.
       A new search with different filters or stays is immediate, because Bermuda keeps the pages in a cache for 6 hours.
-    </div>
+    </p>
   </section>
 </main>
 <form id="cost-form" hidden></form>
@@ -656,7 +675,7 @@ async function start(payload, est) {
 }
 function renderConfirm(est, payload) {  // Above the old results. "Change the search" removes only this panel.
   $("#confirm")?.remove();
-  results.insertAdjacentHTML("afterbegin", `<div class="panel confirm" id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  results.insertAdjacentHTML("afterbegin", `<div class="confirm" id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title">This is a large search</h2>
     <p id="confirm-text">${esc(est.text)}</p>
     <p class="sub">The search reads ${est.hubs} possible hubs. If Bermuda sends many requests, Google can refuse more requests from your network for some time.
@@ -951,7 +970,9 @@ async function poll() {
     ? "The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point."
     : status.error || "The search failed";
   if (!state.data?.partial) return renderError(message);
-  $("#progress").innerHTML = `<div class="error">${esc(message)}</div>
+  state.data.stopped = true;  // The outbound options stay. The texts say that the return search stopped.
+  renderResults();
+  $("#progress").innerHTML = `<div class="alert">${esc(message)}</div>
     <p class="sub">The outbound options below are complete. Bermuda has no return options for this search.</p>`;
 }
 // The outbound options arrive before the return search ends. The page shows them below the progress.
@@ -963,25 +984,32 @@ async function loadPartial(job) {
   renderResults();
 }
 
+const elapsed = sec => sec < 60 ? `${Math.round(sec)} s` : `${Math.floor(sec / 60)} min ${String(Math.round(sec % 60)).padStart(2, "0")} s`;
 function renderProgress(status) {
-  const phases = status.phases.map(p => `
-    <div class="phase"><span>${esc(p.label).replace(/ -&gt; /g, " → ")}</span>
-      <progress max="${p.total || 1}" value="${p.done}"></progress>
-      <span>${p.done}/${p.total}</span></div>`).join("");
+  const phases = status.phases.map(p => {
+    const label = esc(p.label).replace(/ -&gt; /g, " → ");
+    return `<div class="phase"><span>${label.charAt(0).toUpperCase()}${label.slice(1)}</span>
+      <progress max="${p.total || 1}" value="${p.done}" aria-label="${label}"></progress>
+      <span>${p.done}/${p.total}</span></div>`;
+  }).join("");
   const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
-  const est = state.estimate;
-  const plan = est && est.requests_max ? `<p class="sub">Estimate before the search: ${esc(est.text)}</p>` : "";
-  const early = state.data?.partial ? `<p class="sub">The outbound options are ready below. The return search continues.</p>` : "";
+  // All phases: the pages done, of the pages in the estimate before the search (requests and cache).
+  const est = state.estimate, done = status.phases.reduce((n, p) => n + p.done, 0);
+  const lo = est ? est.requests_min + est.cached : 0, hi = est ? est.requests_max + est.cached : 0;
+  const of = hi && done <= hi ? ` of about ${lo === hi ? hi : `${lo} to ${hi}`}` : "";
+  const overall = status.phases.length ? `<div class="overall"><progress max="${Math.max(hi, done, 1)}" value="${done}" aria-label="All pages"></progress>
+    <span class="sub">${done.toLocaleString()} pages${of}</span></div>` : "";
+  const early = state.data?.partial ? `<p>The outbound options are ready below. The return search continues.</p>` : "";
   let el = $("#progress");
   if (!el) {
-    results.insertAdjacentHTML("afterbegin", `<div class="panel" id="progress"></div>`);
+    results.insertAdjacentHTML("afterbegin", `<div class="block progress" id="progress"></div>`);
     el = $("#progress");
   }
-  el.innerHTML = `<div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
-    ${plan}${early}${phases || '<div class="sub">Starting…</div>'}${notes}`;
+  el.innerHTML = `<div class="progress-head"><h2>Search in progress</h2><span class="time">${elapsed(status.elapsed)}</span></div>
+    ${overall}${early}${phases || '<p class="sub">Starting…</p>'}${notes}`;
 }
 function renderError(message) {
-  results.innerHTML = `<div class="panel"><div class="error">${esc(message)}</div></div>`;
+  results.innerHTML = `<div class="alert">${esc(message)}</div>`;
 }
 
 // ------------------------------------------------------------------ data
@@ -1230,7 +1258,7 @@ function renderResults() {
   const d = state.data;
   const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
   if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"]);
-  if (d.partial) tabs.push(["return", "Return (search in progress)", true]);
+  if (d.partial) tabs.push(["return", d.stopped ? "Return (search stopped)" : "Return (search in progress)", true]);
   const grid = $("#grid .dg-wrap");  // Keep the scroll position of the grid and the focus in the grid.
   const scroll = grid ? [grid.scrollLeft, grid.scrollTop] : null;
   const focus = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
@@ -1298,7 +1326,7 @@ function renderSummary() {
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
     const label = sel ? `Selected date. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>`
-      : d.partial ? `${what} for the outbound trip. The return search continues.` : `${what}, one way`;
+      : d.partial ? `${what} for the outbound trip. The return search ${d.stopped ? "stopped" : "continues"}.` : `${what}, one way`;
     el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o)
                      : `<p class="none-found">Bermuda found no options. ${hint}</p>${filters}`;
   } else {
@@ -1472,7 +1500,7 @@ function renderGrid(scroll, focusKey) {
   if (focusKey === undefined) focusKey = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
   const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
   const noun = d.tc ? "estimated total" : "price";  // With total cost, the cells show the estimated totals ("v").
-  const what = d.partial ? `Lowest outbound ${noun} for each date. The round trips come at the end of the search`
+  const what = d.partial ? `Lowest outbound ${noun} for each date${d.stopped ? "" : ". The round trips come at the end of the search"}`
     : oneWay ? `Lowest ${noun} for each date` : `Lowest round-trip ${noun} for each pair of dates`;
   const from = d.query.from.length > 1 ? "home" : d.query.from[0], to = d.query.to.join("/");
   const head = `<div class="dg-head"><h2>Prices by date<span>${what}, in ${esc(d.currency)}</span></h2>
@@ -1616,16 +1644,17 @@ function tipHtml(grid, out, back) {
 function renderFoot() {
   const d = state.data;
   if (d.partial) {
-    $("#foot").innerHTML = `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
+    $("#foot").innerHTML = d.stopped ? `<p>The return search stopped. Bermuda has no round trips for this search.</p>`
+      : `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
     return;
   }
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
-    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache ·
-    ${d.query.to.length > 1 ? `${d.query.to.length} destination airports · ` : ""}${d.query.hubs.length} possible hubs
-    in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
-    minimum connection ${d.query.min_connection} minutes ·
-    Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
+    <p>Download all options: <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a>.</p>
+    <p>${d.requests} Google Flights requests and ${d.cache_hits} pages from the cache.
+    ${d.query.to.length > 1 ? `${d.query.to.length} destination airports. ` : ""}${d.query.hubs.length} possible hubs
+    in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}).
+    Minimum connection: ${d.query.min_connection} minutes.</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
     Each flight number opens the website of the airline that sells the ticket, in a new tab. For some airlines, Bermuda cannot fill in the search: the link opens the booking page of the airline.
@@ -1646,7 +1675,7 @@ function costFoot(d) {  // The cost values of this search, and the disclaimer.
 function fit(el) {  // Keep a popup in its panel and in the window. Move it to the side, or above, if there is no space below.
   el.classList.remove("up");
   el.style.left = "";  // CSS left: 0, below the anchor. (A transform makes the scroll area of the page wider.)
-  const panel = el.closest(".panel, #form, #results"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  const panel = el.closest("#form, #results"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   let box = { left: 0, right: vw, top: 0, bottom: vh };
   if (panel) {  // The inner area of the panel, without its border and scroll bar.
     const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
