@@ -40,6 +40,8 @@
    Its figures are tabular. Avenir Next (macOS) or Segoe UI (Windows) for words, also for city names, because
    B612 has no letters such as ń or ł. Sizes: 12, 14, 16, 21 and 36 px, and 32 to 48 px for the route codes. */
 body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--face-text); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
 /* Layout. Wide windows: the desk (the form) on the left stays in view, and the results scroll. The Search
    button, the estimate and the form errors are at the bottom of the desk, and they also stay in view. */
 main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 0 32px; padding: 0 24px 0 0; }
@@ -52,7 +54,7 @@ main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 0 32px; 
   .desk { position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
   #form { flex: 1; min-height: 0; overflow-y: auto; }
 }
-@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 0; } #results { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 0; } main > #results { padding-left: 16px; padding-right: 16px; } }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
 details .field { margin-bottom: 12px; }
 fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
@@ -118,11 +120,64 @@ button:disabled { opacity: .55; cursor: default; }
 .phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 70px; gap: 10px; align-items: center; margin: 4px 0; }
 .phase span:last-child { text-align: right; color: var(--muted); font-family: var(--face-data); font-variant-numeric: tabular-nums; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
-.summary .total { font: 700 28px/1.2 var(--face-data); color: var(--ink); }
-.summary .total span { font: 400 14px/1.45 var(--face-text); color: var(--muted); margin-left: 6px; }
-.trip { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
-.trip b { color: var(--muted); }
-.trip .p { font-weight: 600; }
+/* The route: the answer of the search, as a traveller reads it. The codes in order and large, the times under
+   the codes, the stay at the hub, and the price of each direction. One ticket: the line goes on through the hub.
+   Two tickets: the line breaks at the hub. In a narrow column, the route is a vertical timeline. */
+.summary { container: summary / inline-size; }
+.total { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.plate { font: 700 36px/1 var(--face-data); font-variant-numeric: tabular-nums; background: var(--signal);
+  color: var(--on-signal); padding: 6px 10px 4px; border-radius: 3px; }
+.total .what { font-size: 16px; }
+.filtered, .none-found { margin: 8px 0 0; color: var(--muted); }
+.dir { --code: clamp(24px, 4.4cqi, 44px); display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: 20px;
+  padding: 16px 0 18px; border-top: 1px solid var(--rule); }
+.total + .dir, .filtered + .dir, .none-found + .dir { margin-top: 16px; }
+.dir-label { font-size: 16px; font-weight: 600; padding-top: calc(22px + var(--code) / 2 - .6em); }
+.dir-price { font: 700 21px/1 var(--face-data); font-variant-numeric: tabular-nums; text-align: right;
+  padding-top: calc(22px + var(--code) / 2 - .5em); }
+.dir-price .sub { font: 400 12.5px/1.4 var(--face-text); margin-top: 4px; }
+.dir > .none { grid-column: 2 / -1; margin: 0; padding-top: 2px; }
+.route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; min-width: 0; }
+.leg { display: grid; grid-template-columns: auto minmax(16px, 1fr) auto; column-gap: 10px; align-items: center; min-width: 0;
+  grid-template-areas: "date date date" "c1 ln c2" "t1 . t2" "fl fl fl"; }
+.leg .date { grid-area: date; height: 22px; color: var(--muted); white-space: nowrap; }
+.leg .c1 { grid-area: c1; } .leg .c2 { grid-area: c2; } .leg .ln { grid-area: ln; }
+.leg .t1 { grid-area: t1; } .leg .t2 { grid-area: t2; justify-self: end; }
+.code { font: 700 var(--code)/1 var(--face-data); letter-spacing: .01em; }
+.ln { height: 4px; border-radius: 2px; background: var(--ink); }
+.time { margin-top: 6px; font: 15px/1.3 var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leg .flight { grid-area: fl; display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.leg .flight .fl { font-family: var(--face-data); }
+.stay { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 0; text-align: center; min-width: 0; }
+.stay .what { display: flex; align-items: center; gap: 10px; height: var(--code); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.stay .note { max-width: 24ch; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.one .stay { padding-left: 10px; padding-right: 10px; }
+.one .stay .what::before, .one .stay .what::after { content: ""; width: 24px; height: 4px; border-radius: 2px; background: var(--ink); }
+.summary > .notice { margin-top: 14px; max-width: 75ch; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container summary (max-width: 760px) {  /* "Out" and the price above the route. Thus the route has the full width. */
+  .dir { --code: clamp(24px, 5cqi, 36px); grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label price" "route route"; }
+  .dir-label { grid-area: label; padding-top: 0; }
+  .dir-price { grid-area: price; padding-top: 0; }
+  .dir > .none { grid-column: 1 / -1; }
+  .route { grid-area: route; margin-top: 4px; }
+}
+@container summary (max-width: 520px) {
+  .dir { --code: 22px; }
+  .route { grid-template-columns: minmax(0, 1fr); margin-top: 6px; }
+  .leg { grid-template-columns: 4px auto minmax(0, 1fr); grid-template-areas: "date date date" "ln c1 t1" "ln c2 t2" "ln fl fl";
+    column-gap: 12px; row-gap: 4px; }
+  .leg .ln { width: 4px; height: auto; align-self: stretch; }
+  .leg .date:empty { display: none; }  /* One ticket on one day: the line goes on without a gap. */
+  .leg:has(> .date:empty) { margin-top: -4px; }
+  .leg .t2 { justify-self: start; }
+  .time { margin-top: 0; }
+  .stay { align-items: flex-start; padding: 8px 0 10px 16px; text-align: left; }
+  .stay .what { height: auto; white-space: normal; }
+  .stay .note { max-width: none; margin-top: 2px; }
+  .one .stay { padding-left: 12px; border-left: 4px solid var(--ink); }
+  .one .stay .what::before, .one .stay .what::after { display: none; }
+}
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 12px; flex-wrap: wrap; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
 .tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
@@ -243,8 +298,7 @@ table.dg td[aria-selected=true] { outline: 3px solid var(--text); outline-offset
 .dg-tip b.p { font-size: 15px; }
 .foot { color: var(--muted); font-size: 12.5px; }
 #route-info { display: block; margin-top: 4px; }
-.jaw { color: var(--warn); }
-.summary .jaw { padding: 8px 0 0; border-top: 1px solid var(--border); }
+.jaw b { color: var(--warn); }
 .grid td.cell .sub { display: block; font-weight: 400; }
 .foot a { color: var(--accent); }
 /* Estimated total cost: the editor in the form, and the columns in the results. */
@@ -963,7 +1017,9 @@ function airportNotes(pair) {  // Show clearly when the return uses a different 
   if (fromAirport(pair.out) !== toAirport(pair.ret)) {
     notes.push(`you leave from ${esc(airportLabel(fromAirport(pair.out)))}, and the return lands at ${esc(airportLabel(toAirport(pair.ret)))}.`);
   }
-  return notes.length ? `<div class="jaw"><b>Different airports:</b> ${notes.join(" Also, ")}</div>` : "";
+  if (!notes.length) return "";
+  const text = notes.join(" Also, ");
+  return `<div class="notice jaw"><b>Different airports.</b> ${text[0].toUpperCase()}${text.slice(1)}</div>`;
 }
 
 // ------------------------------------------------------------------ date grid data
@@ -1164,7 +1220,7 @@ function renderResults() {
   const focus = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
   const progress = d.partial ? $("#progress") : null;  // During the search, the progress stays at the top.
   results.innerHTML = `
-    <div class="panel summary" id="summary"></div>
+    <div class="summary" id="summary"></div>
     <div class="panel" id="grid"></div>
     <div class="panel" id="tabs-panel">
       <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
@@ -1190,38 +1246,53 @@ function extraLines(o) {  // The extra costs that are not 0, for example "+£60 
   return lines;
 }
 const estTotal = o => money(o.e) + (o.q.length ? "?" : "");  // "?": some bag fees are not known.
-function tripLine(label, o) {
-  if (!o) return `<div class="trip"><b>${label}</b><span class="sub">No options with these settings</span><span></span></div>`;
-  const s = o.segs, legOf = k => o.legs[o.t === 1 ? 0 : k];
-  const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
-  const seg = (x, k) => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${flightLink(x, legOf(k))}</span>`;
-  const gf = o.t === 1 ? googleLink(o.legs[0])
-    : [googleLink(o.legs[0], "Google Flights 1"), googleLink(o.legs[1], "2")].filter(Boolean).join(" · ");
-  return `<div class="trip"><b>${label}</b><span>${seg(s[0], 0)} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1], 1)}
-    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}${gf ? ` · ${gf}` : ""}</span></span>${state.data.tc
-      ? `<span class="p">${estTotal(o)}<div class="sub">fare ${money(o.p)}</div></span>` : `<span class="p">${money(o.p)}</span>`}</div>`;
+const stayText = o => o.s === 0 ? `${hm(o.m)} in ${esc(place(o.hc))}` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
+function legRoute(seg, leg, showDate, google) {  // One flight: the two codes with the line, the times and the flight number.
+  const plus = sameDay(seg[2], seg[3]) ? "" : `<sup title="The next day">+1</sup>`;
+  const gf = google ? googleLink(leg) : "";
+  return `<div class="leg"><div class="date">${showDate ? fmtDay(seg[2]) : ""}</div>
+    <span class="code c1" title="${esc(airportName(seg[0]))}">${esc(seg[0])}</span>
+    <span class="time t1"><span class="sr">leaves at </span>${fmtTime(seg[2])}</span>
+    <span class="ln" aria-hidden="true"></span>
+    <span class="code c2" title="${esc(airportName(seg[1]))}"><span class="sr">to </span>${esc(seg[1])}</span>
+    <span class="time t2"><span class="sr">lands at </span>${fmtTime(seg[3])}${plus}</span>
+    <div class="flight">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${gf}</div></div>`;
+}
+function routeBlock(label, o) {  // One direction: two flights and the stay at the hub between them.
+  if (!o) return `<div class="dir"><div class="dir-label">${label}</div><p class="sub none">No options with these settings</p></div>`;
+  const [a, b] = o.segs, one = o.t === 1;
+  const change = o.h.includes("/") ? ` You change airport: ${esc(o.h.replace("/", " to "))}.` : "";
+  const note = one ? `One ticket.${change}` : `Two tickets. In ${esc(place(o.hc))}, you collect your bags and check in again.${change}`;
+  const price = state.data.tc ? `${estTotal(o)}<div class="sub">fare ${money(o.p)}</div>` : money(o.p);
+  return `<div class="dir${one ? " one" : ""}"><div class="dir-label">${label}</div>
+    <div class="route">${legRoute(a, o.legs[0], true, !one)}
+      <div class="stay"><div class="what">${stayText(o)}</div><div class="note">${note}</div></div>
+      ${legRoute(b, o.legs[one ? 0 : 1], !sameDay(a[2], b[2]), true)}</div>
+    <div class="dir-price">${price}</div></div>`;
 }
 function renderSummary() {
   const d = state.data, el = $("#summary"), out = pool("outbound");
   const active = activePickers();
-  const filters = active.length ? ` · filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))} · <a href="#" id="clear-picks">clear</a>` : "";
+  const filters = active.length ? `<p class="filtered">Filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))}.
+    <a href="#" id="clear-picks">Clear the filters</a></p>` : "";
   const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
-  const what = d.tc ? "lowest estimated total" : "lowest price";
+  const what = d.tc ? "Lowest estimated total" : "Lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
+  const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
-    const label = sel ? `selected date · <a href="#" id="reset-pair">show the ${what}</a>`
-      : d.partial ? `${what} outbound · the return search continues` : `${what}, one way`;
-    el.innerHTML = o ? `<div class="total">${money(o.v)}${mark(o)}<span>${label}${filters}</span></div>${tripLine("Out", o)}`
-                     : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
+    const label = sel ? `Selected date. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>`
+      : d.partial ? `${what} for the outbound trip. The return search continues.` : `${what}, one way`;
+    el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o)
+                     : `<p class="none-found">Bermuda found no options. ${hint}</p>${filters}`;
   } else {
     const ret = pool("return");
     const grid = dateGrid(), sel = selected(grid);
     const pair = sel || grid.best;
-    const label = sel ? `selected dates · <a href="#" id="reset-pair">show the ${what}</a>` : `${what} for a round trip`;
+    const label = sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
-      ? `<div class="total">${money(pair.price)}${mark(pair.out, pair.ret)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
-      : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
+      ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + airportNotes(pair)
+      : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
