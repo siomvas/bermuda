@@ -315,9 +315,10 @@ tr.clickable:hover td { background: var(--desk); }
 .dg-wrap { overflow: auto; max-height: min(75vh, 720px); max-width: 100%; }
 table.dg { border-collapse: separate; border-spacing: 2px; width: auto; }
 table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-align: middle; }
+table.dg th { box-shadow: none; font-size: inherit; font-weight: 400; color: inherit; }  /* Not the header style of the tables. */
 table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); text-align: center; font-weight: 400; padding: 2px 0 4px; }
 table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--paper); text-align: left; padding-right: 6px; }
-table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
+table.dg thead th.corner { left: 0; z-index: 4; text-align: left; color: var(--muted); font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
 .dg-day { min-height: 24px; border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
 .dg-day small { display: block; color: var(--muted); font-size: 11px; }
 .dg-day.we small { color: var(--ink); font-weight: 600; }
