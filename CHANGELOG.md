@@ -20,6 +20,8 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
   the warnings tell you when a round trip uses different airports. With `total_cost`, each option
   has an `estimate`, and the warnings have the disclaimer.
 - `bermuda-mcp --costs FILE`: the cost file for `total_cost`.
+- `scripts/dev_gui.py`: a dev server for work on the GUI. It uses fake flights and sends no
+  requests to Google.
 - **One search at a time on the computer.** The command line, the GUI and the MCP server use the
   same lock file (`~/.cache/bermuda/search.lock`). Only the search that has the lock sends requests
   to Google. Before this change, two programs could send requests at the same time, and a rate
@@ -34,6 +36,22 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A new look for the GUI**, from the signs at airports: ink on signal yellow in the light theme,
+  and yellow on anthracite in the dark theme. The page contains the font B612 for codes, times and
+  prices. It still loads no file from the internet.
+  - The lowest round trip is a route: the airport codes, the times, the stay at the hub and the
+    price of each direction. One ticket has one line through the hub. Two tickets have a break in
+    the line, with a note that you collect your bags and check in again. In a narrow window, the
+    route is a vertical timeline. When a search ends, the lines draw in about half a second
+    (not with reduced motion).
+  - The form is on the left. The **Search** button, the estimate and the form errors stay in view.
+  - **Cancel** is now **Stop the search**.
+  - **More options** and **Estimated total cost** show **2 changed** or **On** when some of their
+    settings are not the defaults.
+  - Each filter that is not **All** has a yellow mark. The tables have a sticky header in their own
+    scroll box.
+  - The progress shows the pages done of the estimate, and the time.
+  - Labels use sentence case, and prices are no longer green. The results have no boxes.
 - **Links to the airlines.** In the GUI, each flight number now opens the website of the airline
   that sells the ticket, not Google Flights. The link opens in a new tab, thus the results stay on
   the page. For Ryanair, Wizz Air, British Airways, KLM, Air France, Norwegian, Eurowings and
@@ -50,6 +68,14 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 - `any_hub` is now the old name for `zone: "any"`. It continues to work.
 - In the GUI and in the MCP server, a new search that replaces a running search now waits until
   the old search stops (a maximum of 45 seconds). Then it starts.
+
+### Fixed
+
+- In the GUI, a message from the search lock (a different program searches) was below the end of
+  the form, at 1440 × 900 out of view. Now it is next to the **Search** button.
+- When the return search stopped with an error, the GUI still said that the return search continues.
+- In the date grid of the GUI, the text in each colour step now has a contrast of 4.5:1 or more in
+  the two themes. Before, two steps had less.
 
 ## [2.0.0] - 2026-11-26
 

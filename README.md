@@ -202,7 +202,9 @@ python3 -m venv .venv
 3. To stop the GUI, push Ctrl-C in the terminal.
 
 The GUI is a small local web page. It uses only the Python standard library.
-Other computers cannot connect to it.
+Other computers cannot connect to it. The page loads no file from the internet. It contains the font
+B612 (the font of the Airbus cockpit screens, SIL Open Font License 1.1) for codes, times and prices.
+The page has a light theme and a dark theme. It uses the theme of your system.
 
 ![The Bermuda GUI](docs/gui.png)
 
@@ -236,6 +238,10 @@ Other computers cannot connect to it.
   and the editor for your cost values. **Save the costs** writes the values to the cost file.
   **Add the airlines in the results** adds a row for each airline of the last search.
   See [Estimated total cost](#estimated-total-cost).
+- The **Search** button, the estimate and the form errors stay at the bottom of the form. Thus
+  you can always see them. During a search, **Stop the search** stops it.
+- When **More options** or **Estimated total cost** is closed, its title shows if some of its
+  settings are not the defaults, for example **2 changed** or **On**.
 - Below the **Search** button, Bermuda shows an estimate for the search: the number of requests
   to Google, the number of pages in the cache and the time. The estimate changes when you change
   the form. It sends no requests to Google. See [Plan a search](#plan-a-search).
@@ -246,6 +252,13 @@ Other computers cannot connect to it.
 
 ### The results
 
+- **The trip at the top** shows the lowest round trip as a route: the airport codes in order, the
+  times below the codes, the flight numbers, the stay at the hub and the price of each direction.
+  - One ticket has one line through the hub.
+  - Two tickets have a break in the line at the hub. There, you collect your bags and check in again.
+  - In a narrow window, the route is a vertical timeline.
+  - When a search ends, the lines of the route draw from home to the destination. If your system
+    reduces motion, nothing moves.
 - **Prices by date** is a grid above the tables. See [The date grid](#the-date-grid).
 - The results have three tabs:
   - **Outbound** and **Return** show the options. You can filter them by hub, date, days at the
@@ -260,6 +273,7 @@ Other computers cannot connect to it.
     return trip. It operates only when you search more than one destination airport.
   - **Airlines** shows all airlines in the results. Clear an airline (for example, Ryanair) to
     hide all options with a flight on that airline.
+- A filter that is not **All** has a yellow mark on its label. Thus no filter hides options without a sign.
 - If the round trip at the top uses different airports, a **Different airports** line gives them.
 - The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
   **One row per date, hub and stay**.
@@ -271,7 +285,8 @@ Other computers cannot connect to it.
 - With **Rank by estimated total cost**, each option shows the Google fare and the estimated total,
   with the extra costs below it. The tabs, the sort order and the trip at the top use the estimated total.
 - To download all options, use **CSV** or **JSON** at the bottom of the page.
-- The first search can take some minutes. The page shows the progress. Bermuda keeps the pages
+- The first search can take some minutes. The page shows the progress: the pages done of the
+  estimate, the time, and a bar for each part of the search. Bermuda keeps the pages
   from Google in a cache for 6 hours. Thus a new search with different filters, stays or dates
   in the same range is immediate.
 - During a round-trip search, the page shows the outbound options when the outbound search ends.
@@ -289,7 +304,7 @@ Other computers cannot connect to it.
 - The color shows the price. Each of the five colors contains approximately the same number of
   cells. A stronger color is a lower price. The legend above the grid gives the price range of
   each color. A ring shows the lowest price.
-- The chips above the grid show the settings that change the prices: the days at the hub, the
+- The line above the grid shows the settings that change the prices: the days at the hub, the
   flight times, the land-by dates, the maximum price and the filters.
 - Click a cell to show only the options for those two dates in the **Outbound** and **Return** tables.
   The trip at the top changes to the trip of that cell. To remove the filter, click the cell
@@ -655,6 +670,17 @@ uv run pytest
 
 The tests use a fake Google backend and recorded data. They do not connect to the network.
 For the rules for contributions, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+To work on the GUI, start the dev server. It uses fake flights and temporary folders, and it
+sends no requests to Google:
+
+```bash
+uv run python scripts/dev_gui.py
+```
+
+Then open `http://127.0.0.1:8766`. The destination airport selects the state of the page: `SKG`
+for the results, `CFU` for no round trip, `RHO` for a rate limit, `HER` for an error and `JTR` for
+a search lock that a different program has.
 
 The modules in `src/bermuda/` are:
 
