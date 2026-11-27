@@ -32,9 +32,6 @@
   --signal-edge: #ffcc00; --link: #ffcc00; --focus: #ffcc00; --warn: #ffb870; --warn-bar: #ffb870; --bad: #ff9086;
   color-scheme: dark;
 }
-/* The old names, until each part of the page uses the new names. */
-:root { --bg: var(--paper); --surface: var(--paper); --surface-2: var(--desk); --text: var(--ink); --border: var(--rule);
-  --accent: var(--link); --accent-text: var(--paper); --good: var(--ink); --warn-bg: transparent; --radius: 10px; }
 * { box-sizing: border-box; }
 /* Type. B612 (the face of the Airbus cockpit screens) for airport codes, times, prices and flight numbers.
    Its figures are tabular. Avenir Next (macOS) or Segoe UI (Windows) for words, also for city names, because
@@ -101,6 +98,7 @@ button.primary { min-height: 44px; background: var(--signal); color: var(--on-si
   font-size: 16px; font-weight: 700; }
 button.primary:hover:not(:disabled) { background: #ffd83d; }
 button:disabled { opacity: .55; cursor: default; }
+button.primary:disabled { opacity: 1; background: transparent; border-color: var(--edge); color: var(--muted); }
 .buttons { display: flex; gap: 8px; }
 .buttons .primary { flex: 1; }
 .actions { position: sticky; bottom: 0; z-index: 5; margin: 8px -20px 0; padding: 12px 20px 14px; background: var(--desk);
@@ -231,7 +229,7 @@ progress::-moz-progress-bar { background: var(--link); }
 .filters .check-row { min-height: 36px; }
 .filters .check-row label.check { margin: 0; }
 .info { position: relative; display: inline-flex; flex: 0 0 auto; }
-.info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent);
+.info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--link);
   display: inline-grid; place-items: center; }
 .info-btn span { width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; display: grid; place-items: center;
   font: 700 11px/1 var(--face-text); }
@@ -311,7 +309,7 @@ tr.clickable:hover td { background: var(--desk); }
 .legend .step { padding: 2px 7px; border-radius: 4px; font-family: var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .legend .mark { display: inline-flex; align-items: center; gap: 5px; }
 .legend .mark i { position: relative; display: inline-block; width: 22px; height: 16px; border-radius: 4px; }
-.legend .mark i.none { border: 1px dashed var(--border); }
+.legend .mark i.none { border: 1px dashed var(--edge); }
 .dg-wrap { overflow: auto; max-height: min(75vh, 720px); max-width: 100%; }
 table.dg { border-collapse: separate; border-spacing: 2px; width: auto; }
 table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-align: middle; }
@@ -320,7 +318,7 @@ table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--pap
 table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
 .dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
 .dg-day small { display: block; color: var(--muted); font-size: 11px; }
-.dg-day.we small { color: var(--text); font-weight: 600; }
+.dg-day.we small { color: var(--ink); font-weight: 600; }
 tbody .dg-day small { display: inline; margin-right: 4px; }
 .dg-day:hover, .dg-day.hl { background: var(--desk); }
 .dg-day[aria-pressed=true] { background: var(--signal); color: var(--on-signal); box-shadow: inset 0 0 0 1px var(--signal-edge); }
@@ -332,7 +330,7 @@ table.dg td.q1 { background: var(--q1); color: var(--q1-ink); }
 table.dg td.q2 { background: var(--q2); color: var(--q2-ink); }
 table.dg td.q3 { background: var(--q3); color: var(--q3-ink); }
 table.dg td.q4 { background: var(--q4); color: var(--q4-ink); }
-table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0 1px var(--border); }
+table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0 1px var(--rule); }
 /* The lowest price: bold, with a ring in the ink color of the cell. Thus the mark does not depend on the color. */
 table.dg td.best, .legend .mark i.best { font-weight: 700; box-shadow: inset 0 0 0 3px var(--q0), inset 0 0 0 5px currentColor; }
 table.dg td:hover { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 1; }
