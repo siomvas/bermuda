@@ -518,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         console.print("[yellow]Bermuda found no return options. Try a wider --stay, --via or date range.[/]")
 
     if args.csv:
-        write_csv(args.csv, [*outbound, *(inbound or [])], currency, outcome.costs)
+        write_csv(args.csv, [*outbound, *(inbound or [])], currency, outcome.costs, outcome.params.adults)
         console.print(f"Bermuda wrote the CSV file {args.csv}")
     if args.json:
         write_json(

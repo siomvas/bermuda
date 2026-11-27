@@ -236,6 +236,9 @@ def test_search_round_trip(tmp_path, mode):
     assert out["ticket_count"] == 2 and out["self_transfer"] and out["nights_at_hub"] == 1
     assert [t["price"] for t in out["tickets"]] == [123, 119]
     assert out["tickets"][0]["google_flights_url"].startswith("https://example.test/STNVIE")
+    site = out["tickets"][0]["airline_link"]
+    assert site["airline"] == "Ryanair" and site["search"] is True
+    assert "dateOut=2026-12-19" in site["url"] and "originIata=STN&destinationIata=VIE" in site["url"]
     assert out["tickets"][0]["flights"][0]["flight"] == "FR 730"
     assert [o["price"] for o in r["return"]] == [104] and r["return_count"] == 1
     assert r["date_pairs"] == [

@@ -3,112 +3,240 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2e3337" media="(prefers-color-scheme: dark)">
 <title>Bermuda</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='none' stroke='%232f6fdf' stroke-width='3' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='%23ffcc00' stroke='%2316181d' stroke-width='3' stroke-linejoin='round'/></svg>">
 <style>
+/* Colours, from the signs at airports. Light theme: ink on signal yellow, as on the signs for flight information.
+   Dark theme: yellow on anthracite, as on the signs for airport services. In the light theme, yellow is only a
+   fill behind ink, because yellow text on white has a contrast of 1.5:1. Contrast (WCAG 2), light / dark:
+   ink on paper 17.8 / 11.1, ink on desk 16.0 / 9.4, muted on paper 6.8 / 6.8, muted on desk 6.1 / 5.7,
+   control edges 3.6 / 4.1 on paper and 3.3 / 3.5 on desk, ink on signal 11.8, yellow on paper (dark) 8.4.
+   "rule" is for lines that only decorate. */
 :root {
-  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #16181d; --muted: #5f6673;
-  --border: #dde1e7; --accent: #2f6fdf; --accent-text: #ffffff; --good: #138a4b; --warn: #a15c00;
-  --warn-bg: #fff4e0; --bad: #b42318; --heat: 19, 138, 75; --radius: 10px;
+  --paper: #ffffff; --desk: #f3f3f0; --ink: #16181d; --muted: #565b64; --rule: #dadce0; --edge: #81878f;
+  --signal: #ffcc00; --on-signal: #16181d; --signal-edge: #16181d; --link: #16181d; --focus: #16181d;
+  --warn: #8a4500; --warn-bar: #d97a00; --bad: #b42318;
+  --face-text: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-data: "B612", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111317; --surface: #1a1d23; --surface-2: #22262e; --text: #e8eaee; --muted: #9aa2b1;
-    --border: #2e333c; --accent: #6b9cff; --accent-text: #0b1020; --good: #4cc38a; --warn: #f0b45b;
-    --warn-bg: #2d2416; --bad: #ff7a6e; --heat: 76, 195, 138; color-scheme: dark;
+    --paper: #2e3337; --desk: #383e42; --ink: #eeeff0; --muted: #b8bdc2; --rule: #4b5257; --edge: #8c9399;
+    --signal-edge: #ffcc00; --link: #ffcc00; --focus: #ffcc00; --warn: #ffb870; --warn-bar: #ffb870; --bad: #ff9086;
+    color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #111317; --surface: #1a1d23; --surface-2: #22262e; --text: #e8eaee; --muted: #9aa2b1;
-  --border: #2e333c; --accent: #6b9cff; --accent-text: #0b1020; --good: #4cc38a; --warn: #f0b45b;
-  --warn-bg: #2d2416; --bad: #ff7a6e; --heat: 76, 195, 138; color-scheme: dark;
+  --paper: #2e3337; --desk: #383e42; --ink: #eeeff0; --muted: #b8bdc2; --rule: #4b5257; --edge: #8c9399;
+  --signal-edge: #ffcc00; --link: #ffcc00; --focus: #ffcc00; --warn: #ffb870; --warn-bar: #ffb870; --bad: #ff9086;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface);
-  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-header h1 { font-size: 17px; margin: 0; }
-header p { margin: 0; color: var(--muted); }
-main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 20px; padding: 20px; max-width: 1500px; margin: 0 auto; }
-@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
-form.panel { align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
-@media (max-width: 860px) { form.panel { position: static; max-height: none; } }
+/* Type. B612 (the face of the Airbus cockpit screens) for airport codes, times, prices and flight numbers.
+   Its figures are tabular. Avenir Next (macOS) or Segoe UI (Windows) for words, also for city names, because
+   B612 has no letters such as ń or ł. Sizes: 12, 14, 16, 21 and 36 px, and 32 to 48 px for the route codes. */
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--face-text); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+/* Layout. Wide windows: the desk (the form) on the left stays in view, and the results scroll. The Search
+   button, the estimate and the form errors are at the bottom of the desk, and they also stay in view. */
+main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 0 32px; padding: 0 24px 0 0; }
+.desk { background: var(--desk); }
+.desk header { padding: 18px 20px 12px; }
+.desk header h1 { font: 700 21px/1 var(--face-text); margin: 0 0 6px; }
+.desk header p { margin: 0; color: var(--muted); }
+#form { padding: 6px 20px 0; }
+@media (min-width: 861px) {
+  .desk { position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  #form { flex: 1; min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 0; } main > #results { padding-left: 16px; padding-right: 16px; } }
 details .field { margin-bottom: 12px; }
-fieldset { border: 0; padding: 0; margin: 0 0 14px; }
-legend, .label { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; padding: 0; }
+fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+legend, .label { font: 600 14px/1.3 var(--face-text); color: var(--ink); margin-bottom: 8px; padding: 0; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; min-width: 0; }
 .row > .sep { flex: 0 0 auto; color: var(--muted); }
 input[type=text], input[type=number], input[type=date], input[type=time], select {
-  width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--surface); color: var(--text); font: inherit; }
-input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 1px; }
+  width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px;
+  background: var(--paper); color: var(--ink); font: 14px/1.2 var(--face-text); }
+/* Codes, dates, times and numbers in B612. */
+input[type=number], input[type=date], input[type=time], input[name=origin], input[name=dest] { font-family: var(--face-data); }
+input::placeholder { color: var(--muted); opacity: 1; }
+input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--link); }
+:focus-visible, input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: 2px; }  /* Fields: also on a click. Date fields need it. */
 input:disabled { opacity: .5; }
-input[type=date], input[type=time] { padding: 7px 6px; }
+input[type=date], input[type=time] { padding: 0 6px; }
 .times-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
 .times-grid small { margin: 0; }
-label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-details { margin: 4px 0 14px; }
-summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 10px; }
-.field { margin-bottom: 10px; display: block; }
-.field small { color: var(--muted); display: block; margin-top: 3px; }
+label.check { display: flex; gap: 10px; align-items: center; margin: 8px 0; min-height: 24px; }
+details { margin: 0 0 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; min-height: 24px; }
+/* A closed group tells if some of its settings are not the defaults. Thus no hidden setting surprises the user. */
+summary .changed { margin-left: 8px; padding: 2px 6px; border-radius: 2px; background: var(--signal); color: var(--on-signal);
+  font-size: 12px; font-weight: 600; }
+.field { margin-bottom: 12px; display: block; }
+.field small { color: var(--muted); display: block; margin-top: 4px; font-size: 12.5px; }
 .field > span { display: block; margin-bottom: 4px; }
 #any-hubs { margin-bottom: 10px; }
 #zone-caution { margin: 0 0 8px; font-size: 13px; }
-#any-hubs .row > button { flex: 0 0 auto; padding: 6px 10px; }
-.hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; margin: 6px 0 4px; }
+#any-hubs .row > button { flex: 0 0 auto; }
+.hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); padding: 2px 8px; margin: 6px 0 4px; }
 .hublist [hidden] { display: none; }
-.hubhead { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 0 2px; }
-.hubgroup { padding: 2px 0 4px; border-bottom: 1px solid var(--border); }
+.hubhead { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 0 2px; }
+.hubgroup { padding: 2px 0 4px; border-bottom: 1px solid var(--rule); }
 .hubgroup label.check { margin: 3px 0; font-weight: 600; }
 .hubitems { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; padding-left: 22px; }
 .hubitems label { display: flex; gap: 5px; align-items: center; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button { font: inherit; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--text); }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button { font: 14px/1.2 var(--face-text); border-radius: 4px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--edge);
+  background: var(--paper); color: var(--ink); }
+button:hover:not(:disabled) { border-color: var(--ink); }
+.buttons button { min-height: 36px; font-weight: 600; }
+/* The yellow button. In the light theme, yellow on white has a weak edge: the ink edge shows the button. */
+button.primary { min-height: 44px; background: var(--signal); color: var(--on-signal); border-color: var(--signal-edge);
+  font-size: 16px; font-weight: 700; }
+button.primary:hover:not(:disabled) { background: #ffd83d; }
 button:disabled { opacity: .55; cursor: default; }
+button.primary:disabled { opacity: 1; background: transparent; border-color: var(--edge); color: var(--muted); }
 .buttons { display: flex; gap: 8px; }
 .buttons .primary { flex: 1; }
+.actions { position: sticky; bottom: 0; z-index: 5; margin: 8px -20px 0; padding: 12px 20px 14px; background: var(--desk);
+  border-top: 1px solid var(--rule); }
 .error { color: var(--bad); margin-top: 10px; }
-#estimate { margin: 8px 0 0; min-height: 1.45em; }
-#estimate.large { color: var(--warn); }
+#form-error:empty { display: none; }
+#form-error { margin-top: 10px; padding: 4px 0 4px 12px; border-left: 4px solid var(--bad); }
+#estimate { margin: 8px 0 0; min-height: 1.45em; font-size: 12.5px; color: var(--muted); }
+#estimate.large { color: var(--warn); font-weight: 600; }
+/* The dialog for a large search: the only frame in the results, because the search waits for an answer. */
+.confirm { max-width: 75ch; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 4px; }
 .confirm h2 { font-size: 16px; margin: 0 0 8px; }
 .confirm p { margin: 0 0 10px; }
-.notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-#results { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.empty { color: var(--muted); text-align: center; padding: 48px 16px; }
-.phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 70px; gap: 10px; align-items: center; margin: 4px 0; }
-.phase span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-progress { width: 100%; height: 8px; accent-color: var(--accent); }
-.summary .total { font-size: 28px; font-weight: 700; color: var(--good); }
-.summary .total span { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 6px; }
-.trip { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
-.trip b { color: var(--muted); }
-.trip .p { font-weight: 600; }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 12px; flex-wrap: wrap; }
-.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
-.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
-.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-.filters select, .filters input { width: auto; min-width: 90px; }
-.filters label.check { flex-direction: row; color: var(--text); font-size: 14px; padding-bottom: 7px; }
-.filters input[type=checkbox] { min-width: 0; width: auto; }
+.confirm .buttons .primary { flex: 0 1 auto; }
+/* Warnings: words with an amber bar. The bar is not the only mark: the text says what the problem is. */
+.notice { margin-top: 8px; padding: 4px 0 4px 12px; border-left: 4px solid var(--warn-bar); color: var(--ink); }
+#results { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 0 40px; }
+.empty { color: var(--muted); text-align: center; padding: 32px 16px; }
+#results > :first-child { border-top: 0; padding-top: 0; }
+.intro { max-width: 60ch; margin: 0; font-size: 16px; color: var(--muted); }
+.intro b { color: var(--ink); }
+/* Errors: words with a red bar. */
+.alert { max-width: 75ch; padding: 6px 0 6px 14px; border-left: 4px solid var(--bad); color: var(--bad); }
+/* Progress: the bars show the pages done of the total. No spinner, because the progress is known. */
+.progress-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.progress h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.progress .time { font: 15px/1.2 var(--face-data); font-variant-numeric: tabular-nums; color: var(--muted); }
+.overall { margin: 10px 0 16px; }
+.progress + .summary { border-top: 1px solid var(--rule); padding-top: 20px; }
+.overall progress { height: 10px; margin-bottom: 4px; }
+.progress > p { margin: 0 0 10px; }
+.phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 80px; gap: 12px; align-items: center; margin: 6px 0; }
+.phase span:last-child { text-align: right; color: var(--muted); font-family: var(--face-data); font-variant-numeric: tabular-nums; }
+progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 2px; background: var(--rule); appearance: none; overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--rule); }
+progress::-webkit-progress-value { background: var(--link); }
+progress::-moz-progress-bar { background: var(--link); }
+/* The route: the answer of the search, as a traveller reads it. The codes in order and large, the times under
+   the codes, the stay at the hub, and the price of each direction. One ticket: the line goes on through the hub.
+   Two tickets: the line breaks at the hub. In a narrow column, the route is a vertical timeline. */
+.summary { container: summary / inline-size; }
+.total { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.plate { font: 700 36px/1 var(--face-data); font-variant-numeric: tabular-nums; background: var(--signal);
+  color: var(--on-signal); padding: 6px 10px 4px; border-radius: 3px; }
+.total .what { font-size: 16px; }
+.filtered, .none-found { margin: 8px 0 0; color: var(--muted); }
+.dir { --code: clamp(24px, 4.4cqi, 44px); display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: 20px;
+  padding: 16px 0 18px; border-top: 1px solid var(--rule); }
+.total + .dir, .filtered + .dir, .none-found + .dir { margin-top: 16px; }
+.dir-label { font-size: 16px; font-weight: 600; padding-top: calc(22px + var(--code) / 2 - .6em); }
+.dir-price { font: 700 21px/1 var(--face-data); font-variant-numeric: tabular-nums; text-align: right;
+  padding-top: calc(22px + var(--code) / 2 - .5em); }
+.dir-price .sub { font: 400 12.5px/1.4 var(--face-text); margin-top: 4px; }
+.dir > .none { grid-column: 2 / -1; margin: 0; padding-top: 2px; }
+.route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; min-width: 0; }
+.leg { display: grid; grid-template-columns: auto minmax(16px, 1fr) auto; column-gap: 10px; align-items: center; min-width: 0;
+  grid-template-areas: "date date date" "c1 ln c2" "t1 . t2" "fl fl fl"; }
+.leg .date { grid-area: date; height: 22px; color: var(--muted); white-space: nowrap; }
+.leg .c1 { grid-area: c1; } .leg .c2 { grid-area: c2; } .leg .ln { grid-area: ln; }
+.leg .t1 { grid-area: t1; } .leg .t2 { grid-area: t2; justify-self: end; }
+.code { font: 700 var(--code)/1 var(--face-data); letter-spacing: .01em; }
+.ln { height: 4px; border-radius: 2px; background: var(--ink); }
+.time { margin-top: 6px; font: 15px/1.3 var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leg .flight { grid-area: fl; display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.leg .flight .fl { font-family: var(--face-data); }
+.stay { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 0; text-align: center; min-width: 0; }
+.stay .what { display: flex; align-items: center; gap: 10px; height: var(--code); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.stay .note { max-width: 24ch; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.one .stay { padding-left: 10px; padding-right: 10px; }
+.one .stay .what::before, .one .stay .what::after { content: ""; width: 24px; height: 4px; border-radius: 2px; background: var(--ink); }
+.summary > .notice { margin-top: 14px; max-width: 75ch; }
+/* Motion: one moment. When a search ends, the lines of the route draw from home to the destination in about
+   half a second. Nothing else moves by itself. With reduced motion, nothing moves. */
+@keyframes draw { from { transform: scaleX(0); } }
+@keyframes draw-down { from { transform: scaleY(0); } }
+.draw .ln, .draw .one .stay .what::before, .draw .one .stay .what::after { transform-origin: left center; animation: draw .3s ease-out both; }
+.draw .one .stay .what::before { animation-delay: .1s; }
+.draw .one .stay .what::after { animation-delay: .15s; }
+.draw .leg:last-child .ln { animation-delay: .2s; }
+.draw .dir + .dir .ln, .draw .dir + .dir .stay .what::before, .draw .dir + .dir .stay .what::after { animation-duration: .25s; }
+@media (prefers-reduced-motion: reduce) {
+  .draw .ln, .draw .one .stay .what::before, .draw .one .stay .what::after { animation: none !important; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container summary (max-width: 760px) {  /* "Out" and the price above the route. Thus the route has the full width. */
+  .dir { --code: clamp(24px, 5cqi, 36px); grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label price" "route route"; }
+  .dir-label { grid-area: label; padding-top: 0; }
+  .dir-price { grid-area: price; padding-top: 0; }
+  .dir > .none { grid-column: 1 / -1; }
+  .route { grid-area: route; margin-top: 4px; }
+}
+@container summary (max-width: 520px) {
+  .dir { --code: 22px; }
+  .route { grid-template-columns: minmax(0, 1fr); margin-top: 6px; }
+  .leg { grid-template-columns: 4px auto minmax(0, 1fr); grid-template-areas: "date date date" "ln c1 t1" "ln c2 t2" "ln fl fl";
+    column-gap: 12px; row-gap: 4px; }
+  .leg .ln { width: 4px; height: auto; align-self: stretch; }
+  .draw .leg .ln { transform-origin: center top; animation-name: draw-down; }
+  .leg .date:empty { display: none; }  /* One ticket on one day: the line goes on without a gap. */
+  .leg:has(> .date:empty) { margin-top: -4px; }
+  .leg .t2 { justify-self: start; }
+  .time { margin-top: 0; }
+  .stay { align-items: flex-start; padding: 8px 0 10px 16px; text-align: left; }
+  .stay .what { height: auto; white-space: normal; }
+  .stay .note { max-width: none; margin-top: 2px; }
+  .one .stay { padding-left: 12px; border-left: 4px solid var(--ink); }
+  .one .stay .what::before, .one .stay .what::after { display: none; }
+}
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--rule); }
+.tabs button { min-height: 44px; margin-bottom: -1px; padding: 10px 12px 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--muted); font-weight: 600; }
+.tabs button:hover:not(:disabled) { color: var(--ink); border-bottom-color: var(--rule); }
+.tabs button[aria-selected=true], .tabs button[aria-selected=true]:hover { color: var(--ink); border-bottom-color: var(--link); }
+/* The filters above the tables: one control height and the labels above the controls. A filter that is not
+   "All" has a yellow mark on its label and a heavier edge. Thus no filter hides options without a sign. */
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px; }
+.filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.filters select, .filters input { width: auto; min-width: 96px; }
+.filters input[type=number] { width: 112px; }
+.filters label.check { flex-direction: row; color: var(--ink); font-size: 14px; }
+.filters input[type=checkbox] { min-width: 0; width: 18px; }
+.filters .lbl, .dd-head > span:first-child { align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 2px; }
+.filters label.on .lbl, .dd.active .dd-head > span:first-child { background: var(--signal); color: var(--on-signal); font-weight: 600; }
+.filters label.on select, .filters label.on input, .dd.active .dd-btn { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 /* Info tips: they open on hover, keyboard focus and tap. */
 .check-row { display: flex; align-items: center; gap: 2px; }
 .check-row label.check { margin: 6px 0; }
-.filters .check-row { padding-bottom: 5px; }
-.filters .check-row label.check { padding-bottom: 0; margin: 0; }
+.filters .check-row { min-height: 36px; }
+.filters .check-row label.check { margin: 0; }
 .info { position: relative; display: inline-flex; flex: 0 0 auto; }
-.info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent);
+.info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--link);
   display: inline-grid; place-items: center; }
 .info-btn span { width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; display: grid; place-items: center;
-  font: italic 700 11px/1 Georgia, "Times New Roman", serif; }
-.tip, .dd-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+  font: 700 11px/1 var(--face-text); }
+.tip, .dd-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); }
 .tip { display: none; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 12px; font-size: 13px;
   line-height: 1.45; font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; text-align: left; }
 .tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* This area keeps the tip open when the pointer moves to it. */
@@ -118,101 +246,110 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .tip p { margin: 0 0 6px; }
 .tip p:last-child { margin: 0; }
 /* Dropdown lists with check boxes: the result filters for all tabs. */
-.dd { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.dd { position: relative; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .dd-head { display: flex; align-items: center; height: 17px; }
-.dd-head .info-btn { width: 18px; height: 18px; }
-.dd-btn { position: relative; min-width: 110px; padding: 7px 28px 7px 8px; border-radius: 7px; background: var(--surface);
-  text-align: left; line-height: 1.45; }
+.dd-head .info-btn { margin: -4px 0; }
+.dd-btn { position: relative; min-width: 110px; height: 36px; padding: 0 28px 0 10px; border-radius: 4px; background: var(--paper);
+  text-align: left; line-height: 1.2; }
 .dd-btn::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; border: solid var(--muted);
   border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); }
-.dd.active .dd-btn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dd.active .dd-btn { font-weight: 600; }
 .dd-panel { width: min(300px, calc(100vw - 32px)); padding: 8px; font-size: 13.5px; }
 .dd-panel > .sub { margin: 2px 4px 8px; white-space: normal; }
-.dd-actions { display: flex; gap: 6px; padding: 0 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-.dd-actions button { padding: 3px 10px; font-size: 12.5px; }
+.dd-actions { display: flex; gap: 6px; padding: 0 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.dd-actions button { padding: 4px 10px; font-size: 13px; }
 .dd-list { max-height: 280px; overflow-y: auto; }
-.dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 6px; color: var(--text); font-size: 13.5px; cursor: pointer; }
-.dd-panel label.check:hover { background: var(--surface-2); }
+.dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 3px; color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.dd-panel label.check:hover { background: var(--desk); }
 .dd-panel label.check .n { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
+/* Tables: each table scrolls in its own box, with a sticky header. Prices are on the right, in B612. */
+.scroll { overflow: auto; max-height: 70vh; border-bottom: 1px solid var(--rule); }
 table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
-td.price { font-weight: 700; color: var(--good); text-align: right; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+th { position: sticky; top: 0; z-index: 1; padding-top: 8px; padding-bottom: 8px; background: var(--paper); box-shadow: inset 0 -1px 0 var(--edge);
+  font-size: 12px; font-weight: 600; color: var(--muted); }
+th.num { text-align: right; }
+.trip-codes, .t, .fline .fl, .fline .lp, .hubcell .amt { font-family: var(--face-data); font-variant-numeric: tabular-nums; }
+.trip-codes { font-weight: 700; }
+.fline { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
+.tk { margin-top: 4px; font: 400 12px/1.3 var(--face-text); color: var(--muted); }
+.tk.one { color: var(--ink); font-weight: 600; }
+.hubcell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.hubcell .amt { font-weight: 700; }
+td.price { font: 700 15px/1.3 var(--face-data); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 td.hub { white-space: normal; min-width: 110px; max-width: 160px; }
-td.price .badge { display: inline-block; margin-top: 4px; font-weight: 400; }
 .sub { color: var(--muted); font-size: 12.5px; }
-.sub a { color: var(--accent); }
 sup { color: var(--warn); }
-.badge { font-size: 12px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
-.badge.one { border-color: var(--accent); color: var(--accent); }
-.more { margin-top: 10px; }
+.more { margin-top: 12px; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover td { background: var(--surface-2); }
-/* Date grid. One blue hue: a stronger color is a lower price. Light theme: dark = low. Dark theme: light = low.
-   The five steps have the same hue, a lightness that changes in one direction, a lightness step of 0.06 or more
-   (OKLCH), and a 2:1 contrast or more for the weakest step on the panel. Each step has the ink color with the
-   better APCA contrast (60 or more). */
-:root { --q0: #0d366b; --q1: #1c5cab; --q2: #2a78d6; --q3: #5598e7; --q4: #86b6ef;
-  --q0-ink: #fff; --q1-ink: #fff; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #16181d; }
+tr.clickable:hover td { background: var(--desk); }
+/* Date grid. One blue hue (OKLCH h 256): a stronger colour is a lower price. Light theme: dark = low. Dark theme:
+   light = low. Blue and the yellow signal stay apart for the common colour-vision deficiencies. The lightness
+   changes in one direction, in steps of 0.07 or more (OKLCH). Each step is 2:1 or more against the page, and its
+   text (ink or white) is 4.5:1 or more (WCAG 2). Light: q0 11.9, q1 8.2, q2 5.6, q3 6.4, q4 8.2.
+   Dark: q0 14.4, q1 11.2, q2 8.6, q3 6.4, q4 4.9. */
+:root { --q0: #003574; --q1: #004d9f; --q2: #1a67c2; --q3: #529cfc; --q4: #7bb3ff;
+  --q0-ink: #fff; --q1-ink: #fff; --q2-ink: #fff; --q3-ink: #16181d; --q4-ink: #16181d; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
-    --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+  :root:not([data-theme="light"]) { --q0: #d9e9ff; --q1: #aed0ff; --q2: #81b7ff; --q3: #529cfc; --q4: #2570cc;
+    --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #16181d; --q3-ink: #16181d; --q4-ink: #fff; }
 }
-:root[data-theme="dark"] { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
-  --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+:root[data-theme="dark"] { --q0: #d9e9ff; --q1: #aed0ff; --q2: #81b7ff; --q3: #529cfc; --q4: #2570cc;
+  --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #16181d; --q3-ink: #16181d; --q4-ink: #fff; }
+/* The parts of the results: no boxes. A rule and space separate them. */
+.block { border-top: 1px solid var(--rule); padding-top: 20px; min-width: 0; }
 #grid { position: relative; }
-.dg-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
-.dg-head h2 { font-size: 15px; margin: 0; }
-.dg-head h2 span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
-.dg-head button { padding: 3px 10px; font-size: 12.5px; }
-.dg-context { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
-.chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
-.chip b { color: var(--text); font-weight: 600; }
-.chip a { color: var(--accent); }
+.dg-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 16px; }
+.dg-head h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.dg-head h2 span { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }
+.dg-head button, .dg-note button { padding: 5px 12px; font-size: 13px; }
+.dg-context { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 12px; font-size: 13px; color: var(--muted); }
+.ctx b { color: var(--ink); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .legend .scale { display: inline-flex; flex-wrap: wrap; gap: 2px; align-items: stretch; }
-.legend .step { padding: 2px 7px; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.legend .step { padding: 2px 7px; border-radius: 4px; font-family: var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .legend .mark { display: inline-flex; align-items: center; gap: 5px; }
 .legend .mark i { position: relative; display: inline-block; width: 22px; height: 16px; border-radius: 4px; }
-.legend .mark i.none { border: 1px dashed var(--border); }
+.legend .mark i.none { border: 1px dashed var(--edge); }
 .dg-wrap { overflow: auto; max-height: min(75vh, 720px); max-width: 100%; }
 table.dg { border-collapse: separate; border-spacing: 2px; width: auto; }
 table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-align: middle; }
-table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); text-align: center; font-weight: 400; padding: 2px 0 4px; }
-table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; padding-right: 6px; }
-table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
-.dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 5px; font-size: 12px; color: var(--text); line-height: 1.25; text-align: inherit; }
+table.dg th { box-shadow: none; font-size: inherit; font-weight: 400; color: inherit; }  /* Not the header style of the tables. */
+table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); text-align: center; font-weight: 400; padding: 2px 0 4px; }
+table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--paper); text-align: left; padding-right: 6px; }
+table.dg thead th.corner { left: 0; z-index: 4; text-align: left; color: var(--muted); font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
+.dg-day { min-height: 24px; border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
 .dg-day small { display: block; color: var(--muted); font-size: 11px; }
-.dg-day.we small { color: var(--text); font-weight: 600; }
+.dg-day.we small { color: var(--ink); font-weight: 600; }
 tbody .dg-day small { display: inline; margin-right: 4px; }
-.dg-day:hover, .dg-day.hl { background: var(--surface-2); }
-.dg-day[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+.dg-day:hover, .dg-day.hl { background: var(--desk); }
+.dg-day[aria-pressed=true] { background: var(--signal); color: var(--on-signal); box-shadow: inset 0 0 0 1px var(--signal-edge); }
 .dg-day[aria-pressed=true] small { color: inherit; }
-table.dg td { min-width: 3.7em; height: 30px; padding: 0 5px; border-radius: 4px; text-align: center; font-size: 12.5px;
+table.dg td { min-width: 3.7em; height: 30px; padding: 0 5px; border-radius: 3px; text-align: center; font: 12.5px/1 var(--face-data);
   font-variant-numeric: tabular-nums; cursor: pointer; position: relative; }
 table.dg td.q0 { background: var(--q0); color: var(--q0-ink); }
 table.dg td.q1 { background: var(--q1); color: var(--q1-ink); }
 table.dg td.q2 { background: var(--q2); color: var(--q2-ink); }
 table.dg td.q3 { background: var(--q3); color: var(--q3-ink); }
 table.dg td.q4 { background: var(--q4); color: var(--q4-ink); }
-table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0 1px var(--border); }
+table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0 1px var(--rule); }
 /* The lowest price: bold, with a ring in the ink color of the cell. Thus the mark does not depend on the color. */
 table.dg td.best, .legend .mark i.best { font-weight: 700; box-shadow: inset 0 0 0 3px var(--q0), inset 0 0 0 5px currentColor; }
 table.dg td:hover { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 1; }
-table.dg td:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
-table.dg td[aria-selected=true] { outline: 3px solid var(--text); outline-offset: 1px; z-index: 1; }
-.dg-note { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.dg-note button { padding: 3px 10px; font-size: 12.5px; }
-.dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 340px; }
-.dg-tip b.p { font-size: 15px; }
-.foot { color: var(--muted); font-size: 12.5px; }
+table.dg td:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+table.dg td[aria-selected=true] { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 1; }
+.dg-note { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--edge);
+  border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 360px; }
+.dg-tip b.p { font: 700 15px/1.2 var(--face-data); }
+.dg-tip .jaw { margin-top: 6px; }
+.foot { max-width: 100ch; color: var(--muted); font-size: 12.5px; }
+.foot p { margin: 0 0 8px; }
+.foot .notice { color: var(--ink); font-size: 14px; margin: 0 0 10px; }
 #route-info { display: block; margin-top: 4px; }
-.jaw { color: var(--warn); }
-.summary .jaw { padding: 8px 0 0; border-top: 1px solid var(--border); }
+.jaw b { color: var(--warn); }
 .grid td.cell .sub { display: block; font-weight: 400; }
-.foot a { color: var(--accent); }
 /* Estimated total cost: the editor in the form, and the columns in the results. */
 #cost-box .notice { margin: 0 0 10px; font-size: 12.5px; }
 .cost-rows { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
@@ -223,26 +360,33 @@ table.dg td[aria-selected=true] { outline: 3px solid var(--text); outline-offset
 .cost-row button, #cost-box .row > button { flex: 0 0 auto; padding: 5px 10px; }
 #cost-box .buttons { margin: 4px 0 6px; }
 #cost-status.bad { color: var(--bad); }
-td.price.fare { color: var(--text); font-weight: 600; }
-td.est { text-align: right; font-variant-numeric: tabular-nums; }
-td.est b { color: var(--good); }
+td.price.fare { font-weight: 400; }
+td.est { font-family: var(--face-data); text-align: right; font-variant-numeric: tabular-nums; }
+td.est b { color: var(--ink); }
 .warn { color: var(--warn); }
+/* B612: Copyright 2012 The B612 Project Authors (https://github.com/polarsys/b612). SIL Open Font License 1.1,
+   see OFL-B612.txt. Latin subset in WOFF2 (pyftsubset, all name records kept). The page loads no other file. */
+@font-face { font-family: "B612"; font-weight: 400; font-style: normal;
+  src: url(data:font/woff2;base64,d09GMgABAAAAAFNwABIAAAAA76QAAFMNAAECDAAAAAAAAAAAAAAAAAAAAAAAAAAAG5ZSHBAGYBaLYACCNggqCYJzEQgKgvdwgtk7EqdMATYCJAOGXAuDMAAEIAWJBgcgDAcbht1XxF27FEFuB4BrnX57CrgxPm6HFIG/YyfcubBxsGFsvSD7////nKRjDGHaBqj1XvUDkopIGmkqP2qu9Htm+hyhsIjllWXTlS03nEo7U24ekAMHZM/EKv+psPDztD3m164ay90W7nRlcuvZh90LXmnXafMVYN8DDkI2ph/iAbSJt/PjbkR7EZ+tpP+xcdLRiPn3/NmSZaI0tR3pJRMsQhEuQhKmEcjTgu7f8qKzAsUUzmY1p+BpcnQn1Yv9KnFCcXPLAsdWVwtbp3Er18o//VECMwqqje7u8MGrwNjlMaJWnOv7fzRnf2ZWZjcbsgkJkGCLhAS8SoDeHZbgD2r4ecArjlWMmmMNrYPX/MSoGD2hfqLGn7p6BU+2JUu2ZMv2GrPn5bulA8AfhPYmbUouSigaoIpw+pSZPmWqIiqj5k1ok/QDnRsP1d7a270ohxTUyktN0mSXZZxChjyjSQqJkugrFBLZ5Uci5C8kf4CfW/8kBRSBRy8ZG2OsycHGWCWLgl4wKoSWUhi0gCjGRFBB1LPBKL5xCqcY4F17beb1R7+avr6VtG4NlXYa49+gzEppZ/fUDhNANGHgwt7eURzo+fc69TW78+BbjjDnC4cUnRFFGHBJK7bTh2n4b08A8PD9fXruve/9l3YH6T4e0B+sFX/EMx4OeceXjaDEzVFtZffAAFs9jZz4L/4S1+quYcgdJ7t+JgP1gS8kjpwZcGYWos9kHbN/k+T9cyFdUCoV9fZf67Ex1psVBloA/8NOU04pEPl37wpWM+BT63qkstNfbub0JQ4KrdxjY+ddbcQsBuZZWpiMAwjA4d36PbRB++Jn8ysC+Jnq3Fi7e0RdRBPXhDE5O8zOv05zlQ+dqXYZdS0PK+CEy9TXt0vfivwlmeX4ZCsMjksJyxBHhigXIDsF5EPgqUwj4DC2E3r0eOtt47XD1A7jCDishedraUn1erRzOue+y/BKJSB4gEXEDA2IutW7p9+tGZ10cXZWDlkrJznlWe2FEAByAjiFjA0NqAkwNIE2FHIidwV6Oy0XgG50WTKhicx1mf//yyyp7vvVV9pdp5r5a67TyIGAyYJmVPX/U7Ur3Z7QRKNWz9owZBRSdytEJ+SMfUyoASYjR+nMAOL/1Wy1/4+HeQriMqeHiuny6ChK2k7/2x70JQGyHA5xnU5gd5PsFcott+08b7vtjuPmoenj+i6oSx0+h4QSYkjD8QcnzVlm5E3tm26MEWIwgxicUh/fnO+LqvUDotxGdo0UdAg+mlOrY93tn/1W3XO26m/cuzOaUkBCsNnYhrMLE/bOC++V0DZbkASmx5oWQ57XnovXTGkKdowNYYaSLBZAAERhbMjtjb0z6F/8eP0R+rdPv75AjwEAXw0Ob17/+AJ6r7J5y8AACGlt2aoaSA8AkBth2aug5PkyUYplYXYj+uJCvDn3eyQBfCmPzEvzmdkQa222vRVvK30Oz3Y9qZ4p90RZswsdPHpUnj27wbw6dmcAIbRu4cDwxP+SuC8GzEC+lABBp0TMrLDIYXFiTMCLZaMW/1BqJJ9SliqDVs6y8JSrkJdiJQIttliwpVYYWOsTE9t9aeGg7xzp84cL1x/KLLemJduwO3Ig8mxDpnNSSzm6cN2cyB33POFpnuUFXuQlXuE1Xq8nEjhNyVhjZ9l2++5cbevnvsjqfC7sg6egvMQbgbjYSwCCy0VSERzP41gcoCNdB/vEKW/FeQJjyXY+1OHCktuyrmd4PWBHwO1AUrn7PI1Tu6t5xRWuA77RHnNBA/t7XhLuzTsHcsmeEtVN+Iwt9t653Nx3rbCAARH+YlgUBoBOvufCr7gQiQWgf9mrVVrANboqCMVga/5q7dn/gTAdMwurSGOMM0EsmzgJ7NJkyDHFVCUwk6A9NueQtbMrGak4yCSXPKaRTzGLqKOeBhppYjE72MkuWmiljQ5246KTPexlH/s5wEEOcZguuumhj34GGOQIRznOLe7UU8qcCSbZxxT7OcjxQMx2oPH5jP9/Lo5zguthLPFaMbt6IqxlHevZwMZDtinNrp7Mvo5NJw1PMF75IS0m/I/oHk+bBi8F0t2keadtvkTculCKAuZYH1Mg9u3xJjnc+RPl+CimzVnMMx0lvEWHvGiPbdLkaHA7uesLHtwHE88+hXljvCgAkC+EfKsAxp//t5tmmfNifuEDe4UY73U2z6azouevI6h6+oaWdhy44CmU+qbmltblK9auW79h46bNW7Zu275j566W1raOg4cOd3X39PUPDB45duI6EfhH6aMLaH0gzJCLYomLtYNuRQyXAW8FxaUdKPVKTdpVc3AyxZt7euM22RSri4bbODs0srdBT/TIQZo6pnkndJEy1+tZmFFgYBgCO3xNlPEcoanMgEkyYhqtkq8FxfcULbIYY3uw4eae3u1Lvde3Joys3y839FG/2hKxCAf0106L7qASGDdK3Jy/Pdng0VYMsMe1FoBOrd+E/OaMX/tYrOI4FgBjvkE8gBcYiif+QCJl9di7/n/0hh95xQP9Ye7qIwAKXL1Q+QLJn9ujwA/m/zjzv8Kf+VRJzP8oLeBWiPlvrQzanN9HA8X54vPT/KUF4ARqQfKC8UI0qCoYHrgOxLWRnlqIbqjOFaqh9cJgh2lYw8KxcFqESXhMgiJiIGlk8yjoqFqk9aLQRGsxtopFFafR7BaPIkHRkTF0JsacSJI0FmZsRByNix0Pf3xNgJcQPyJNTJgEX1Ilw4dcSyZLgTelpqJIjReNpqVOhye9ZqArBQ+puqdJuUtfhtQyV26ytGwZGXFl0syys+AiR7Myl4uzPJWPkwKtUF5F2BVrJQorxaZMK1dSBVZrtUrlVWFRrWowq9XqVN/r1Uwatk5tjVtGTVqzhlowaNXWa2oDem1au9Zs6HSoTrS6tG62etDo1fp01Y/aRm1Ab4OoDGmbbGwYpc1qCwoj2lbDx7aL227zdtiS/URmpzZqW7uQGtPG2duNxB61F7EJbdJ4esFIiIYCwvDjGgGOxEdpNCwGL6s4PLwmoBNxSzrllAKXqmmEdJyGZpKz7NAcWi52T/nYAi1kF2GNtYRXiiXTcmEF5lKrJNWYGtVi7LRe2YBh1Dk11+gX2lLXCnGtbYxt0e3UHuGgHa06oT1rF9uuaG7a3aEH6qf2cu6N6qO+KH/a36Mifo3CG+2tZ73zyb23ffCij2Uyf2h/et1fmBF/q3+ofzHD/lP/xwxZ1j7BvIH4IZYLQI8+r4NFC/qjI3QByRKz7vjJa2/85xM6FZPUOV9UCJiiwf/njqsuPa2M8wAAiq/9z10/76x/6/8LtRhrIC5wGW/9x48TMHoWMHryekTA6DNReHxn1/YttTunpjqvpzS/AsK2O6WG+X78+58zmS2Xci5bc/PyCwqvFBWXlF79vKy8Ym3ltarq63PzX3RuZ/a8cf/Vby7cvnMU1z64p/OzuzNzs8dm+vbnj96o/wXadRn0G/f5HUIRd4g/vPoXaPOWMbqauLoxHHl+3yC859z6+7UQzzWI7BHeKRtE99xGKPPGydWid/V9/fyqvt9w755ehWa+muZnel1vWy54aXnvgpeXMsx+5v1hr71fahDgmNa1YTsxinMfOnf9gE/U8waO7e3SWFbI0dXxVdivzYR5zc+UpVsPv8oC+bWW3u/QO73EQ8Kf95P9lblGZ8c0HgZ4OsN5SvfG4ZBIXizDfs6cqZ/8ayj6+/ZcA7onsoSNK/N6zS57yYfLiJ5JYW/YxeBnPm0Aaw3ie7unV+trM2XpG0DQPHoAANwFAOgnhL5Dfp8AUX8AAAD4gNICAAB8c/EJFob8YcTH2J54/aSOua0/8YsnRd5bxtV2vKDA9hgCAbMiMiWlJMg5Ql6vq7veeBCdZZ5fhYlMzNoJejHScpboLIA6Ayunkty0reTqAhsENSx933AZ/0MVTKe5LMBCVanZhp5M83psozbws1BwAD6276pY1KihtVpOFbMBT40tYjMclNGOV4pE+4EEyQEWWZK1JhvoapYVAGCDfKO21tgkzU66JY91HlzDen/bgeqX93mDtS0sMs49a/MArJUAs8Q2YC3nY8sZPCGc6nJp6DBr2bXeL5CrCRgALM90bQEPCAd/xaANTQkMuebBwSKDFcKRLsixvLUPes8fFwDhGnAU17y6ay0YhIM/sElakZIL5uxQJsZu+4t1hZNZw3H3SvXcNM42FCgNagZ6o9PRPmRqK8shS3f4CVf0uQX7LCewJywrnVakarb/AMdsJrhicWhIUfoyZz0GXdRGAZK6U459jZ6PuXe51HakSZJvKPKV8LxS3KZpoTH6O+OHMKAwAfLS16csoxbF84jbVUBlEb9CUcweHpaFhNDqXP4mKd4q8XG+JXKAi3FngVVYmWdBqkzG5XLdK1zhXBwoYc2bQ/SKN5fQJGRPkwH7poeX9zl1br+0CtwW2UfGpsDqL9yAeJ+bH6zuiR8WDw7EkUq8HwgGfxhWvXv3CmLiyfX6D1JsyBofKZaphIPhTsVP8qbc1N7rdKnoVPKhwBWD4aOM6tL6B6QafcdBPeU7jHDF95KaxDY/GY0K7NigtagKIlvCGCtJIBlWTWheR5SjhedAxKOy1skgVcp+HAjryye7q9aJUNvi0OwQiwlwWpEQQuduAqs5mRDSSdFEzXChbv1yRLWAoaDfIWGBGd5pqeKEaAdMQQklg2zf/QXk1lxu2citqf3OiGNKMKXE6m4SNj9N4GDgAwh2fIE8bj6s05HBgUhSsglRR4yjuGllRFpZzuQLbkokuf6qyY4YdTLxB0vO1kvD0gthUzdoddYQR2YSGLDVagMCdtj1tdm0eicZm65ZaEJTsowd++RXrzwwFifMDHGlIxS0MUPS3WjpWg0MJknzvBW/MyK34xroaPa01oM7pDHDIMV8NAtEUeYzIi20NItQLiK7UP63IT7MAEUXRFLh7l2J04CIgd5nHm42mXQ8OxYeLJRlwYPt+PUH6u3xocN2wCm9+KJ3AbymKAJmGpIpNqObdbNd1BaZLP4eGa3W4uNdiokKEHg++74O2FE61Ml1JCFbnbk2huYq42Jb1wxMDv6emT+1k3A8BmoLMrcxqsS//C8EaR6bWLGA6FhKNhcwpqnHZkTSOCmRdFADZ93wqvIJjk4/omhkptQZNxk9VpyiKZcKykoUeFaixGGVmFI3U/5NEGp2wQFGl6nFaJbA0uisFOHhUYLjuXF+CMVgTDYG3bhsjr14dJIbH8SdT4ENMCjkW90VtTjfgQ/AhSs7bMx1RK5y4PeDmNSQ4YFBxorsgWM7wxSPTMOfXLwrQdc0YTbg8gB9Zei+h2k9fswMwXDjIzxtrMWMyVlHr9vVU8tuRYKmPhtcsydHC6/AMcuH7mZRzNKHGV+UzbEK0RaJVSGrnoBIgVxp+n+5ZIYtDgIPU5+hATVY4BEVRsEt0pBhM+qZdTTds5mJdTiLbUp4JoFaJLF8dMEck5Ta9pAnU8jQb7EXlpEzWoxiCCgDclKdlhBEYB/crJZfXGjn4+Smp1mK0nVXGqKIT7mlxlDjyxri7LVSk6gb69/ZQ75k5ZrCHtkWdY5w7CwZyZa3sgYEzWc+pzADiRWNNIoqxYG8HkBo9GIQB8aaTucTQ4aRJsH4FVuPddLWlpaqbLtat0XiGKPWaBT9ewt47nK8DIiCWxY8NN1+sSUaeihQAlgTwrp/HtcRZlpmXWmxAdWrd3bRgRKvPusY41ZgT5PJB+MMUKQL6jByIoiI+Xt5iDWveJEkiDo39sf3KNCcbZBs3eXSIdo2aaLVfYRMgraPbTY43A6Iq+h6UYFXZiu+sAAjzJZH2dq3aQ0Gy/ml2AiQbbozNiOLDUeO6o1P2dSK0USu1XpMSKBsBlUosP67IJUkR6PHlDB1XYiZDJeiJZWNG4e2SFMN5Tmby1MI0wL/O6jwjFUZixnFSD9lDeVocGjRCIWLkn0ntcxINXnT1FmhLI2gPPU0pEOFl+9ov4H6ZvObMaaGuX5JLiyovgSi9OX01l8NN4ev1LcG6ohPSjebTb5+4UcGKGhuDwIXgFlAfVIMyoAlDL+K5Mgt6L2LqQFviVJtxxqkqL5YcpskD+R3uahXCzHrpapS58BCtmMp2R6TKJa1szGi7nZoVhSkuFj9rsNTo+2i2OGm63hzAw/0C5Bd/Q2cf42X/pUxrzRxtCF+gFS5yWguxTX1IsrxFcKfBCQt0qSq4jLktXzGk3qYhgyNqEEtvKfEGrUJPuZgbzV+pP+Jm6YQhqCjfvZep44PNWS3/Ih58Eh/8raWHkaP10ud3FZ2wP7oWXYYoLoWE980cRJs621aOOC/x+GmkCojf3uLPvetlLXwBkC+VXsveLdLhImuF4ffksryy68WuOIr2FxgO8WdpiNz80DYhqxhgCs603ewWoGf5FnJOyibXjR92C/jhws6ICkte3rpZQER2zQeCfoKSsdMofr3DdjGQ4WiynVCZcVXknco4ZRIojt0sco4p1mNg1/k2LWP2yly/0A7a7xLkQ9cMzlKK4EnTmYHAhZ/M6J5PpO5L88wUTROUWu8VfGybrd1F5etC8CgbreZqWe3lq7ojSbmbZFWRWGLgtGXVKFsW5mIg6CDm9wT6crK3WEkOpjrotcOkO2nQkybZ/Bhhmi5Fsd8VO8qs9LUk1qvhyzBxQYQ5qIfygBpuABTHvZijUGuVl+G14nJKFLlw5S/1Ldvr9LNaj5pen1/fe8/P5Y0dGWkzHA+hHXtqf0CeB6voGpVKqGywmGBKybbd3DYbl4ZMrKRYHX4BgcRiz4/wAP99R9qtYAfMo1CIevq16cu151gHeEyC6ThGshXl7naIo+qtSfApIqZokBxkF2IPLKm6w1mXYpy9eIG9Ga8BQE1Bn31JpCD8mKbCBokKUvsRDXiUBlCriFrWQk/2kLKr0u762+9jgbf28OnLpUFYl9veHQEi6drW9rqh4dldL+heNqRlJGn1bqF0wScDvUPrmBbOJCwPeX5IYTd6lbvzNQ3xN8I2AhHR3FLDUwpArCorScCUNXI9CKAAmmSkYDJ7TLn1mu62D1ozQHDbrJrscbea8qADg9reMCEv0X7EXeHoQcFD9TXf/xwz3KPQyxhoBZ2QXR+Knq9FfDp3gfdiPl5vyOpCeAgwxMERyDsofGTJFbwpuuv5fGepy6B9nplT3SzrEFAzcBE9hJOghsvIY6EJ1LEqQNl5bdNj8OXH+DQ541QuK+Ko9m+bmREek6FaMgQyKvRXx4fSwrrUiKaW88D1G2oGbmVLRMbawevEvL0KAYcqKdlQI6eAunqPG5PcunZQY4sFc6kYrNeAcGvUNwumk25+U7x1Y8220AoY9EVfW88c4OjgcTk6o7DDQUy3CNkrJqbEWmXRXG7ymgaD3bq5R0ZqznQOvvlBxlcJQK3B4y/sju7c18V84UeYpJ6k8bp25Z6vjkGNyf0bgPbUmxnr3VFo7epJQPC2QRItfEDlf2G34hNcLdbQ8W+TGFy+X0wmoqLKnREIN1z9IXYErnde9wj8Dw0c2LLJZZbqLIta/pCrJjytfBQy/mQA0Z7xONjwUS7Rh9WgTEhHtgCGjk2l89dSogT9S6J/sc4MgbxQhTcvNwdMEvd7vVqj3lgUcs3fU+xq+jS8a6T6YqVbIm5XClaMGmx/JDNVoLNRxVM7IsS5LDqCMgq6LPm8ZUdZ9T5P6Uc81JFCPEbMlEl9DduTqnXvQACpCfzxkcljVClkg31DHR0iU3aYm9hfApgz9OfkAsDjhIQDamb+vC0R24HQJhVbO5ULqeBEt+4gMBWLjjABgt5Z2NCBvLeS2zzwRndvgbVXaKxq0ltnTAblxvoxL5tHqJz+ZtE10TMJTbi2hsH7rDO6bH3dth67L4WgtbPxAAQrYWsOZfT5VB8i1hkjei3NCCQMoIJYYBMH1iTgJzMGCv7DPZKQlYJJNWLtl8Zm8+I9ETdv5Pu+j65orUz+ctn/4NM/kAxeTLrof8hUz5irZOYf3sf1fOWrEHeIfXOmqt63qO9mb5M/TZyqOan3tH1rsfQExef3+uv+il+8Zm9RY2mZwYudxz3xx8R/1187laW2HX/b/RW/+QFL1701Z7sGH+Kvc2reYgOcaGFbUvPihu2lHTz1Z5XN50erPDNRRjCP1b3MZK4UI1PTCIvpFNckM6uSi5gDuZldJLFrmeHwBsFzhMMXqTb8BNiiGSXImb+r5UKTA9chWwLwYWwtyqI1+51yBBfozVA8mwU//4Mc88vkvp4g5XSo1KSunSWhji5uD7OYKF0KVWkHr21Pt5STgQNOB4ngkJkoftBeQQJ1OO4HBz5Gdl5DUZN6Fr/RwhQ7flCEbgtekhpK1KuaT/2s9AooU6RjHnXhPb1WSdLeeFNohJz5uYUSpdYHdtiMnQR1dxSWGokl71JUe1D5kWkQOPQAv8SFI8EG2L+msYzVY4eetSwGycJP7gi7TQ8aS286ppZo0hQd0rFzOpCTTcZcLPeP5ojERzkGwgrpA5sDzcft1WcVe07U723M8prknLBTbqnNl6Tstzo7UFw8xc6ZkafiXbM9Be6ETy8jOUqXpPtqW4TmFuTxCj33p4KnG+FqE7dC/E+VWXfsJW/9f7PnLr5VoDwFYtbQSVn+AaLoHT8SRS84aWMHeWneta++r8gBZv6izCm/q082QGwnK+etE9W2aum7FPVgLUdlmMzwGG8zj5szCpzuFVa8G1sEfxRYAah9b1aB8wZPtg/rNZtQdkXDqBQZxfsXrHzwsHPyI2FnQDUskTInZj3MHjp+lnlZdottIOQmZS0gNNRB5Sby0s2JWUW7XbSMH3DSYHTEQmuPQF9EW28XHMiLzGNxFbiCgPr3dYz/xzVG9HOsyoVuKL/zdRqyhr/eD3+t86z984X1X2xdwsIODM+jn+yte0nS0s3lXeVNCxh0818Ey6HTgnVspip6NjEFCQnhsJh99GDWMrikuRevN46Kiyuog3L5LQebaOpZICRV51Vrsr/edd4wepqhufY932naXqZIU3/dZt46BdP0z5yg1Gw2WoSjjY2TKXMxt+EmMfVDmMBAxH1iSlqah5LxMguiNvor0ZKHBbt/dlSkzpDK5VFsWu2Ym9xFwkzhCWC5jM4L+gCGPS+PaP3yNZFr46rFUFtX1tCqJxVuPw9rPLyhK16q/BgY9e+vAuCOZRxXLJiO3JjbKM8IyumLCkKmc2SmIjsKNUqls83TxsvvB0PKUnwY5nGPUSdhFpVToWsi2p3VaurBjhQsZ90FcowTm60SHaWFIsutQ2e1pSbR5hleRIbqQ/sjq+l/Jpx3bbvYM0Cp2YNZQgLboGuljYWfkvO4HHS0PGKUjrfjGxiJ6GzucwsREKsNSgFz4v/pJK2++0b8KwOy1T1paIbipvuWSInvYMOJ7kFB3Icy1aW1PgX6m7nzBYc0PXE5sGngLCYl+l2anlmkk1LR6XTRckJZ8XIKq2yMKJNUWYYH8w/QzVlH6V1lKomipXE9Yq8EuXyC2UiQ4BSRZpkfbVpG/GxH57lsATqsDwug2JSCgowNNZalJ5LtbC5CflZ6pok8EJ6eHGlJjJc+KPEF0XUBL8N44aTwgQcmoH8CT/BYevhGrzUfIDVVCvcn1/MO97cOiMoz9mWWGaVtBH6fXrp1aQf0q62TeyvWxBVOcH31TovWcf3m39xafE45CDB9PFLCzkiXhFeKg8v4bCRZRxVLokfYwxR0hKln/xb2xHVtQIEQl9rRSBya4VwRF5tTUg2HGDtuK/D7xNunHmfnz96pEQOysCjRUdp7C8WgVnnkX3Icc0BeFc+LpbwaBdbMcjBHUM5CjDb65JCLLEqAV/C0WHEKkPMzEXf1JDO2HyBshoLelmImByNlfLIGf4xYUo/Gc59wGbaSyjstdoacpV3jG6U0JAm7sNWGeerX2UB5lcvW3/knK4fOGBaiHrerHbbGdRPqhHrCiiiOJOfmEJMjssqW3X6yg1Q2kXKTWN0pGRKuqrSBgj8eL3HN+E7QuO89DcU8KRYi2f+90VC23TL/9v8leWD8dpC5JaMT17D3Qhf+DRC5WP2yHSU+1YhvmGfs27vLzlJryg6Et+VZ9nImkJcMBXA7iZdtOzprTnFrYzM9FQE/JCo2GIgXcJX2H4TnGnpP2H8mvKhrYP8R9bXfUfOND7g+f3+7fT7PXznMFqGH5eCkdOIMHGMAIoDD+6ewi/MAMzgal/U3LcgAvNmfvjy66HLgVuUoY673/fveb82yGmdSym7HprFjLcIOXGGtKgK33jvinbrbx4PFYCzO2zuXrKrxknlgCy7DR2TZrfnleSP6nDb8ZtWXy6mqVSkMrGOaJNbC0R1hFZf5txYn2UL1MqJLNVIowqyuDa4amaYj8xXsa/F1gw+bBz7Sgvbs1XmObrwtnayckEk5KUWfhpcZDYcSC/aSblbzfcbJHQL6o3p62LkRLErz5sLtd5yn7z/m84xzSEFCBnzlF87UOZ2flPcE/N0T+s+9fmwnFDA2X2x9yffoS/o7WZJK7rbtTOhBf9l9bYl7T4v6ltvagdbOQ6OqT3nOLBF9XgNeNENOgQddJteP7jEXf5iNThmyxmlTgpc67Mm19MGkJrBh43jPT3DuxaAxkcIa/dpiwH7Pqz786uar24Brjt08Sm4rqZgwRtwfmObJWR8DabZJns9/O6wP+fS7b+vOu1vbUuv3l4Ydyck32zftQ+8+MOqknpjtw3a9pNPw37m4fjwxy/Dnz5bxtjGetioBn8OfDQ/d8YYWoEn+CRWDiHofQM/APRvG1RG77HNA647ZPEpCKk8FOsY6xh8b9uvFEfwfxcqC6tyqkIqMfQn8+j7+xwMa3erjVeSFT9dKX+vl71IwHvX35VHFjICJydTAw8t/Fu5e/Sf5ExF/qz020Hukdbk67oo+nVHsspGo74oUvnbyX2S7ABVbYRcubiI0ujfUyDfr4tQc1/qXU3OJgds5VL47uxse2Wf5czJkmXCDo/murOQFhG7xSplFli46+CJ3r+9v/ZbieHSEK3UsyDKYsSrh0RCt26h3DWCqbdWAXpWOJHfyaV+nv9A5ES+dIe5mQzjuz1ZsJwVOpNpA3F5ATl0Ux5Z0Z2kTLgH/GTN7e0u0jHDNcfZ6ohvvhM9nKfaYS1gjVWX7xEYvfqx55Q/n1MfnllZ69u8Od0WadDj17J1SeVWTlNwot/dxYl3nzQ7Of9wsY0YeWyuXzKFkhxPo6uMrMbY9YxGkdFMb0uTYBsFFpOkktoayH3ieKgwbQuDhVTAUkESswaewaJZ+Gy60ShrTFyf2Mg16uilUpNi8wbrZLT+q+na5dTXgMsYG/cY3xHWdbaMf3+xS3Vjo+0qZ23DeW3LDs537bdgi8/A69nUzdrcspgkcQ1ebSBsSHlQJ3pvyCPH+074XwyOCQ+a+wjCMfevgIZY2/1Rr2ivpDwn/zwvntfRAOv9J6vvVUOtSdaJevKcMwt6taPX1ia/vLt/0FxkM+QxHuQ63BGx78I90O+O4ipqDPHz/Il7sNCV/3f0xHGnENGXIFH6jiUbhGu4CSJikv/6NHuFHAfHnKnhH5pPT6/EPky9nHiI0+44PnSx62S43xxjpAqc+xacqxphuOc10ukUa56QO7EEtH7I/0quuzf4Rb2AUIovLhV8GyFu9QIIMrsMwPGOjfyCvwmiti3tyfTSj4O+OjOCpQzh3r6YK7ck6spCdhqXLxqd6S+NR20HMcEd09DEDCyXQ0iD5LgXReVgOlkabShZMcBYusgEpxfBDm0atgxC02zilrazLjf3SH7tGD9jKE2qX1ngqfJJMUdWlpoL8fHaaqaoKGSjQg3fLK5o4GTIC0OvCvuqNxOzms6bGyeYX1fmM640bplNW58xSGPyPlVPHA9l2HiGatxYeirOxknVEYhkJYJLTqE1HNqTVQ7ZSn2OVfcr8wcY12vrZHf77fMpjfaVF0HAuQ+crmcY178Wx6SGFftybecza0Zjb5YJg3qimuRFefINBEXxKD+viXq0COEopsxIw9eLjfmxbFaWDzf4s9O0/e7OHvFB2dECFZbGzYpgccIUw1HFx4OXEY5o2Yhdh7YpMhqpKUSJ52MFS1udLIYT9WnGyiEUOOZ2aPbQSHbkeKe+xLb6v79G6TtTKrexFyqr6Xdq7cfTajAC52dZ/Xsugg1mzmdNzTPitYoa7NZ/0aaSa9RXqgAKsyhSaSDW8Ey7Ex4ZwuIZBszrMK1/lquRqENv5ORmxcdHKfw+eNIedcwCznXg3CK4K2WttQjGGhmbO//97DWuf6b9eyxW7MNGFifUd8wiLoJX99+Yv7FjFeb+24yu7ijZG4DA+MO4q9Kiey6Cm1P9t3PL65LMiTy/ydx5sc3/RXBPxfaHFdunmFP0X2JffEcgLrvZajmeKdf3Qf2jr/4+w6urRb29GZpWxk6s8B3RP+nB0onsmJVdBE8zCiGpXF/5alx5b7GvVlqFb6FoZEWRvGxEp/bV7INYT6XgexLs9zc3JgkuiAfFkIuFxZlwrjcH8deWT2z7fet5vgoHRXEkNxvaBXm1rOWcb0govi8H+XhTv96r7JS+bZvobn09//b6kTPatWWntW0j4tv19YK767ed1X8OV6Hs0oZaqVZZyRaXoHolOUpSXyPRKn56pMWhvRm2sYmMDoa+BLc904zZyM7QE6hUbaAA04T2eEgGXFgXwWNZzZcKocmaIXnxAPNm8zrF7U0jdzXrhz40Re6dCsXapiEZlXLuusAdshzMADNDjSdhpb5CFIf4pCO/EGvxo2g2SUp7WPPNPeIf2radVpUmNbkXeap9YgEX2Gw/7v1MuBwhjEkSTr3i+DvmXy1H5ozQLjjxziO3yQezUpxma6B3Zl5QoYGZFDGSji8PSzMropL4WEOcldtbpd+JTUXpVun85Yghdts6ti9/DW8lhKT1YeHCOFTMYwk/VI5UoXihLDIEJqHIYopN3G6EJkzswfWpZ1Qpcu2FjoyPLJ4pZWnBMfqHyAnZRdA4u5dRCHH7Urwap1wbL84L3aj99iL4olhfl4li+y3mmbuZXxoDoqtugf5a2Snw1W/Rj6mPn97WM1W/4AKwAQeLdnuB2sxtwYoJCM/Kb/P5IPsMPNoSUbyWb15203g0EaoJ1R5Nc3ap9dNS+pkirBRT+gtzyavab4dguSa1aNXP015BD0rhGtFk+oZSFS/KFN4mKvSYDgxZoikoFmqw77qLXt5voh5nxQHj4FgUFfp+5dbtC1huQl+iQEHHkbFF0PV7eYPL1CfhKu61Dj4kLWpmGEksF0KrmNkQwVoT5LWy4nVu5JM/m/weKwjSumdHvYlzS/k05VSs9ApirYlgNohbCSwXkvFcgbQIPqSDUTcAPtfeAHzrPBAvjuCiKkZonP43qDdR7tlB2kv8+0nyZ/mvY2H7AS79PsVcm5peFs8kqiFynIgiwPEhaPTgpltNQ2tGE5pSrdVJXLQUIsXJKTKcFIJGiLYtdQNXNpIXfYM9r+VAWFEfoZCHoSwIRBH1AQJ5EKUgRPiF34m9LIIweeZys+7gBPy9TOWSn53E/2L0+U0XFG6skEyqZ34WWQQWXOl2gV1zxI9vPJe9zwRPAWv2qncTEtyl+A2SzJIYWc4g+2xqDo/ApbLgvf46azjqDrjlbuzMdUPt7ohTwyfATT2hcgvr8z7AgunNPlU2gpJ0L5zZsIeI6EtP35iEjpRPGntHegeXBnsBCl/4d96aeKrBj0MOE0dHkuRyjomRxzJJ5BmkKlmmsOnrOsSfTlItyUyXxzRYdcPEbE0XnBNON3a5z2vdnv8+d76NUXePfna/HJdGjyLppTLHr/5oeZKcKOnw6GMp4HPt/rwYB+Z83/1Q1pemg+KWFvFBk1kNLc2JNiWR5hizCWkZSxdQn9zDyM9L7FUo6L35+b10hbKHHiAd+yYzevJ+y0o870fWQCMOKbxYoZg1HM5tEpb1JOmYxJfMzCQwxXBjNAlmYHKzwtkkYdAywHGRgzmDmx0KVI870lOsbmHcAAaMSyCheYeE/ijY5O++n3vDS7PLURB/dE5MKCf1dA3bPTxBAp/yklM+Zf26+HYRBUK/DwyD+j/YQfJz04nSbSVqAPfAgdrIQ3XTu+hCZEzHPXsvY/f2+3dwIGUY6bUUM39gzeyLcWDYS9/B9J1knwd/twOVsiYtjS7CrCBH+sF33lXsXEQPOUZst8YkzRLhjle0/mu8jwOrbPcvjFwAfK69pJlwIjHORKMpSiQyRdBoWIhNQnF/iHGHQrYd7A4J6T64LeRzWwZcuFnVKruqqrFKbVdXX2rvawcwtvsPwddJI4HycXSX6lNqntGi89cF8kY30kygD+2XF4TZ5BnAhTXt7YDzkz0XoKnIpVF9W/px72WGp2ZvTXDgt0Lguw6xYwFsQojSZZAKPasSCjQDG9LseKHjt0C8+ADg8mWH3uABQNd93rZIVhUi/gkShhPQ0m+VCEJkRjBrT6rAMnShYQ8MMxYRguQktNxS99hc/zsuHc+WhuYzElG5LGk6Lp5GWI5C5yYyQvPHLQNvXhPuLc88GRE+KPDiY3Be8oyJ9L7TefOB8/m99+wxHUJkF72bzkNRGxm7t2c6CRTiwg27cwUJ543BSuQJJ5VUdsVFr/aODtb3WM5q369kgx0q51cMIxUUbOfzm3fZHbFshRlg+pxtI0cD5sAtzb6yGiPi4FK3JTSWC1k8j/D7kPVVSLYjHqki8TBY5A9v2JBQnzsFy0ygvYV33v4npiMca6Dq0CwWWkflMIuTYNX2mtSZk6MK3PgmPo9JxeiSWHo00eWmb4jdQdNvCEFBeOCEV5wA8A4E4CrQf3fv/pVnzdw/5unLd5Bf+eLnfh6v85tdCRmCDLpNXz/1r+9T0Zvr7wH7pXwV2wz5Nyy/vRUaojUv58G8Wx93lLtlUtcyTyKCAcIIfABmXFHBjFfxXoIFJQUzAiFCrs28BTNRK9GhI1+44i3BBB7wYNEWJ2d554BiemIehPDI1dIQq0sSg1yL8daJGyS4GmjXa80kkk4T+KC2M4OMpi6cPIz3QFDR1AwhPK4uCDua+pDvfJR7r0chkeLUqil00/tza4wnv6s5unQVYdXrc/FjTXsVpmFm/gpi6sNghdsAX9G5gQTeswCBwjlsun/RWaD02xHAy3IOqxy8reEFEJQKCHOwyxYtkWprfTZhQP1S9UMj2tqxlcrezZKLl95X874YdCMpVHFTgcI3sVgHVwmJ2+94Ga5UFlbk37tRUKZnbfVkRwRdG6WP3cTxd4R0oxg4C+EdQ3cJOYpvk+DdnW6MTBR/DiGcLCdGM4qXaF0NyOmnthvBLCQiHtwwwyi+SiVxNUa5IbCnog1Mtg4TUHoMm40xEGuBJqn5G4CwvQ7NASlLcXYo6+0vY5BQx6FG8BGszsMGSjGG3vNB2HYqw4UJvElNSfir03HjXw6hOedrA2GdBiLBU70nR+Lf96G+vcwduTUpAa0HnOpY7sXOzclf1AGBO/YXzMTd4ZaZiHl3jdpid7jl6OdGLsTb6Q63zKGQuLJSbRfsctS5IctvFBcD/Mdi93NHQCOzg70hCiy2/a2lAE7yWiH3iEOo5XAf2/CMj3peh4UHcwKkUM8Vz43AlkVYzy3odorQe7HiTAxDB6i6r+VnIv1dfjT6+xt/dPEK11umG6r40XVdNld7rd3eTvjZp0eEUOXrlwZfRoWyZT3Am8/imq5vfvhDaBRb0pMkV8s9Fuy85PfXt6w9NYhplbd8Yc+66kZpbyQAgpX8isojmiDB/rr8Gu33oy3BLgjhZLmiUAkOdUlEPPhelFKNnngm+lxLaROoYt1762m9G190pHpxDIBjBjc+MHEvNZYb+PxCs/38sQBvQ22jT4mbGMKmSAm0l1dSyTYoowTSLqyvlGi0OgJBPdx+s6JwlJffGHms2Pk8z1H9ZyjZfF4aJnYZ61vjCSWdh1AhklnC6LdMG9/gkmkVWwiXI6U02fFk4Iu2RN8JIeer5NOi/2THE8BvAoCOJgAAU7swiO51JSjoUkhkCN5dG6Jjpiim0Y8u+SajWeX/JwAezkGlKG9OCMFds0dSSlKMHHPj8cDR/JuaYW/DAQjxFg1A+1Z7bfvqsxfLIBUqkgtJDIZiQU4qRBGLk1UF5CdYRFaqyMWA/hdirfI+JGe0wOc9/ckjMj+BoMmY2RyXHFhgZU0/klirKi7KhrsLLkDLj2wdTk3Ehg+OTAaUWi5s776T3F55SyLkMetejEZmGofiC3I5fV7qzUT5lnCfMF//YH9kCjD8PvRbmxQTHowoTc//jke+OCLwJ0anRCuSJNHYxDzaTLrlBHyduQdYBgLjx9R97cX4TQV41z5a3Fh53540R3um4yPgHeNPOTn2nT/lwmNjFf4UsezQnfaX8FyM4Esy5FgrzY/Fsh+xLMXOyCp+6duPq28QQ5XnlaFEonLnUcoPFIplKAPqfA98Z/Abd/Q8clX72n/m/wGy7mirY0U0XnFB710kBxYYvHwFgjgWXD7Oh92pyeX74aOSQ1Oh4jAslLfLRTia8KTtsUIJuJwsdVWUCDQ307+3sNGsN64UTcClUHEUJTT5pQafBbWupipbFR5Cv9vzbUj0a6nAA+el+iU5+ePK73WDdCkIHLujbPgdWs7NKMjMeLAocdu1Tglc76RU329ma1a9f9jGmhPSRgpGcLq3qzLdbl8m8b+5me961dxY+qkhEbjCun8UULoGVU5d/N55w/w0bPFXNk/mhfntl7Gz9lno41AAurly/9S6nJqaeLO3+YFqzDkwdWA/qqY23uRtwroeOCt+xYPPZpK/5vr0ruLfvz83T7J6W8LSmPz08PrkBM91pLU6ixAV0IzIHB+aB1xwblh9UVwQyUtB1gmZOFMypxTFByDt/fdO1PgGGYNiV4cgAze+ha8pvUzXxHZXGdee3lGdqB6M2w07nBoLdhL6pLbS/C1J5uLP+LUtSceKy5IOVlXuppt53SEX1VX92CZ6jbzk9r6+uotBnDgtKRtO4udReNqQtVxORJlUmUdkJBpxIiHZuG+fYxowJ/EOMSk8mqqM87zN/tfr78Yemjlw+av6jIhNxv3y5i8DyZ6P0Qv8ymRg+j9GStpAOSgrbd9cR2/q16+NeHxLauhVqPd5HjTJSwK+xlJrweOfp2HmuenmgYlOMI88Ce0lnmBp4hNGnFseDCVnvZ/X5bnRJM9L45baW0bAv9y8mgcQ5Hx/HuZmWCyucaT1kmc98gBLrjUf2615f3zxiwIcBrNLQSE0/Iai0/KC0Q1VUxpauiWTNoHuwgVn3sG+EIo+ZxC4X/Up4hVi6lnDEYz6IJ61O5J0HWxM1XYbYlqfjqqupSqUolKVhTJHw2D8dG8VjsITqwd1FSRBqiVrxRkVm7NJXvAJSQ/w7YoluR3/8PDAPkR9bBbop9sdtNcINk+tc+ajqnFrTOx1V2MulYo7HrRaTIKbgBtVkvTPvZ96WSTiBJf1sJslOCbr0bJdFTgYMsDjHeSj4pGJisSl48tDefv1kE6llJyQXpYtBCl+dGq6YhVGS9+K4/I4LV605G+O8qGn32VmvsHDDIPmL3oPzRQMELN6XBAP8bn6nRadFcT0bWTpF3H8p/IKHX2Z11/iR2kWSXcKKqEx66LhkV9Xm5qttmoZdbudufBUuSHlsCxGKwa0eBXBoNwzyfGspDCdzbFWeE2sOqrTOFAdQKQhLgaNBR3yl4lLCGiPVqOimkONN3KQulD2lm20Gq/F03gWz8sLvcHyWtKxVAkOQT/SGe88BNY1RduphR01OOWu6SpSJmeGiNX1IFFpjLeWs2USph0ZmWyJxnVTfxDjTfhoXmpiUg3WHKihH6bumzRYrPBzE8mRASNL6Itcr+kwlhUaJFjvEK7LoyBIYGRCJU7JoIiqHl9NxqAUXbm+XriSo2GmuOmYcCYeRAgTcZBPeYOuW1ZYQLKa6nAlkZb6Rt/QuTE5NV5zrNb2XHtXRbsQZ1VjJfbGxX+X2OsN6hl2m/JjlSVeihUb6RRS2aDRSDCx/mU6t+p3OmcHeBNPxUIsaRRQ0eREFlLWbAdW66szlNHSklhct5xDuw1QjVi4WXNkonITtq3VXWnRgIkHY1UjqsY1yhv4tZReSWSLHGL+KQeFdfHzECvmlDARPe7NYGm9jAuk5xYI7AqW2jKwRA/sxYHuMDYWb4jro97cbEzLVUcAxjaXRY6cT+DKlHqXK2tw7AzbSDxd2czsmh6BcUsggQQSSCCBUaC0y6G2plaZli1Vzqlpa7YmYTu7wlEqVhvdn9Oy6jqCUIZqyH6lxMAcc3blNA9LPMKCBQsWLFiw7Gh3pshza34hL98gkCZyFpbdClRTrCrYq49MVOwpesB0QVPQhv6ukjDunhEHQHxMlizroNNUGvgW0ZwR/LsKNkvgptRYM29PXidjtNo7HkXX0Im4VL5mrqJyVCWQBHIt4WorASZiadkhh85PCYoq6uQc7LID7Xexy/T0DsgsP0w/9EBwDoIrAO4BYLRVb6WNlbukd4xGXiQjS9qYtA90v8EeKNa9cF6uKvf3JjWjXuu87kl1GCEzxt0o2VRR0h0k2rFVOcDJxFRsT5ZSxpvIYoFYyz+zhfB1R6k+xEkAqSTX8KR17gXxhFw5wUkVF+r9q2eyvg/DAoKTeOoEBUQciAQQ7vw12aGGRyI0YXMW0+lR2Et7smmEiCoqQb3ZWCIXrKlwP6FUlfqBYTEpVpCwskbROIjWEFlzdMseCgCglhtHNPBroxPJEwvGdkD5B+xPYEXrdVEplARKAgUAjiu+VBdkKq+Vf0cy1mDrxXFglACAP46xcq2sFoPcyVCn0Z+EA4BsqYAm6gE8ZyMrHRLklp8/Kagm5Ie81/VcuJmt6d9RJWaiF7PZGACQqfM5ks4Ph7U6ZguHbCKaCjKvd/OgVLjYXNcWF5Qr8YpsPJrsGRUAu4uOUuFCc40N6++yeTExYhY3FE3f3wsn+d5QvJM9UDzM17qIHfybJcwOTT+KpDNwAQOES7iBRy1brqJB6/5FD7j/cgdBPqF49P2D0ELqUpzBEEZmbF3uwRx3k3xo0FQ/TGNqvfsyiaVszlGtrObLJDIuFYZqrS/G9sOR0mNUve1xw/sBZBbmFTGSPysbvIPZK1s9M7/wG2NTjU6Vy6AMBe7cd/TZtAqi3yNasD7v+r68BtYIlzJSgSn2K6qmZWjWLqAjJmMYZO5oXKlV+ZzGw2zR76By0BCYJ7rKDsAK2d5ioTVPDsqojNUXF3hmUFy1qiKeZ0kMxlkZGhfSZlZHZhx69zn1inUdMei6mb6KVYyUD7RW2xUXsd160dSQ0T/A0rkVrVYcqMNqGgm9z86+VChV7SEfg7mj/rv0OZC2shDERWlCp55FFQVsh0iT9Xv/xNkq3Pp7cTKbItREePgMGke0KJ+xLDCKznVsoLcetWUtBzUKi2aasscVClmxF32RMR5dlovWRqqqyV49uMgEiw9oRdLrYF5JJ+8vvEfnSzovq3XKdMilw1xEMlXzg2jnrtMxQ8yBxjPGo6sOaGOh4vL1F7Ce7axWNbBPJvT8YLGMjZH8KJI6TIM4tcdmUeDWHqHpR48FOUdKjDiVTtvV1Q6kJHvAaRP/pTznojciNlsbqnKi0oVlKJxp2yR1KBWiXz+FH873jwIAJSsUxCAReXiu5d+03/b0U1zsTN0gQIAAAQIECuTk5BAhQoQIEWIhNgtgKNrJFuaSl85Xwv2AzGr09S+kV77ATc5yk9McaGCu0XF3x9gnE4GgGh2m0fJn/EFu4ROHxoz5omch6PE+iEYgVyZWQqqP+RVN/Ec9ehN34dFMUEVkPLrCI70uPwUBPzEDOrlgaaGbNUV9HHE+y22jr7VEYKLRBaMYYKpWr90kUpR3xAiLQuP3vB2zqOkfnvqE5qGw3fxo0wUV0r85NDBw1kzXzZpwbboYZBNXEb3aiAPTEtUtR9hPqB+JfKtfPsA5Me1f5sVagDAgswrq6gMMvnbvPmCDDt79BoPZrA2U+gVJzWEPcGi/GRCmaE51biMZGCWCJ5ivt2MtKZLtCgKpyPsAPh2ve8s4mE1qH/qt1F2znDOmDIIT468SfOq9X+c0whnKDFbHX6R8l0OMZw0jmF2G8mwQy3QqR9yagbY7ndMk2hiMliPlyjW8TKSBgoKCgoIaRZ5uylQdzBzADDPMMMMMczBjALNEsNnm5Zv4fzXICO6zJO4jQDfjtlCgQIECBQoVKOgmZ7AklL+NJhS3MPZB83WKJjdXbf8+E/IyU5jaAY6K0gxqAu05zic5k7nzA0qgwzrQ2Dg/q4b5VttqfPlp294yoekiQ2Gkw1oDVIHdcpSmtSBr5TWfK618tqo3pzMQWv5KiYtBOHUD7MvTSyenN8ppPqWH0o/y0g9HvVRBvoDtRxumxkmuih/Ja7gGy9pQO1WYiVbDW3QEAG541ng4wrKx/JT9CNtU0JGyg9tOVbqZfIRogzpWuoWGQQf89U0n37hlmt8nQCFq9MrZUAXTD2rzzFsmSGus4z4lT/3M4gnEdjyuImMzFdsF841sU4LYIN4AEABE8KCCgJwhudLrl/v1dr7Ja0oM25s1JgDoILJ6JhZssgWSQeCpzKMRVj0w4dAdubcGnMkHpYHF+ZVkyBSgBGBjXIcxjMW88LA3GrOiAUc7zmTQPaCRV9nAhLiSayyaFuV0GdgeJ6I8H8cTLBNNRRufLgDDLQuNvv1CHdtXyEBTpD1WVdL9kgUXksJz9JHe2MEub2ikVvNYzk1DgqG8YJlOS/Qarr+5qdCw0edOeWnQmxHcRHDcFayP+SnmR/tuhGR5PKdR/CBjelTNFwzlBh7hB1GGmMoFHODjOBumlnb283HU4zm/sJcKoU2cnsfIIDdqkMfZKJOo49GYSOBsajnAxzGRSHfOYzwfh6NH6xfDZzDOmCZkR3FCN0M7J/9tCQGPGRhgDXnepoYsCFIW3lAo9AF29ZpS7QYEBB7cFnz1VuoLH0haM3HTEB1utoxGJZAu89vdV/OE+v19gk+oIRXmfuNskfbCwe1foGr9/Ft3mO+OxxFifJOFTgcYlzWytVVerKf20XZnTwI1MxkhGiRI7mWEfjjJplv5p50pgUyVIja0oYd9qna1szN9Mu7Q8kkuQsZzCtAFEToOKF/Xc0pXfETWIGcHz8cuxng0DeW0C/jugqEnk4qArgX+Ps5pIrie6QigaqXe36bSOvo/7D2FvVhCqaRRhO3hns8bzNBft+proZS7YgWPRT2fxUIBCzQCGrgvrwJQD5R5H6s6x1U+VmZRhDRRoy4ZYYjodURd76v680snPcA59G265f3+Os9mtWM58WcQmvTN7UhSZyOj/9EO1Fx7heTkKdRxvLhSKuTPywHp2nSRzjQ2/gbpEJj81e7sdoCxL6Ir1GpCm6VrQv775KI3/0owsN+i0eTKsYrrMJRSPsabRKZvpIV2Wg9mmXKp06VgnNSwMpYwm/2ssj9Qw2dOFPRPjUidU98q0XjFDNt9WeGz5jed4ZZchFmq8Bsj84ZmDLqChd4rmyGqLVRP87C0A5JcgBYpg7qKSoWi1HI/iWuSEZhm0q5YlfMLCmnXkNERX48Di03QyyYTzrYThMfuCyVgF9xBj7nZ1XoW05WFsjebwe72Gqb+cos2z0mf0wvs25WYJUXa616E/t1JWBZ7/1l1r6IZnJm0ixtJ9+RYaHQdNrYt2dgspze0U+dTYgWphX2LGv55Q1UMWO5NGFI6VfvbnWom4zK9A6GBrA8onixxANylLWsCIDd0FWSftKxlJ7TK1MYIQPCVM5XjhU0RmZXC+Bu0emyQZSPqKLZDB0l6uWZ6bueuJnNYm4TN9OPk6YJPcVylQPKAdR33Ng3bpkVrHSetakPjNZmRscDfc5HO3yxNTYcKAPWaprp6UPx4Pu4KnedSrvRrRxtWde6EMgJyKGKV1p3TKieDC1jOLjkuM1aLcuZ5rrsmunJc56E/f0jUC/jela7uDkdFBlliV9UVyEI+y3nWLOgi9KkdRtUfQhZQek73uNYdZxivs0RmN0YOzmazobJeAg9hDeLnppN8k4EspEZcnFDu+g9Di1lpheM/MX58SA8/o7p5oC8MEGj6ejUeofDeqkILIs3TzXOYz2Ztu3b4BCqOhVcPzCg4MFasLK86w34uvLotIs1yoMNoY5/1YjGzTVCIq5lZwLKz2X82slFth5/rERsj5RsLGqelh+mCjBrmfL1Qgf5DmhsXZtFaShv5NzXhjzFA5GlT4aNVtu789cq5IqMMY9iLxxT8iH7coJisleiFYe/nEO6+uAcxwGGAwXT6++ekv7oFZx/u5mat5StolmKvzoCoVrUF4wq/WT/c3d2425JZ8yhBuN4fQDQwjVLpNql2hdO5/K5b7gWNiT8RfSdpRngESGxjZFx5xDg7zSmkDir1tl7Z55NHYTVhpLk9cQiJijgzPK06+9GbqFshU9SkSPDi7klITmLI+hGxFTlhs7W5uZiXbBq3EgV/2mPxXmEcyx4iRpa0LqNmBWbRtEpY1UGRgURyTpDfgpwXZYAMda1eP/kzrVIYdVtw0Ab62m5I0+naQKXP7oIyPwXe6caUEpu/qy50T9AXAwm6tM99CQpfNIjhq8qKf0qFpmajznCrUYcwXghAoENpJbwM42UqNVAaBggdrkzDlrTWyOVk/cvfgFIxQcz/Q5tTJJ3yPeMk2EIFBzBQ6KJNjmW7vi4WkAWYRE2XCOQCN0Knk321rrbIw6h1G6Ia5Bo71Vy1ZKAH6VOa0HoTr14+740r+AMj4TxCU6UH9YGRNUH4yuRzghbYouhJ13aJFw1H9xp5LmpbY0/IgrrF5z2lai/L1QPd/T0KfWxoYQcos4FqrJGyRbTimcMlMQtlYwwmMJONMYTIzOjgFjPIDI/ptGxgeKyjY3jI6uBjK1AZgObcdTUkeU2Pe6ufBM4d1FM3MzFpV55Th+BDRsUHEDsvjqbC2ckouDIwOj7AMJp74zmMRsaxk48ZVb6Hy0gDuII7224eOqj4QG9GTMhI6J0gX5XCWSqc0RA9yQeMYCfn8z2uEQexgRTPUPpdMJaN3M2Ii8uR6ItPxVmxXF2c99mhyLG20Um7nTQXdlKkYxXcYPtaobTXJ/MZSJtadPBWElGO0ZUh1MmsIX1EHgTfVI+AkyZjsH7tdLSF9IPgbR29zKeC/4J4+GgVvdpJX0N4k+B3/ID32WBrP0Jc+Qkn6B9FwPnxWu1t2RksN8AdagDsrbTUSH9qfbft2u4N+0zjl21LM2Z2321rbrQ3ThlqCxHezC5RrIalfdotMHfNg/nYTbrFMGc3+R2MX+4ti/u4g8YRmfvNrtol0ei+6RWCviDBqb3TEN95L1brGk3OTu7TkFS15SCP12/sYtGTLAjuql8n+ziYRBGmTNW7zZOtUN1GdHJ2SBvW+nU3ouZ24ng3Famsh/nCj+vS34wqsLbKqiR5tH3a7Q7tUGoj3fq+7wT4UT/qn7bfkW2tC5tVqM6vEpGezWqncMG4OwwKGCcx3EiVmNhSS005nynybLKd04iFyhj11EWAET1Mz4Z2Kqv1aHMZlv17cP4r/35rP9guvRVq5/7cqeOTN+d/pg3hyY46au3wU/2d/7nlv4Ohj4Ltu/8eEJxH36Pvnf++tT+sfkU2j+F4J/ee/Du+Z++oB7Zg1yW263eav73tdv+uHjOXbI3L/8u/uwXmjt+xd9p7pkO32G1/u8hgF27v5C2747fsHfWOuSmz2Yd+cI7rdZ33/1kVv2yUWd7nI/Sba5s3+a0tl2tj4+qrfeSrcFz41TbNVHGl1X3dVOSjelQ/bf2sfL1L3eTAl6/810+zuj3IjosU3PwqHpU4WF+xp8luj2YngyWsr+bT0O3J2Fpq4S0P/aXSNtV7PPXmSx7IzdF7vBHz5JGVH06+xUvBWaw5pkwd/t2/TX5n79n7wgf2x3mMxnzy486efHkQ31wKIR7+k3ytTaOvvc1ee5lLh7u9Xp4p06rBDFjDBUHHy57LzagrtkP5tuucWqKWuWx7fhk67Ohjplkq3V9tAuFO6pAo8CQI7eY5zTgZZ1F3b5tEMy3Gel73ejKmJFhkes/WPlKJxH4qF2IasmsM8FjRdjAVqPuv1nZXcu70gWhID10A5ZtaDMkZMlXFvY2fIgS/OCi17DeF0gPdFgq/Ll3Oh6094RExNxOfcKJwpml6ZTQanEZ+HQ4WaFYNgNs0liJcFbBTNh0IBRR+mRvZByoFaIOOAEDusPY1eDnkPuw44oqdZ8ALfOiO9FfMREDQt2U4IZvnLZAIu5nlk9wW93ZwV11GzB5ApUBQppIstObi33djb+yEXG85rzgXtO91UHimZpaVAo6RDytbtALZ1OoBwvGPwbxVCbSubVHGNekDp7xz4VPwIDU0s0TpXEHSkPbs6wJIx0GEhC1yNlS4yiBAJKE0MFlmzLqa0bcWwyzYKQmIOiSfnmE76tNWl49oTXuuNjZ2hTTG+AQM8YeHOmPM8N74lQeFN+7z5uSa1rVhVLQPdEe2Z9tjVAI3DWJnqVyliOHiIB10V66wzrrDt5tXzo9jKSlRLRiySYs5cl8CZfi2YqKztqKgb894e642Jp5RuQ1ufJfp03qoRhZRijgBLtPahyqNwulHuiYK3n0EZrpdhip0ChpCjl6AWCIUmsgPR4iahPUodyqCqzmShQDalh/PgHWqqxsdfjZsMEgbbH6P0Pv/V+JJVBFcE+yowF6xqFOG/L1TmwTeyYwG0GtlO+Xf/4ylMpGPSsXUVVReztf2jLwrhC5Wyxeii9GoZOimoBkKVJZJvdLdnDTS2J2eupqwo/1G1z6+L+GHtcYuImqoi5zILMJ12pUHxSIxv2EatjxOk28O3b7v3G4VFb8lszN6XBnvCet05tSnvkjTdNqhko/cAx1yfCM2T+s7B4gofol9Q3jM1XYJcf6lW+rERc/BCVXXmzdwl2LvVuQZO//9+OL7B0eUc9qn/VDpiJwhS3OT9uAHJTlwwU/F5+Ok2uDaOEPD5NSf/aCerjmurt+rpRm/z3xHtSqvatukuqG49QsGu0ZHZveFm9XJHc/snEMshWJPn1nKpcuVu0YbbScy80F9UpdvE8rHv6/KP1M/9z1+th/q7xiYDqY646ZO+aCOac/Tt9M387PHE33uCe99sNh+oXR3bnemFSHooL93FMRXBfdmuJNdQuLUzUa2AJr/xfJVJM1v1N3Bh14NoeP761cwfd9O6lu70uoAgbKULLsaaXQUwnjTghB8LKrReoE5L4TL7KOjZuDl2PdZwkgzzaET8ZKGYdRY+GOeI1xqaySgHe8vtFCsxEAQH6oPg6UMua6Aaf1uMMdFYoywYJwQ+z4OBQFgmieMzTcW+gAZhmUIMbJ613PIJfWRXKkE2GvJyFRzXb2eo4xTXvcFZTrWFaIPsGQQ9umjoxqaUwaiM7dnWZZvHDuRAI/jbLDKRwiAlzAAm/93uHBk2JiRETgNAWHNSsqAiZ0RA8QMEDESzETDAGMlRJzDTDC6wR+YxzHCECCK+ZUBgeWS2gTJuFQZRGfFpBlKi4BDgSUgTcPmCG2EmDGL7z51Y67Jn6XIDAghxxyhE5imaZorbfnTshD3y0iSJK3+37FPkOhIiYUp5XFh2orxKsg5tcS8EBQiEGAKzONIU2VhDjEwja6nC5dpgqP+iEKu3o0c0qdA7KkmdTKKKra72ppVQkvOVx2MRxY+z0I8TUdjuk4AmUv26VNHNTSWVk6JGGMBF6lDdUlp/kSnpp9iJOnjmJDBZV2AcE5JEsqKYma71pVo2geJhEYnURBFzZsWAQO8RGyekQQn6iCohzR7EsFR24qqE113QAEpZOnchW4zALOYencxJ8wM5WKhaGj49fRVCWHZ5VwviJIHnMSK+W+noXCRR7Fcstg6YZarb9os5bXcSs4o7CKirCmqTpOEUzXniFGl+Zm59NlDYMksEtddZMpS1iEFYc97yYyT8s02x9r6khqZdlbOOF+qRr2cs8vyuGV5BQHO2VefLh3V0FhpuRTJCZ3dd5FOrF2NEe763HpmtYmD1uoV9BgJU01Vv9RqNGjdAmF47le71pVt9f3ZjDUdqtmSKdoagsaHSUTORJubqfZ2xJh0CBq3u3eBQ6bUa3XlvRoGfVxx01X9XQfj3kxQH7+8NX6LBCnbsS2p76iGvlO9Wq1qykc6knairBsAvuzz0W9Z+JwWq51r7xvbMjdt9sOsX03r996X5Pb5evdHM9/bt+aeTG9mWtVXcl8Wg89e3UnIzX7WNvgNQM3VjI6X2eLWjjn11lz5ao6Lut13H/fHrpuVr7Li4r3JyRym7cc3t18Amv12+DR0VEPfqT28NXOTm97UOtF0JxF/9e+3cctSCxr9RDjsfxvDaaf/OY92Nj9vMTf//nzv77O22/nrbE3dnu51t+bS9hidfrS9NVFp3hyxY2pPIvOGdZfbV/fIISFxAuL09VQnUfTzjTd9evl1dYyuie13b8Rt//NL439isNyetyWNHdXQn3a+23l6q/q0pzl9AibuKQz/leDNYLEAnCxmQESZ/W9nE4oJeiLMEDIzWyDUnGNOgIY2hLiAmAGWlzHCHHE2g7DGS8T5xRyhORLTEDkMY0AcCHNTAswQyEwSJyDKJaHgTHOOJtB150shjHusdQJ009BvEPYhxBnZ+DQUVENjlCMRIFxw7L4xCIi/NVEkPbY8VAppqgI0sBxMTWLwYJZoFI0NFGHnKirriqzZfi5SmDjEFSWEkrIgwKgv9rZU8gJuMzEjclGU4BAwsvcrAaHhaWoTJG+WSiDKVbtlVVpnZJhL4RlvWhDQx8NW420kkGRyvKSRoBoaMyUZg4TKJe47oADA3A0nZbzXN9UEQNsAIp075xiWo8ClTj+btfjttasisPpm09k+17ZyD85a0GmjNV2lVseWo0jLW7bWxhBb3fw8aT62jZSptqnWcbXXOuKQIAXNnvZOiESims72Tipop8s9aYwKG7SPzw8a3yRBmm1TLWksqIbGXG+d01ZDk7ofow9OCPHxwCu1euCXbrpquQhTyd7XHpZl6I3nD7MFDdx0Mn0Mz7vb4qauis4fP1uRstkx28IUDEUpJauXQiKkmXBz0/hZsVPK8BA4dg/eyl72XZgCs6cHv1SkqN2tvXHSQfm1ZeSHKwbKogjs48dR448iMLnYdUuaohoa8zeF91xwujPum17BsQjgkf1ll5Lt7271YXTSf3r33gUAI5tTOwDAvdcPW93O50MxelshEGBtDLhNMtkk/T1UunZbFc8ferf7wpmXoPxxvy8FLdMhjy0bVYNCUq9DXWz1ca3yT7UHw2RjWTvmMX7F2/XKTEH+IKvrUYy3aONK4lwnGv1yM1XfFrP1lnrSX63JUDOGDfDkYF875o1o9XUzdDb2DQp7HVrjjn21Cmp1B63XP9I3JaLJf7ZWut6QKbM8T1oMUkYtUrpMWOUw8+O19mwPzaovLeuPNIwWxIj4FsFwnPxfTKbLO2adpWBsVtu6Ngvxukr3DTNal/LaQeFKa1r6uPZKUbTFWaSZa5DWH8lqYoqXClx74okNH3wag375f5++pt2wTH4ioxmlJV2JkOeVkmP2yjTh3+cmrXLvP8qcwzm1wzrxlw9zkIYqY/0JpU7nmKvrNidshH9RY6GszEKY2IshBbXjLNRbwa6qHq82GRyV6dD1TYdndBbMkOl4GX0KCuc2sqcUP9msznts3dU0atty2HKgV1TKr83/drWyvnRUHWucRyJM7ytoPkb15Jz9p7N4CADAj5Cdymkq7Res+RadBe66ROANTvntYye5/JR5m4rPQ5mOs8nb/KBV7zqEB3RTEldg/Pnm+TupHUChdQEAdkKPNYTaWcPcuGpEqr4aw8v3NZZp4VLjeC2QNd72sNUoaXFNhN3ESE3yasbL/JpaIBm8Z2Br7Rh30zaovqnkIgUiUVBFQtIKCnBmlShLmVebgE8ydtZFrFmczCE8nqVheuQKGVme7I5mqMdSymz/OfQGBqTKfp8Z38ENEvV3n2eebC1bjjJogae4NNu5ni5/J+ndEAkFBc0/l3d/YG9dxM6LPfqeswNZF/meyuRIpWOaVcUDEuwSdOjMMqb+nnxspFD7XASnkMH6MCV+5/X5s/l/HxKTWFDGFZFlObu2O1hznLCiDJFVMWtIe0ECtGgb826gEXLirEv26VhF7hPqDtRlO3mGZ2BY2NQbwu3ahhHg28cOTOmbwhKZpZ3ksw7zQgNLC12T3VCcMKdOiPln3bEZxHZcoMFHnm+AIvgK0L1lYTpj3wQmnarxI6dIrBanbwiRabZr3/a20xyZr9+PjZXVHDrySixSgizppcWE3odK+Om5Vxxu/s1t51fWH+1/TZkG6AcA) format("woff2"); }
+@font-face { font-family: "B612"; font-weight: 700; font-style: normal;
+  src: url(data:font/woff2;base64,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) format("woff2"); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Bermuda</h1>
-  <p>Home → hub → destination, and back. With the default zone, you enter the Schengen area at the hub, not in the country of the destination.</p>
-</header>
 <main>
-  <form class="panel" id="form" autocomplete="off">
+ <div class="desk">
+  <header>
+    <h1>Bermuda</h1>
+    <p>Home → hub → destination, and back.</p>
+  </header>
+  <form id="form" autocomplete="off">
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" aria-label="From" placeholder="LON" aria-describedby="route-info"
+        <input type="text" name="origin" spellcheck="false" aria-label="From" placeholder="LON" aria-describedby="route-info"
           title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
         <span class="sep">→</span>
-        <input type="text" name="dest" aria-label="To" placeholder="SKG" aria-describedby="route-info"
+        <input type="text" name="dest" spellcheck="false" aria-label="To" placeholder="SKG" aria-describedby="route-info"
           title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
       </div>
       <small class="sub" id="route-info" aria-live="polite"></small>
@@ -293,22 +437,22 @@ td.est b { color: var(--good); }
       <label class="check"><input type="checkbox" name="allow_dest_country"> Allow hubs in the destination's country</label>
       <div id="schengen-hubs">
         <label class="field"><span>Only these hubs</span>
-          <input type="text" name="via" placeholder="empty = all Schengen airports">
+          <input type="text" name="via" spellcheck="false" placeholder="empty = all Schengen airports">
           <small>Airports or countries, for example <code>DE, AT, MIL, ZRH</code></small></label>
       </div>
       <div id="any-hubs" hidden>
         <div class="row">
-          <input type="text" id="hub-filter" placeholder="Filter: city, code or country" aria-label="Filter hubs">
+          <input type="text" id="hub-filter" spellcheck="false" placeholder="Filter: city, code or country" aria-label="Filter hubs">
           <button type="button" id="hub-clear">Clear</button>
         </div>
         <div class="hublist" id="hub-list" role="group" aria-label="Hubs to search"></div>
         <small class="sub" id="hub-count"></small>
       </div>
       <label class="field"><span>Never use these hubs</span>
-        <input type="text" name="exclude" placeholder="for example IT, BVA"></label>
+        <input type="text" name="exclude" spellcheck="false" placeholder="for example IT, BVA"></label>
     </fieldset>
-    <details>
-      <summary>More options</summary>
+    <details id="more-box">
+      <summary>More options<span class="changed" hidden></span></summary>
       <div class="row field">
         <label><span>Land at destination by</span><input type="date" name="arrive_by"></label>
       </div>
@@ -349,13 +493,13 @@ td.est b { color: var(--good); }
         <label><span>Maximum price for each direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
       <div class="row field">
-        <label><span>Currency</span><input type="text" name="currency" maxlength="3"></label>
+        <label><span>Currency</span><input type="text" name="currency" spellcheck="false" maxlength="3"></label>
         <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
       </div>
       <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
     </details>
     <details id="cost-box">
-      <summary>Estimated total cost</summary>
+      <summary>Estimated total cost<span class="changed" hidden></span></summary>
       <div class="check-row">
         <label class="check"><input type="checkbox" name="total_cost" aria-describedby="tip-total-cost"> Rank by estimated total cost</label>
         <div class="info"><button type="button" class="info-btn" aria-label="What is the estimated total cost?" aria-describedby="tip-total-cost"><span aria-hidden="true">i</span></button>
@@ -366,7 +510,7 @@ td.est b { color: var(--good); }
       </div>
       <p class="notice">These values are your estimates, not prices. Airline fees change. Examine the fees on the website of the airline before you book.</p>
       <div class="row field">
-        <label><span>Currency</span><input type="text" data-cost="currency" form="cost-form" maxlength="3" placeholder="as search"></label>
+        <label><span>Currency</span><input type="text" data-cost="currency" form="cost-form" spellcheck="false" maxlength="3" placeholder="as search"></label>
         <label><span>Checked bags</span><input type="number" data-cost="checked_bags" form="cost-form" min="0" max="20" step="1"></label>
       </div>
       <div class="field">
@@ -394,19 +538,22 @@ td.est b { color: var(--good); }
       <div class="buttons"><button type="button" id="cost-save">Save the costs</button></div>
       <small class="sub" id="cost-status" role="status"></small>
     </details>
-    <div class="buttons">
-      <button class="primary" type="submit" id="go">Search</button>
-      <button type="button" id="stop" hidden>Cancel</button>
+    <div class="actions">
+      <div class="buttons">
+        <button class="primary" type="submit" id="go">Search</button>
+        <button type="button" id="stop" hidden>Stop the search</button>
+      </div>
+      <p id="estimate" aria-live="polite"></p>
+      <div class="error" id="form-error" role="alert"></div>
     </div>
-    <p class="sub" id="estimate" aria-live="polite"></p>
-    <div class="error" id="form-error" role="alert"></div>
   </form>
+ </div>
 
   <section id="results" aria-live="polite">
-    <div class="panel empty" id="intro">
+    <p class="intro" id="intro">
       Set your dates and push <b>Search</b>. The first full search for Christmas takes some minutes.
       A new search with different filters or stays is immediate, because Bermuda keeps the pages in a cache for 6 hours.
-    </div>
+    </p>
   </section>
 </main>
 <form id="cost-form" hidden></form>
@@ -437,6 +584,7 @@ const fmtTime = iso => iso.slice(11, 16);
 const sameDay = (a, b) => a.slice(0, 10) === b.slice(0, 10);
 const money = n => (SYMBOLS[state.data?.currency] || "") + Number(n).toLocaleString() + (SYMBOLS[state.data?.currency] ? "" : " " + (state.data?.currency || ""));
 const hm = mins => `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}`;
+const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } }
 function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
 
@@ -467,6 +615,24 @@ function readForm() {
   out.hub_picks = hubPicks();
   return out;
 }
+// A closed group shows the number of its settings that are not the defaults ("More options: 2 changed").
+let formDefaults = {};
+function setChanged(box, text) {
+  const mark = box.querySelector("summary .changed");
+  mark.textContent = text;
+  mark.hidden = !text;
+}
+function syncChanged() {
+  let n = 0;
+  for (const el of $("#more-box").querySelectorAll("[name]")) {
+    if (el.disabled || !(el.name in formDefaults)) continue;
+    const now = el.type === "checkbox" ? el.checked : el.value.trim();
+    const was = el.type === "checkbox" ? !!formDefaults[el.name] : String(formDefaults[el.name] ?? "");
+    if (String(now) !== String(was)) n++;
+  }
+  setChanged($("#more-box"), n ? `${n} changed` : "");
+  setChanged($("#cost-box"), form.elements.total_cost.checked ? "On" : "");
+}
 function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
@@ -474,8 +640,10 @@ function syncForm() {
   form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
+  syncChanged();
 }
 form.addEventListener("change", syncForm);
+form.addEventListener("input", syncChanged);
 form.elements.depart_from.addEventListener("change", e => {
   const to = form.elements.depart_to;
   if (!to.value || to.value < e.target.value) to.value = e.target.value;
@@ -514,7 +682,7 @@ async function start(payload, est) {
     setRunning(true);
     results.innerHTML = "";
     renderProgress({ state: "running", phases: [], notes: [], elapsed: 0 });
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    results.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
     poll();
   } catch (err) {
     $("#form-error").textContent = err.message;
@@ -522,7 +690,7 @@ async function start(payload, est) {
 }
 function renderConfirm(est, payload) {  // Above the old results. "Change the search" removes only this panel.
   $("#confirm")?.remove();
-  results.insertAdjacentHTML("afterbegin", `<div class="panel confirm" id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  results.insertAdjacentHTML("afterbegin", `<div class="confirm" id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title">This is a large search</h2>
     <p id="confirm-text">${esc(est.text)}</p>
     <p class="sub">The search reads ${est.hubs} possible hubs. If Bermuda sends many requests, Google can refuse more requests from your network for some time.
@@ -531,7 +699,7 @@ function renderConfirm(est, payload) {  // Above the old results. "Change the se
       <button type="button" id="confirm-no">Change the search</button></div></div>`);
   $("#confirm-go").addEventListener("click", () => start(payload, est));
   $("#confirm-no").addEventListener("click", () => { $("#confirm").remove(); form.elements.depart_from.focus(); });
-  results.scrollIntoView({ behavior: "smooth", block: "start" });
+  results.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   $("#confirm-go").focus({ preventScroll: true });
 }
 // The estimate below the Search button. It changes when the form changes. It sends no requests to Google.
@@ -557,7 +725,6 @@ $("#stop").addEventListener("click", async () => {
 });
 function setRunning(running) {
   $("#go").disabled = running;
-  $("#go").textContent = running ? "Search in progress…" : "Search";
   $("#stop").hidden = !running;
 }
 
@@ -708,7 +875,7 @@ function costStatus(text, bad = false) { const el = $("#cost-status"); el.textCo
 function costRow(kind, key = "", value = "") {
   const fee = kind === "fee", row = document.createElement("div");
   row.className = "cost-row";
-  row.innerHTML = `<input type="text" class="k" form="cost-form" maxlength="${fee ? 2 : 7}" placeholder="${fee ? "FR" : "BGY-MXP"}"
+  row.innerHTML = `<input type="text" class="k" spellcheck="false" form="cost-form" maxlength="${fee ? 2 : 7}" placeholder="${fee ? "FR" : "BGY-MXP"}"
       aria-label="${fee ? "Airline code" : "Two airports"}" value="${esc(key)}">
     <input type="number" class="v" form="cost-form" min="0" step="any" aria-label="${fee ? "Fee for one bag" : "Cost"}" value="${esc(value)}">
     <span class="sub name"></span><button type="button" class="x" aria-label="Remove">×</button>`;
@@ -812,13 +979,16 @@ async function poll() {
     const keep = state.data?.partial ? { view: state.view.outbound, picks: state.picks } : null;
     state.data = prepare(status.result);
     if (keep) { state.picks = keep.picks; state.pools = {}; state.view.outbound = keep.view; }
+    state.draw = true;  // The route draws one time, when the search ends.
     return renderResults();
   }
   const message = status.state === "cancelled"
     ? "The search stopped. The cache keeps the pages that Bermuda received. A new search continues from that point."
     : status.error || "The search failed";
   if (!state.data?.partial) return renderError(message);
-  $("#progress").innerHTML = `<div class="error">${esc(message)}</div>
+  state.data.stopped = true;  // The outbound options stay. The texts say that the return search stopped.
+  renderResults();
+  $("#progress").innerHTML = `<div class="alert">${esc(message)}</div>
     <p class="sub">The outbound options below are complete. Bermuda has no return options for this search.</p>`;
 }
 // The outbound options arrive before the return search ends. The page shows them below the progress.
@@ -830,25 +1000,32 @@ async function loadPartial(job) {
   renderResults();
 }
 
+const elapsed = sec => sec < 60 ? `${Math.round(sec)} s` : `${Math.floor(sec / 60)} min ${String(Math.round(sec % 60)).padStart(2, "0")} s`;
 function renderProgress(status) {
-  const phases = status.phases.map(p => `
-    <div class="phase"><span>${esc(p.label).replace(/ -&gt; /g, " → ")}</span>
-      <progress max="${p.total || 1}" value="${p.done}"></progress>
-      <span>${p.done}/${p.total}</span></div>`).join("");
+  const phases = status.phases.map(p => {
+    const label = esc(p.label).replace(/ -&gt; /g, " → ");
+    return `<div class="phase"><span>${label.charAt(0).toUpperCase()}${label.slice(1)}</span>
+      <progress max="${p.total || 1}" value="${p.done}" aria-label="${label}"></progress>
+      <span>${p.done}/${p.total}</span></div>`;
+  }).join("");
   const notes = status.notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
-  const est = state.estimate;
-  const plan = est && est.requests_max ? `<p class="sub">Estimate before the search: ${esc(est.text)}</p>` : "";
-  const early = state.data?.partial ? `<p class="sub">The outbound options are ready below. The return search continues.</p>` : "";
+  // All phases: the pages done, of the pages in the estimate before the search (requests and cache).
+  const est = state.estimate, done = status.phases.reduce((n, p) => n + p.done, 0);
+  const lo = est ? est.requests_min + est.cached : 0, hi = est ? est.requests_max + est.cached : 0;
+  const of = hi && done <= hi ? ` of about ${lo === hi ? hi : `${lo} to ${hi}`}` : "";
+  const overall = status.phases.length ? `<div class="overall"><progress max="${Math.max(hi, done, 1)}" value="${done}" aria-label="All pages"></progress>
+    <span class="sub">${done.toLocaleString()} pages${of}</span></div>` : "";
+  const early = state.data?.partial ? `<p>The outbound options are ready below. The return search continues.</p>` : "";
   let el = $("#progress");
   if (!el) {
-    results.insertAdjacentHTML("afterbegin", `<div class="panel" id="progress"></div>`);
+    results.insertAdjacentHTML("afterbegin", `<div class="block progress" id="progress"></div>`);
     el = $("#progress");
   }
-  el.innerHTML = `<div class="label">Search in progress · ${Math.round(status.elapsed)} s</div>
-    ${plan}${early}${phases || '<div class="sub">Starting…</div>'}${notes}`;
+  el.innerHTML = `<div class="progress-head"><h2>Search in progress</h2><span class="time">${elapsed(status.elapsed)}</span></div>
+    ${overall}${early}${phases || '<p class="sub">Starting…</p>'}${notes}`;
 }
 function renderError(message) {
-  results.innerHTML = `<div class="panel"><div class="error">${esc(message)}</div></div>`;
+  results.innerHTML = `<div class="alert">${esc(message)}</div>`;
 }
 
 // ------------------------------------------------------------------ data
@@ -900,7 +1077,9 @@ function airportNotes(pair) {  // Show clearly when the return uses a different 
   if (fromAirport(pair.out) !== toAirport(pair.ret)) {
     notes.push(`you leave from ${esc(airportLabel(fromAirport(pair.out)))}, and the return lands at ${esc(airportLabel(toAirport(pair.ret)))}.`);
   }
-  return notes.length ? `<div class="jaw"><b>Different airports:</b> ${notes.join(" Also, ")}</div>` : "";
+  if (!notes.length) return "";
+  const text = notes.join(" Also, ");
+  return `<div class="notice jaw"><b>Different airports.</b> ${text[0].toUpperCase()}${text.slice(1)}</div>`;
 }
 
 // ------------------------------------------------------------------ date grid data
@@ -1095,19 +1274,19 @@ function renderResults() {
   const d = state.data;
   const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
   if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"]);
-  if (d.partial) tabs.push(["return", "Return (search in progress)", true]);
+  if (d.partial) tabs.push(["return", d.stopped ? "Return (search stopped)" : "Return (search in progress)", true]);
   const grid = $("#grid .dg-wrap");  // Keep the scroll position of the grid and the focus in the grid.
   const scroll = grid ? [grid.scrollLeft, grid.scrollTop] : null;
   const focus = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
   const progress = d.partial ? $("#progress") : null;  // During the search, the progress stays at the top.
   results.innerHTML = `
-    <div class="panel summary" id="summary"></div>
-    <div class="panel" id="grid"></div>
-    <div class="panel" id="tabs-panel">
+    <div class="summary" id="summary"></div>
+    <section class="block" id="grid"></section>
+    <section class="block" id="tabs-panel">
       <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
         `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>
       <div id="tab"></div>
-    </div>
+    </section>
     <div class="foot" id="foot"></div>`;
   if (progress) results.prepend(progress);
   results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
@@ -1127,38 +1306,57 @@ function extraLines(o) {  // The extra costs that are not 0, for example "+£60 
   return lines;
 }
 const estTotal = o => money(o.e) + (o.q.length ? "?" : "");  // "?": some bag fees are not known.
-function tripLine(label, o) {
-  if (!o) return `<div class="trip"><b>${label}</b><span class="sub">No options with these settings</span><span></span></div>`;
-  const s = o.segs;
-  const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
-  const seg = x => `${fmtDay(x[2])} ${esc(x[0])} ${fmtTime(x[2])} → ${esc(x[1])} ${fmtTime(x[3])} <span class="sub">${esc(x[4])}</span>`;
-  return `<div class="trip"><b>${label}</b><span>${seg(s[0])} · <i>${stay}${o.h.includes("/") ? ", change airport" : ""}</i> · ${seg(s[1])}
-    <span class="sub">· ${o.t === 1 ? "one ticket" : "two tickets"}</span></span>${state.data.tc
-      ? `<span class="p">${estTotal(o)}<div class="sub">fare ${money(o.p)}</div></span>` : `<span class="p">${money(o.p)}</span>`}</div>`;
+const stayText = o => o.s === 0 ? `${hm(o.m)} in ${esc(place(o.hc))}` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
+function legRoute(seg, leg, showDate, google) {  // One flight: the two codes with the line, the times and the flight number.
+  const plus = sameDay(seg[2], seg[3]) ? "" : `<sup title="The next day">+1</sup>`;
+  const gf = google ? googleLink(leg) : "";
+  return `<div class="leg"><div class="date">${showDate ? fmtDay(seg[2]) : ""}</div>
+    <span class="code c1" title="${esc(airportName(seg[0]))}">${esc(seg[0])}</span>
+    <span class="time t1"><span class="sr">leaves at </span>${fmtTime(seg[2])}</span>
+    <span class="ln" aria-hidden="true"></span>
+    <span class="code c2" title="${esc(airportName(seg[1]))}"><span class="sr">to </span>${esc(seg[1])}</span>
+    <span class="time t2"><span class="sr">lands at </span>${fmtTime(seg[3])}${plus}</span>
+    <div class="flight">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${gf}</div></div>`;
+}
+function routeBlock(label, o) {  // One direction: two flights and the stay at the hub between them.
+  if (!o) return `<div class="dir"><div class="dir-label">${label}</div><p class="sub none">No options with these settings</p></div>`;
+  const [a, b] = o.segs, one = o.t === 1;
+  const change = o.h.includes("/") ? ` You change airport: ${esc(o.h.replace("/", " to "))}.` : "";
+  const note = one ? `One ticket.${change}` : `Two tickets. In ${esc(place(o.hc))}, you collect your bags and check in again.${change}`;
+  const price = state.data.tc ? `${estTotal(o)}<div class="sub">fare ${money(o.p)}</div>` : money(o.p);
+  return `<div class="dir${one ? " one" : ""}"><div class="dir-label">${label}</div>
+    <div class="route">${legRoute(a, o.legs[0], true, !one)}
+      <div class="stay"><div class="what">${stayText(o)}</div><div class="note">${note}</div></div>
+      ${legRoute(b, o.legs[one ? 0 : 1], !sameDay(a[2], b[2]), true)}</div>
+    <div class="dir-price">${price}</div></div>`;
 }
 function renderSummary() {
   const d = state.data, el = $("#summary"), out = pool("outbound");
   const active = activePickers();
-  const filters = active.length ? ` · filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))} · <a href="#" id="clear-picks">clear</a>` : "";
+  const filters = active.length ? `<p class="filtered">Filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))}.
+    <a href="#" id="clear-picks">Clear the filters</a></p>` : "";
   const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
-  const what = d.tc ? "lowest estimated total" : "lowest price";
+  const what = d.tc ? "Lowest estimated total" : "Lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
+  const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
-    const label = sel ? `selected date · <a href="#" id="reset-pair">show the ${what}</a>`
-      : d.partial ? `${what} outbound · the return search continues` : `${what}, one way`;
-    el.innerHTML = o ? `<div class="total">${money(o.v)}${mark(o)}<span>${label}${filters}</span></div>${tripLine("Out", o)}`
-                     : `<div class="sub">Bermuda found no options${filters}. ${hint}</div>`;
+    const label = sel ? `Selected date. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>`
+      : d.partial ? `${what} for the outbound trip. The return search ${d.stopped ? "stopped" : "continues"}.` : `${what}, one way`;
+    el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o)
+                     : `<p class="none-found">Bermuda found no options. ${hint}</p>${filters}`;
   } else {
     const ret = pool("return");
     const grid = dateGrid(), sel = selected(grid);
     const pair = sel || grid.best;
-    const label = sel ? `selected dates · <a href="#" id="reset-pair">show the ${what}</a>` : `${what} for a round trip`;
+    const label = sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
-      ? `<div class="total">${money(pair.price)}${mark(pair.out, pair.ret)}<span>${label}${filters}</span></div>${tripLine("Out", pair.out)}${tripLine("Back", pair.ret)}${airportNotes(pair)}`
-      : `<div class="sub">Bermuda found no round trip${filters}. ${hint}</div>${tripLine("Out", out[0])}${tripLine("Back", ret[0])}`;
+      ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + airportNotes(pair)
+      : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
+  el.classList.toggle("draw", !!state.draw);
+  state.draw = false;
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
   $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
 }
@@ -1181,22 +1379,23 @@ function renderOptions(el, dir) {
   const dates = [...new Set(all.map(o => o.d))].sort();
   const stays = [...new Set(all.map(o => o.s))].sort((a, b) => a - b);
   const list = view(dir);
+  const lab = (on, text) => `<label${on ? ' class="on"' : ""}><span class="lbl">${text}</span>`;  // "on": the filter is not "All".
   el.innerHTML = `
     <div class="filters">
-      <label>Hub<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
-      <label>Date<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
-      <label>At hub<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
-      <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
+      ${lab(v.hub, "Hub")}<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
+      ${lab(v.date, "Date")}<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
+      ${lab(v.stay !== "", "At hub")}<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
+      ${lab(v.tickets, "Tickets")}<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
       ${pickers(dir)}
-      <label>Maximum price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
-      <label>Sort<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
+      ${lab(v.max, "Maximum price")}<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
+      ${lab(false, "Sort")}<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
         ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
       <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
         ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
     </div>
     ${list.length ? `<div class="scroll"><table>
-      <thead><tr>${state.data.tc ? `<th style="text-align:right">Fare</th><th style="text-align:right">Estimated total</th>`
-        : `<th style="text-align:right">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
+      <thead><tr>${state.data.tc ? `<th class="num">Fare</th><th class="num">Estimated total</th>`
+        : `<th class="num">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
       <tbody>${list.slice(0, v.limit).map(row).join("")}</tbody></table></div>`
       : `<div class="empty">No options match these filters.</div>`}
     ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`;
@@ -1211,25 +1410,40 @@ function renderOptions(el, dir) {
   $("#more")?.addEventListener("click", () => { v.limit += PAGE; renderOptions(el, dir); });
 }
 
-function legCell(seg, price, link, showDate) {
+// ------------------------------------------------------------------ links to the airlines
+// Each flight number opens the website of the airline that sells the ticket, in a new tab. Thus the results stay.
+// A ticket with two airlines (one ticket) has one link: the airline that sells it. leg.airline_link is null if
+// Bermuda does not know the airline: then the flight number opens Google Flights.
+const NEW_TAB = `target="_blank" rel="noopener noreferrer"`;
+function airlineTitle(leg) {
+  const a = leg.airline_link;
+  if (!a) return "Open the Google Flights search in a new tab. Bermuda has no link to this airline.";
+  return a.search ? `Open the ${a.airline} search for this flight in a new tab`
+    : `Open the ${a.airline} website in a new tab. Bermuda cannot fill in the search on this website.`;
+}
+const flightLink = (seg, leg) =>
+  `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB} title="${esc(airlineTitle(leg))}">${esc(seg[4])}</a>`;
+const googleLink = (leg, text = "Google Flights") => leg.airline_link
+  ? `<a class="gf" href="${esc(leg.link)}" ${NEW_TAB} title="Open the Google Flights search in a new tab">${text}</a>` : "";
+function legCell(seg, price, leg, showDate, google = true) {
   const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
-  return `<div>${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
-    <div class="sub"><a href="${esc(link)}" target="_blank" rel="noopener" title="Open in Google Flights">${esc(seg[4])}</a>
-    ${esc(seg[5])}${price != null ? " · " + money(price) : ""}</div>`;
+  const gf = google ? googleLink(leg) : "";
+  return `<div class="t">${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
+    <div class="sub fline">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${price != null ? `<span class="lp">${money(price)}</span>` : ""}${gf}</div>`;
 }
 function row(o) {
   const [a, b] = o.segs;
   const one = o.t === 1;
-  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0].link, false);
-  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0].link : o.legs[1].link, o.s > 0);
+  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0], false, !one);  // One ticket: one Google link, in leg 2.
+  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0] : o.legs[1], o.s > 0);
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
   const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
-  const badge = `<span class="badge${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</span>`;
+  const tickets = `<div class="tk${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</div>`;
   const amount = state.data.tc
-    ? `<td class="price fare">${money(o.p)}<br>${badge}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
-    : `<td class="price">${money(o.p)}<br>${badge}</td>`;
+    ? `<td class="price fare">${money(o.p)}${tickets}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
+    : `<td class="price">${money(o.p)}${tickets}</td>`;
   return `<tr>${amount}
-    <td>${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}<div class="sub">${fmtDay(o.d)}</div></td>
+    <td><span class="trip-codes">${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}</span><div class="sub">${fmtDay(o.d)}</div></td>
     <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
 }
 
@@ -1240,13 +1454,17 @@ function renderHubs(el) {
   const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).v;
   const hubs = [...new Set([...out.keys(), ...ret.keys()])].map(h => ({ h, o: out.get(h), r: ret.get(h), t: total(h) }))
     .sort((x, y) => order(x) - order(y));
-  const cell = o => o ? `${money(o.v)} <span class="sub">${fmtDay(o.d)}</span>` : `<span class="sub">—</span>`;
+  const sites = o => o.legs.map(leg => `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB}
+    title="${esc(airlineTitle(leg))}">${esc(leg.airline_link?.airline || leg.segs[0][5])}</a>`).join(" + ");
+  const cell = o => o ? `<div class="hubcell"><span class="amt">${money(o.v)}</span><span class="sub">${fmtDay(o.d)}</span><span class="sub">${sites(o)}</span></div>`
+    : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
     <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
-    ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
+    ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th class="num">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
       <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
-  el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", () => {
+  el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", e => {
+    if (e.target.closest("a")) return;  // A link to an airline opens in a new tab. The filters do not change.
     for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
     state.tab = "outbound";
     renderResults();
@@ -1275,8 +1493,8 @@ function gridContext() {  // The settings that change the prices in the grid.
   if (q.one_ticket === false) chips.push("<b>Two tickets</b> only");
   if (q.cabin_bag) chips.push("<b>Cabin suitcase</b> in the price");
   if (q.excluded_airlines?.length) chips.push(`No <b>${esc(q.excluded_airlines.join(", "))}</b>`);
-  for (const f of activePickers()) chips.push(`Filter: <b>${esc(f.label("").toLowerCase())}</b> · <a href="#" data-clear-pick="${f.id}">clear</a>`);
-  return chips.map(c => `<span class="chip">${c}</span>`).join("");
+  for (const f of activePickers()) chips.push(`Filter: <b>${esc(f.label("").toLowerCase())}</b> <a href="#" data-clear-pick="${f.id}">Clear</a>`);
+  return chips.map(c => `<span class="ctx">${c}</span>`).join("");
 }
 function gridLegend(grid) {
   const tc = !!state.data.tc;
@@ -1300,7 +1518,7 @@ function renderGrid(scroll, focusKey) {
   if (focusKey === undefined) focusKey = document.activeElement?.closest?.("#grid") ? document.activeElement.dataset.key : null;
   const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
   const noun = d.tc ? "estimated total" : "price";  // With total cost, the cells show the estimated totals ("v").
-  const what = d.partial ? `Lowest outbound ${noun} for each date. The round trips come at the end of the search`
+  const what = d.partial ? `Lowest outbound ${noun} for each date${d.stopped ? "" : ". The round trips come at the end of the search"}`
     : oneWay ? `Lowest ${noun} for each date` : `Lowest round-trip ${noun} for each pair of dates`;
   const from = d.query.from.length > 1 ? "home" : d.query.from[0], to = d.query.to.join("/");
   const head = `<div class="dg-head"><h2>Prices by date<span>${what}, in ${esc(d.currency)}</span></h2>
@@ -1425,9 +1643,9 @@ function bindGrid(el, grid) {
 }
 function tipHtml(grid, out, back) {
   const oneWay = !state.data.return, c = grid.cells.get(oneWay ? out : `${out}|${back}`);
-  const lowest = state.data.tc ? " · lowest estimated total" : " · lowest price";
+  const lowest = state.data.tc ? ", the lowest estimated total" : ", the lowest price";
   const amount = o => state.data.tc ? `${estTotal(o)} <span class="sub">(fare ${money(o.p)})</span>` : money(o.p);
-  const line = (label, o) => `<div>${label} ${fmtDay(o.d)} · ${esc(fromAirport(o))} → ${esc(toAirport(o))} · <b>${amount(o)}</b> · via ${esc(place(o.hc))} · ${nights(o.s)} · ${o.t === 1 ? "1 ticket" : "2 tickets"}</div>`;
+  const line = (label, o) => `<div><b>${label}</b> ${fmtDay(o.d)}, ${esc(fromAirport(o))} → ${esc(toAirport(o))} via ${esc(place(o.hc))}, ${nights(o.s)}, ${o.t === 1 ? "1 ticket" : "2 tickets"}: <b>${amount(o)}</b></div>`;
   if (oneWay) {
     if (!c) return `<div><b>${fmtDay(out)}</b>: no option with these settings.</div>`;
     return `<div><b class="p">${money(c.price)}</b> one way${c.price === grid.best.price ? lowest : ""}</div>${line("Out", c.out)}`;
@@ -1444,19 +1662,21 @@ function tipHtml(grid, out, back) {
 function renderFoot() {
   const d = state.data;
   if (d.partial) {
-    $("#foot").innerHTML = `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
+    $("#foot").innerHTML = d.stopped ? `<p>The return search stopped. Bermuda has no round trips for this search.</p>`
+      : `<p>The return search continues. At the end, Bermuda shows the round trips, the warnings and the downloads.</p>`;
     return;
   }
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
-    <p>${d.requests} Google Flights requests, ${d.cache_hits} pages from the cache ·
-    ${d.query.to.length > 1 ? `${d.query.to.length} destination airports · ` : ""}${d.query.hubs.length} possible hubs
-    in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}) ·
-    minimum connection ${d.query.min_connection} minutes ·
-    Download <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a> (all options).</p>
+    <p>Download all options: <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a>.</p>
+    <p>${d.requests} Google Flights requests and ${d.cache_hits} pages from the cache.
+    ${d.query.to.length > 1 ? `${d.query.to.length} destination airports. ` : ""}${d.query.hubs.length} possible hubs
+    in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}).
+    Minimum connection: ${d.query.min_connection} minutes.</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
-    Each flight number opens the search in Google Flights.</p>${d.tc ? costFoot(d) : ""}`;
+    Each flight number opens the website of the airline that sells the ticket, in a new tab. For some airlines, Bermuda cannot fill in the search: the link opens the booking page of the airline.
+    The small Google Flights links open the Google Flights search, also in a new tab.</p>${d.tc ? costFoot(d) : ""}`;
 }
 function costFoot(d) {  // The cost values of this search, and the disclaimer.
   const c = d.tc, n = c.checked_bags;
@@ -1473,7 +1693,7 @@ function costFoot(d) {  // The cost values of this search, and the disclaimer.
 function fit(el) {  // Keep a popup in its panel and in the window. Move it to the side, or above, if there is no space below.
   el.classList.remove("up");
   el.style.left = "";  // CSS left: 0, below the anchor. (A transform makes the scroll area of the page wider.)
-  const panel = el.closest(".panel"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  const panel = el.closest("#form, #results"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   let box = { left: 0, right: vw, top: 0, bottom: vh };
   if (panel) {  // The inner area of the panel, without its border and scroll bar.
     const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
@@ -1562,7 +1782,8 @@ results.addEventListener("change", e => {
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   if (saved.zone === undefined && saved.schengen_only === false) saved.zone = "any";  // A saved form of version 1.2.
   if (zoneError) $("#form-error").textContent = zoneError;
-  fillForm({ has_return: true, ...defaults, ...saved });
+  formDefaults = { has_return: true, ...defaults };
+  fillForm({ ...formDefaults, ...saved });
   checkPlace("origin");
   checkPlace("dest");
   loadCosts();
