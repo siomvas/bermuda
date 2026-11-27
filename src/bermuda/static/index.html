@@ -172,6 +172,18 @@ progress::-moz-progress-bar { background: var(--link); }
 .one .stay { padding-left: 10px; padding-right: 10px; }
 .one .stay .what::before, .one .stay .what::after { content: ""; width: 24px; height: 4px; border-radius: 2px; background: var(--ink); }
 .summary > .notice { margin-top: 14px; max-width: 75ch; }
+/* Motion: one moment. When a search ends, the lines of the route draw from home to the destination in about
+   half a second. Nothing else moves by itself. With reduced motion, nothing moves. */
+@keyframes draw { from { transform: scaleX(0); } }
+@keyframes draw-down { from { transform: scaleY(0); } }
+.draw .ln, .draw .one .stay .what::before, .draw .one .stay .what::after { transform-origin: left center; animation: draw .3s ease-out both; }
+.draw .one .stay .what::before { animation-delay: .1s; }
+.draw .one .stay .what::after { animation-delay: .15s; }
+.draw .leg:last-child .ln { animation-delay: .2s; }
+.draw .dir + .dir .ln, .draw .dir + .dir .stay .what::before, .draw .dir + .dir .stay .what::after { animation-duration: .25s; }
+@media (prefers-reduced-motion: reduce) {
+  .draw .ln, .draw .one .stay .what::before, .draw .one .stay .what::after { animation: none !important; }
+}
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container summary (max-width: 760px) {  /* "Out" and the price above the route. Thus the route has the full width. */
   .dir { --code: clamp(24px, 5cqi, 36px); grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label price" "route route"; }
@@ -186,6 +198,7 @@ progress::-moz-progress-bar { background: var(--link); }
   .leg { grid-template-columns: 4px auto minmax(0, 1fr); grid-template-areas: "date date date" "ln c1 t1" "ln c2 t2" "ln fl fl";
     column-gap: 12px; row-gap: 4px; }
   .leg .ln { width: 4px; height: auto; align-self: stretch; }
+  .draw .leg .ln { transform-origin: center top; animation-name: draw-down; }
   .leg .date:empty { display: none; }  /* One ticket on one day: the line goes on without a gap. */
   .leg:has(> .date:empty) { margin-top: -4px; }
   .leg .t2 { justify-self: start; }
@@ -570,6 +583,7 @@ const fmtTime = iso => iso.slice(11, 16);
 const sameDay = (a, b) => a.slice(0, 10) === b.slice(0, 10);
 const money = n => (SYMBOLS[state.data?.currency] || "") + Number(n).toLocaleString() + (SYMBOLS[state.data?.currency] ? "" : " " + (state.data?.currency || ""));
 const hm = mins => `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}`;
+const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } }
 function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
 
@@ -667,7 +681,7 @@ async function start(payload, est) {
     setRunning(true);
     results.innerHTML = "";
     renderProgress({ state: "running", phases: [], notes: [], elapsed: 0 });
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    results.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
     poll();
   } catch (err) {
     $("#form-error").textContent = err.message;
@@ -684,7 +698,7 @@ function renderConfirm(est, payload) {  // Above the old results. "Change the se
       <button type="button" id="confirm-no">Change the search</button></div></div>`);
   $("#confirm-go").addEventListener("click", () => start(payload, est));
   $("#confirm-no").addEventListener("click", () => { $("#confirm").remove(); form.elements.depart_from.focus(); });
-  results.scrollIntoView({ behavior: "smooth", block: "start" });
+  results.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   $("#confirm-go").focus({ preventScroll: true });
 }
 // The estimate below the Search button. It changes when the form changes. It sends no requests to Google.
@@ -964,6 +978,7 @@ async function poll() {
     const keep = state.data?.partial ? { view: state.view.outbound, picks: state.picks } : null;
     state.data = prepare(status.result);
     if (keep) { state.picks = keep.picks; state.pools = {}; state.view.outbound = keep.view; }
+    state.draw = true;  // The route draws one time, when the search ends.
     return renderResults();
   }
   const message = status.state === "cancelled"
@@ -1339,6 +1354,8 @@ function renderSummary() {
       : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
+  el.classList.toggle("draw", !!state.draw);
+  state.draw = false;
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
   $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
 }
