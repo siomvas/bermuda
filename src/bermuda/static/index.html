@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bermuda</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='none' stroke='%232f6fdf' stroke-width='3' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='%23ffcc00' stroke='%2316181d' stroke-width='3' stroke-linejoin='round'/></svg>">
 <style>
 /* Colours, from the signs at airports. Light theme: ink on signal yellow, as on the signs for flight information.
    Dark theme: yellow on anthracite, as on the signs for airport services. In the light theme, yellow is only a
@@ -40,59 +40,80 @@
    Its figures are tabular. Avenir Next (macOS) or Segoe UI (Windows) for words, also for city names, because
    B612 has no letters such as ń or ł. Sizes: 12, 14, 16, 21 and 36 px, and 32 to 48 px for the route codes. */
 body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--face-text); }
-header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface);
-  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-header h1 { font-size: 21px; line-height: 1; margin: 0; }
-header p { margin: 0; color: var(--muted); }
-main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 20px; padding: 20px; max-width: 1500px; margin: 0 auto; }
-@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+/* Layout. Wide windows: the desk (the form) on the left stays in view, and the results scroll. The Search
+   button, the estimate and the form errors are at the bottom of the desk, and they also stay in view. */
+main { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 0 32px; padding: 0 24px 0 0; }
+.desk { background: var(--desk); }
+.desk header { padding: 18px 20px 12px; }
+.desk header h1 { font: 700 21px/1 var(--face-text); margin: 0 0 6px; }
+.desk header p { margin: 0; color: var(--muted); }
+#form { padding: 6px 20px 0; }
+@media (min-width: 861px) {
+  .desk { position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  #form { flex: 1; min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 0; } #results { padding-left: 16px; padding-right: 16px; } }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
-form.panel { align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
-@media (max-width: 860px) { form.panel { position: static; max-height: none; } }
 details .field { margin-bottom: 12px; }
-fieldset { border: 0; padding: 0; margin: 0 0 14px; }
-legend, .label { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 6px; padding: 0; }
+fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+legend, .label { font: 600 14px/1.3 var(--face-text); color: var(--ink); margin-bottom: 8px; padding: 0; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; min-width: 0; }
 .row > .sep { flex: 0 0 auto; color: var(--muted); }
 input[type=text], input[type=number], input[type=date], input[type=time], select {
-  width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--surface); color: var(--text); font: inherit; }
-input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 1px; }
+  width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px;
+  background: var(--paper); color: var(--ink); font: 14px/1.2 var(--face-text); }
+/* Codes, dates, times and numbers in B612. */
+input[type=number], input[type=date], input[type=time], input[name=origin], input[name=dest] { font-family: var(--face-data); }
+input::placeholder { color: var(--muted); opacity: 1; }
+input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--link); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 input:disabled { opacity: .5; }
-input[type=date], input[type=time] { padding: 7px 6px; }
+input[type=date], input[type=time] { padding: 0 6px; }
 .times-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
 .times-grid small { margin: 0; }
-label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-details { margin: 4px 0 14px; }
-summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 10px; }
-.field { margin-bottom: 10px; display: block; }
-.field small { color: var(--muted); display: block; margin-top: 3px; }
+label.check { display: flex; gap: 10px; align-items: center; margin: 8px 0; min-height: 24px; }
+details { margin: 0 0 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; min-height: 24px; }
+/* A closed group tells if some of its settings are not the defaults. Thus no hidden setting surprises the user. */
+summary .changed { margin-left: 8px; padding: 2px 6px; border-radius: 2px; background: var(--signal); color: var(--on-signal);
+  font-size: 12px; font-weight: 600; }
+.field { margin-bottom: 12px; display: block; }
+.field small { color: var(--muted); display: block; margin-top: 4px; font-size: 12.5px; }
 .field > span { display: block; margin-bottom: 4px; }
 #any-hubs { margin-bottom: 10px; }
 #zone-caution { margin: 0 0 8px; font-size: 13px; }
-#any-hubs .row > button { flex: 0 0 auto; padding: 6px 10px; }
-.hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; margin: 6px 0 4px; }
+#any-hubs .row > button { flex: 0 0 auto; }
+.hublist { max-height: 300px; overflow-y: auto; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); padding: 2px 8px; margin: 6px 0 4px; }
 .hublist [hidden] { display: none; }
 .hubhead { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 0 2px; }
-.hubgroup { padding: 2px 0 4px; border-bottom: 1px solid var(--border); }
+.hubgroup { padding: 2px 0 4px; border-bottom: 1px solid var(--rule); }
 .hubgroup label.check { margin: 3px 0; font-weight: 600; }
 .hubitems { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; padding-left: 22px; }
 .hubitems label { display: flex; gap: 5px; align-items: center; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button { font: inherit; border-radius: 8px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--text); }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button { font: 14px/1.2 var(--face-text); border-radius: 4px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--edge);
+  background: var(--paper); color: var(--ink); }
+button:hover:not(:disabled) { border-color: var(--ink); }
+.buttons button { min-height: 36px; font-weight: 600; }
+/* The yellow button. In the light theme, yellow on white has a weak edge: the ink edge shows the button. */
+button.primary { min-height: 44px; background: var(--signal); color: var(--on-signal); border-color: var(--signal-edge);
+  font-size: 16px; font-weight: 700; }
+button.primary:hover:not(:disabled) { background: #ffd83d; }
 button:disabled { opacity: .55; cursor: default; }
 .buttons { display: flex; gap: 8px; }
 .buttons .primary { flex: 1; }
+.actions { position: sticky; bottom: 0; z-index: 5; margin: 8px -20px 0; padding: 12px 20px 14px; background: var(--desk);
+  border-top: 1px solid var(--rule); }
 .error { color: var(--bad); margin-top: 10px; }
-#estimate { margin: 8px 0 0; min-height: 1.45em; }
-#estimate.large { color: var(--warn); }
+#form-error:empty { display: none; }
+#form-error { margin-top: 10px; padding: 4px 0 4px 12px; border-left: 4px solid var(--bad); }
+#estimate { margin: 8px 0 0; min-height: 1.45em; font-size: 12.5px; color: var(--muted); }
+#estimate.large { color: var(--warn); font-weight: 600; }
 .confirm h2 { font-size: 16px; margin: 0 0 8px; }
 .confirm p { margin: 0 0 10px; }
-.notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-#results { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+/* Warnings: words with an amber bar. The bar is not the only mark: the text says what the problem is. */
+.notice { margin-top: 8px; padding: 4px 0 4px 12px; border-left: 4px solid var(--warn-bar); color: var(--ink); }
+#results { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 0 40px; }
 .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
 .phase { display: grid; grid-template-columns: minmax(0, 1fr) 160px 70px; gap: 10px; align-items: center; margin: 4px 0; }
 .phase span:last-child { text-align: right; color: var(--muted); font-family: var(--face-data); font-variant-numeric: tabular-nums; }
@@ -249,12 +270,13 @@ td.est b { color: var(--ink); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Bermuda</h1>
-  <p>Home → hub → destination, and back. With the default zone, you enter the Schengen area at the hub, not in the country of the destination.</p>
-</header>
 <main>
-  <form class="panel" id="form" autocomplete="off">
+ <div class="desk">
+  <header>
+    <h1>Bermuda</h1>
+    <p>Home → hub → destination, and back.</p>
+  </header>
+  <form id="form" autocomplete="off">
     <fieldset>
       <legend>Route</legend>
       <div class="row">
@@ -326,8 +348,8 @@ td.est b { color: var(--ink); }
       <label class="field"><span>Never use these hubs</span>
         <input type="text" name="exclude" placeholder="for example IT, BVA"></label>
     </fieldset>
-    <details>
-      <summary>More options</summary>
+    <details id="more-box">
+      <summary>More options<span class="changed" hidden></span></summary>
       <div class="row field">
         <label><span>Land at destination by</span><input type="date" name="arrive_by"></label>
       </div>
@@ -374,7 +396,7 @@ td.est b { color: var(--ink); }
       <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
     </details>
     <details id="cost-box">
-      <summary>Estimated total cost</summary>
+      <summary>Estimated total cost<span class="changed" hidden></span></summary>
       <div class="check-row">
         <label class="check"><input type="checkbox" name="total_cost" aria-describedby="tip-total-cost"> Rank by estimated total cost</label>
         <div class="info"><button type="button" class="info-btn" aria-label="What is the estimated total cost?" aria-describedby="tip-total-cost"><span aria-hidden="true">i</span></button>
@@ -413,13 +435,16 @@ td.est b { color: var(--ink); }
       <div class="buttons"><button type="button" id="cost-save">Save the costs</button></div>
       <small class="sub" id="cost-status" role="status"></small>
     </details>
-    <div class="buttons">
-      <button class="primary" type="submit" id="go">Search</button>
-      <button type="button" id="stop" hidden>Cancel</button>
+    <div class="actions">
+      <div class="buttons">
+        <button class="primary" type="submit" id="go">Search</button>
+        <button type="button" id="stop" hidden>Stop the search</button>
+      </div>
+      <p id="estimate" aria-live="polite"></p>
+      <div class="error" id="form-error" role="alert"></div>
     </div>
-    <p class="sub" id="estimate" aria-live="polite"></p>
-    <div class="error" id="form-error" role="alert"></div>
   </form>
+ </div>
 
   <section id="results" aria-live="polite">
     <div class="panel empty" id="intro">
@@ -486,6 +511,24 @@ function readForm() {
   out.hub_picks = hubPicks();
   return out;
 }
+// A closed group shows the number of its settings that are not the defaults ("More options: 2 changed").
+let formDefaults = {};
+function setChanged(box, text) {
+  const mark = box.querySelector("summary .changed");
+  mark.textContent = text;
+  mark.hidden = !text;
+}
+function syncChanged() {
+  let n = 0;
+  for (const el of $("#more-box").querySelectorAll("[name]")) {
+    if (el.disabled || !(el.name in formDefaults)) continue;
+    const now = el.type === "checkbox" ? el.checked : el.value.trim();
+    const was = el.type === "checkbox" ? !!formDefaults[el.name] : String(formDefaults[el.name] ?? "");
+    if (String(now) !== String(was)) n++;
+  }
+  setChanged($("#more-box"), n ? `${n} changed` : "");
+  setChanged($("#cost-box"), form.elements.total_cost.checked ? "On" : "");
+}
 function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
@@ -493,8 +536,10 @@ function syncForm() {
   form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
+  syncChanged();
 }
 form.addEventListener("change", syncForm);
+form.addEventListener("input", syncChanged);
 form.elements.depart_from.addEventListener("change", e => {
   const to = form.elements.depart_to;
   if (!to.value || to.value < e.target.value) to.value = e.target.value;
@@ -576,7 +621,6 @@ $("#stop").addEventListener("click", async () => {
 });
 function setRunning(running) {
   $("#go").disabled = running;
-  $("#go").textContent = running ? "Search in progress…" : "Search";
   $("#stop").hidden = !running;
 }
 
@@ -1513,7 +1557,7 @@ function costFoot(d) {  // The cost values of this search, and the disclaimer.
 function fit(el) {  // Keep a popup in its panel and in the window. Move it to the side, or above, if there is no space below.
   el.classList.remove("up");
   el.style.left = "";  // CSS left: 0, below the anchor. (A transform makes the scroll area of the page wider.)
-  const panel = el.closest(".panel"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  const panel = el.closest(".panel, #form"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   let box = { left: 0, right: vw, top: 0, bottom: vh };
   if (panel) {  // The inner area of the panel, without its border and scroll bar.
     const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
@@ -1602,7 +1646,8 @@ results.addEventListener("change", e => {
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   if (saved.zone === undefined && saved.schengen_only === false) saved.zone = "any";  // A saved form of version 1.2.
   if (zoneError) $("#form-error").textContent = zoneError;
-  fillForm({ has_return: true, ...defaults, ...saved });
+  formDefaults = { has_return: true, ...defaults };
+  fillForm({ ...formDefaults, ...saved });
   checkPlace("origin");
   checkPlace("dest");
   loadCosts();
