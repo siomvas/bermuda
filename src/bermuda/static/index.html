@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2e3337" media="(prefers-color-scheme: dark)">
 <title>Bermuda</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 28 26H4z' fill='%23ffcc00' stroke='%2316181d' stroke-width='3' stroke-linejoin='round'/></svg>">
 <style>
@@ -65,7 +67,7 @@ input[type=text], input[type=number], input[type=date], input[type=time], select
 input[type=number], input[type=date], input[type=time], input[name=origin], input[name=dest] { font-family: var(--face-data); }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--link); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible, input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: 2px; }  /* Fields: also on a click. Date fields need it. */
 input:disabled { opacity: .5; }
 input[type=date], input[type=time] { padding: 0 6px; }
 .times-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
@@ -316,7 +318,7 @@ table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-
 table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); text-align: center; font-weight: 400; padding: 2px 0 4px; }
 table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--paper); text-align: left; padding-right: 6px; }
 table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
-.dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
+.dg-day { min-height: 24px; border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
 .dg-day small { display: block; color: var(--muted); font-size: 11px; }
 .dg-day.we small { color: var(--ink); font-weight: 600; }
 tbody .dg-day small { display: inline; margin-right: 4px; }
@@ -380,10 +382,10 @@ td.est b { color: var(--ink); }
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" aria-label="From" placeholder="LON" aria-describedby="route-info"
+        <input type="text" name="origin" spellcheck="false" aria-label="From" placeholder="LON" aria-describedby="route-info"
           title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
         <span class="sep">→</span>
-        <input type="text" name="dest" aria-label="To" placeholder="SKG" aria-describedby="route-info"
+        <input type="text" name="dest" spellcheck="false" aria-label="To" placeholder="SKG" aria-describedby="route-info"
           title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
       </div>
       <small class="sub" id="route-info" aria-live="polite"></small>
@@ -434,19 +436,19 @@ td.est b { color: var(--ink); }
       <label class="check"><input type="checkbox" name="allow_dest_country"> Allow hubs in the destination's country</label>
       <div id="schengen-hubs">
         <label class="field"><span>Only these hubs</span>
-          <input type="text" name="via" placeholder="empty = all Schengen airports">
+          <input type="text" name="via" spellcheck="false" placeholder="empty = all Schengen airports">
           <small>Airports or countries, for example <code>DE, AT, MIL, ZRH</code></small></label>
       </div>
       <div id="any-hubs" hidden>
         <div class="row">
-          <input type="text" id="hub-filter" placeholder="Filter: city, code or country" aria-label="Filter hubs">
+          <input type="text" id="hub-filter" spellcheck="false" placeholder="Filter: city, code or country" aria-label="Filter hubs">
           <button type="button" id="hub-clear">Clear</button>
         </div>
         <div class="hublist" id="hub-list" role="group" aria-label="Hubs to search"></div>
         <small class="sub" id="hub-count"></small>
       </div>
       <label class="field"><span>Never use these hubs</span>
-        <input type="text" name="exclude" placeholder="for example IT, BVA"></label>
+        <input type="text" name="exclude" spellcheck="false" placeholder="for example IT, BVA"></label>
     </fieldset>
     <details id="more-box">
       <summary>More options<span class="changed" hidden></span></summary>
@@ -490,7 +492,7 @@ td.est b { color: var(--ink); }
         <label><span>Maximum price for each direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
       <div class="row field">
-        <label><span>Currency</span><input type="text" name="currency" maxlength="3"></label>
+        <label><span>Currency</span><input type="text" name="currency" spellcheck="false" maxlength="3"></label>
         <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
       </div>
       <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
@@ -507,7 +509,7 @@ td.est b { color: var(--ink); }
       </div>
       <p class="notice">These values are your estimates, not prices. Airline fees change. Examine the fees on the website of the airline before you book.</p>
       <div class="row field">
-        <label><span>Currency</span><input type="text" data-cost="currency" form="cost-form" maxlength="3" placeholder="as search"></label>
+        <label><span>Currency</span><input type="text" data-cost="currency" form="cost-form" spellcheck="false" maxlength="3" placeholder="as search"></label>
         <label><span>Checked bags</span><input type="number" data-cost="checked_bags" form="cost-form" min="0" max="20" step="1"></label>
       </div>
       <div class="field">
@@ -872,7 +874,7 @@ function costStatus(text, bad = false) { const el = $("#cost-status"); el.textCo
 function costRow(kind, key = "", value = "") {
   const fee = kind === "fee", row = document.createElement("div");
   row.className = "cost-row";
-  row.innerHTML = `<input type="text" class="k" form="cost-form" maxlength="${fee ? 2 : 7}" placeholder="${fee ? "FR" : "BGY-MXP"}"
+  row.innerHTML = `<input type="text" class="k" spellcheck="false" form="cost-form" maxlength="${fee ? 2 : 7}" placeholder="${fee ? "FR" : "BGY-MXP"}"
       aria-label="${fee ? "Airline code" : "Two airports"}" value="${esc(key)}">
     <input type="number" class="v" form="cost-form" min="0" step="any" aria-label="${fee ? "Fee for one bag" : "Cost"}" value="${esc(value)}">
     <span class="sub name"></span><button type="button" class="x" aria-label="Remove">×</button>`;
