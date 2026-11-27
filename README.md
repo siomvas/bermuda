@@ -208,6 +208,34 @@ The page has a light theme and a dark theme. It uses the theme of your system.
 
 ![The Bermuda GUI](docs/gui.png)
 
+### The Mac app
+
+On macOS, you can make `Bermuda.app`. The app shows the GUI in its own window, and you open it
+with a double-click. You do not use a terminal to start it.
+
+1. In a clone, make the app:
+
+   ```bash
+   uv run --extra app --group mac-app python scripts/build_mac_app.py
+   ```
+
+2. Drag `dist/Bermuda.app` to your Applications folder.
+3. Double-click **Bermuda**.
+
+- The app contains Python, Bermuda and [pywebview](https://pywebview.flowrl.com). It does not
+  need uv, Python or the clone.
+- A link to an airline or to Google Flights opens in your default browser. **CSV** and **JSON**
+  open a save dialog.
+- To stop the app, close the window or push ⌘Q. If a search runs, the app asks first.
+- The app uses the same cache, cost file and search lock as `bermuda-gui`. It uses the port 8764,
+  thus the app and `bermuda-gui` can run at the same time.
+- The app is for the processor of the Mac that made it (Apple silicon or Intel).
+- The app has an ad-hoc signature, not an Apple Developer ID. On the Mac that made it, it opens
+  with a double-click. If you copy it to a different Mac, macOS blocks it the first time. Then open
+  **System Settings** > **Privacy & Security**, and push **Open Anyway**.
+- After a change to the code (for example after `git pull`), make the app again.
+- To open the same window without the build, do `uv run --extra app bermuda-app`.
+
 ### The search form
 
 - Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
@@ -452,8 +480,8 @@ For the instructions, see [docs/agents.md](docs/agents.md).
 
 Only one search on your computer can send requests to Google at a time. Two searches from the
 same network at the same time make a rate limit or a "Verifying…" bot check more probable.
-The command line (`bermuda`), the GUI (`bermuda-gui`) and the MCP server (`bermuda-mcp`) use
-the same lock file for this: `~/.cache/bermuda/search.lock` (or `$XDG_CACHE_HOME/bermuda/search.lock`).
+The command line (`bermuda`), the GUI (`bermuda-gui`), the Mac app (`bermuda-app`) and the MCP
+server (`bermuda-mcp`) use the same lock file for this: `~/.cache/bermuda/search.lock` (or `$XDG_CACHE_HOME/bermuda/search.lock`).
 The lock file does not move with `--cache-file`.
 
 - A search takes the lock before its first request to Google. It releases the lock when its
@@ -687,6 +715,7 @@ The modules in `src/bermuda/` are:
 - `service.py`: runs one full search. The CLI, the GUI and the MCP server use this module.
 - `searchlock.py`: the search lock. Only one search on the computer sends requests to Google at a time.
 - `gui.py` and `static/index.html`: the local web GUI. They use only the standard library and plain JavaScript.
+- `desktop.py`: the GUI in its own window (`bermuda-app`, and `Bermuda.app` on macOS). It needs pywebview.
 - `google.py`: encodes the queries, parses the pages and controls the rate of requests.
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.

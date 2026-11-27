@@ -239,6 +239,10 @@ class App:
         for job in list(self.jobs.values()):
             self._cancel(job)
 
+    def searching(self) -> bool:
+        """Return True if a search runs."""
+        return any(job.state == "running" for job in list(self.jobs.values()))
+
     def partial(self, job: Job) -> dict[str, Any] | None:
         """Return the outbound options of a search that continues, in the format of the result. "return" is None."""
         early = job.reporter.early

@@ -1668,7 +1668,7 @@ function renderFoot() {
   }
   const warnings = d.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
   $("#foot").innerHTML = `${warnings}
-    <p>Download all options: <a href="/api/job/${state.job}/trips.csv">CSV</a> or <a href="/api/job/${state.job}/trips.json">JSON</a>.</p>
+    <p>Download all options: <a href="/api/job/${state.job}/trips.csv" download>CSV</a> or <a href="/api/job/${state.job}/trips.json" download>JSON</a>.</p>
     <p>${d.requests} Google Flights requests and ${d.cache_hits} pages from the cache.
     ${d.query.to.length > 1 ? `${d.query.to.length} destination airports. ` : ""}${d.query.hubs.length} possible hubs
     in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}).

@@ -8,6 +8,11 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A Mac app.** `scripts/build_mac_app.py` makes `Bermuda.app`, which you open with a
+  double-click. The app shows the GUI in its own window. It contains Python, thus it does not need
+  uv or the clone. Links to the airlines and to Google Flights open in your default browser. To
+  stop the app, close the window or push ⌘Q; if a search runs, the app asks first. The new command
+  `bermuda-app` opens the same window. It needs the new extra `app` (pywebview).
 - **The 2.0 search settings in the MCP server.** `start_search` and `estimate_search` have new
   inputs: `zone` (the hub zone, default `schengen`), `same_dest_airport` and `same_home_airport`
   (default `false`), and `total_cost` (rank by the estimated total cost, with your cost file).
@@ -36,6 +41,8 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- In the GUI, the **CSV** and **JSON** links have the `download` attribute. In a browser, nothing
+  changes. In the app, they open a save dialog.
 - **A new look for the GUI**, from the signs at airports: ink on signal yellow in the light theme,
   and yellow on anthracite in the dark theme. The page contains the font B612 for codes, times and
   prices. It still loads no file from the internet.

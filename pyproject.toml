@@ -31,6 +31,8 @@ dependencies = [
 [project.optional-dependencies]
 # The MCP server for AI agents (bermuda-mcp). The base install does not need it.
 mcp = ["mcp>=2.3,<3"]
+# The GUI in its own window (bermuda-app), and Bermuda.app on macOS. The base install does not need it.
+app = ["pywebview>=6.1,<7"]
 
 [project.urls]
 Homepage = "https://github.com/siomvas/bermuda"
@@ -41,9 +43,12 @@ Changelog = "https://github.com/siomvas/bermuda/blob/main/CHANGELOG.md"
 bermuda = "bermuda.cli:main"
 bermuda-gui = "bermuda.gui:main"
 bermuda-mcp = "bermuda.mcp_server:main"
+bermuda-app = "bermuda.desktop:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "mcp>=2.3,<3"]
+# The tools that make Bermuda.app (scripts/build_mac_app.py).
+mac-app = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
