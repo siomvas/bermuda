@@ -178,26 +178,34 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
   .one .stay { padding-left: 12px; border-left: 4px solid var(--ink); }
   .one .stay .what::before, .one .stay .what::after { display: none; }
 }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 12px; flex-wrap: wrap; }
-.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
-.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
-.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-.filters select, .filters input { width: auto; min-width: 90px; }
-.filters label.check { flex-direction: row; color: var(--text); font-size: 14px; padding-bottom: 7px; }
-.filters input[type=checkbox] { min-width: 0; width: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--rule); }
+.tabs button { min-height: 44px; margin-bottom: -1px; padding: 10px 12px 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--muted); font-weight: 600; }
+.tabs button:hover:not(:disabled) { color: var(--ink); border-bottom-color: var(--rule); }
+.tabs button[aria-selected=true], .tabs button[aria-selected=true]:hover { color: var(--ink); border-bottom-color: var(--link); }
+/* The filters above the tables: one control height and the labels above the controls. A filter that is not
+   "All" has a yellow mark on its label and a heavier edge. Thus no filter hides options without a sign. */
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px; }
+.filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.filters select, .filters input { width: auto; min-width: 96px; }
+.filters input[type=number] { width: 112px; }
+.filters label.check { flex-direction: row; color: var(--ink); font-size: 14px; }
+.filters input[type=checkbox] { min-width: 0; width: 18px; }
+.filters .lbl, .dd-head > span:first-child { align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 2px; }
+.filters label.on .lbl, .dd.active .dd-head > span:first-child { background: var(--signal); color: var(--on-signal); font-weight: 600; }
+.filters label.on select, .filters label.on input, .dd.active .dd-btn { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 /* Info tips: they open on hover, keyboard focus and tap. */
 .check-row { display: flex; align-items: center; gap: 2px; }
 .check-row label.check { margin: 6px 0; }
-.filters .check-row { padding-bottom: 5px; }
-.filters .check-row label.check { padding-bottom: 0; margin: 0; }
+.filters .check-row { min-height: 36px; }
+.filters .check-row label.check { margin: 0; }
 .info { position: relative; display: inline-flex; flex: 0 0 auto; }
 .info-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent);
   display: inline-grid; place-items: center; }
 .info-btn span { width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; display: grid; place-items: center;
   font: 700 11px/1 var(--face-text); }
-.tip, .dd-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.tip, .dd-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); }
 .tip { display: none; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 12px; font-size: 13px;
   line-height: 1.45; font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; text-align: left; }
 .tip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* This area keeps the tip open when the pointer moves to it. */
@@ -207,37 +215,44 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .tip p { margin: 0 0 6px; }
 .tip p:last-child { margin: 0; }
 /* Dropdown lists with check boxes: the result filters for all tabs. */
-.dd { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.dd { position: relative; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .dd-head { display: flex; align-items: center; height: 17px; }
-.dd-head .info-btn { width: 18px; height: 18px; }
-.dd-btn { position: relative; min-width: 110px; padding: 7px 28px 7px 8px; border-radius: 7px; background: var(--surface);
-  text-align: left; line-height: 1.45; }
+.dd-head .info-btn { margin: -4px 0; }
+.dd-btn { position: relative; min-width: 110px; height: 36px; padding: 0 28px 0 10px; border-radius: 4px; background: var(--paper);
+  text-align: left; line-height: 1.2; }
 .dd-btn::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; border: solid var(--muted);
   border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); }
-.dd.active .dd-btn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dd.active .dd-btn { font-weight: 600; }
 .dd-panel { width: min(300px, calc(100vw - 32px)); padding: 8px; font-size: 13.5px; }
 .dd-panel > .sub { margin: 2px 4px 8px; white-space: normal; }
-.dd-actions { display: flex; gap: 6px; padding: 0 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-.dd-actions button { padding: 3px 10px; font-size: 12.5px; }
+.dd-actions { display: flex; gap: 6px; padding: 0 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.dd-actions button { padding: 4px 10px; font-size: 13px; }
 .dd-list { max-height: 280px; overflow-y: auto; }
-.dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 6px; color: var(--text); font-size: 13.5px; cursor: pointer; }
-.dd-panel label.check:hover { background: var(--surface-2); }
+.dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 3px; color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.dd-panel label.check:hover { background: var(--desk); }
 .dd-panel label.check .n { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
+/* Tables: each table scrolls in its own box, with a sticky header. Prices are on the right, in B612. */
+.scroll { overflow: auto; max-height: 70vh; border-bottom: 1px solid var(--rule); }
 table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
-td.price { font-family: var(--face-data); font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+th { position: sticky; top: 0; z-index: 1; padding-top: 8px; padding-bottom: 8px; background: var(--paper); box-shadow: inset 0 -1px 0 var(--edge);
+  font-size: 12px; font-weight: 600; color: var(--muted); }
+th.num { text-align: right; }
+.trip-codes, .t, .fline .fl, .fline .lp, .hubcell .amt { font-family: var(--face-data); font-variant-numeric: tabular-nums; }
+.trip-codes { font-weight: 700; }
+.fline { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
+.tk { margin-top: 4px; font: 400 12px/1.3 var(--face-text); color: var(--muted); }
+.tk.one { color: var(--ink); font-weight: 600; }
+.hubcell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.hubcell .amt { font-weight: 700; }
+td.price { font: 700 15px/1.3 var(--face-data); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 td.hub { white-space: normal; min-width: 110px; max-width: 160px; }
-td.price .badge { display: inline-block; margin-top: 4px; font-weight: 400; }
 .sub { color: var(--muted); font-size: 12.5px; }
-.sub a { color: var(--accent); }
 sup { color: var(--warn); }
-.badge { font-size: 12px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
-.badge.one { border-color: var(--accent); color: var(--accent); }
-.more { margin-top: 10px; }
+.more { margin-top: 12px; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover td { background: var(--surface-2); }
+tr.clickable:hover td { background: var(--desk); }
 /* Date grid. One blue hue (OKLCH h 256): a stronger colour is a lower price. Light theme: dark = low. Dark theme:
    light = low. Blue and the yellow signal stay apart for the common colour-vision deficiencies. The lightness
    changes in one direction, in steps of 0.07 or more (OKLCH). Each step is 2:1 or more against the page, and its
@@ -312,7 +327,7 @@ table.dg td[aria-selected=true] { outline: 3px solid var(--ink); outline-offset:
 .cost-row button, #cost-box .row > button { flex: 0 0 auto; padding: 5px 10px; }
 #cost-box .buttons { margin: 4px 0 6px; }
 #cost-status.bad { color: var(--bad); }
-td.price.fare { color: var(--text); font-weight: 600; }
+td.price.fare { font-weight: 400; }
 td.est { font-family: var(--face-data); text-align: right; font-variant-numeric: tabular-nums; }
 td.est b { color: var(--ink); }
 .warn { color: var(--warn); }
@@ -1223,11 +1238,11 @@ function renderResults() {
   results.innerHTML = `
     <div class="summary" id="summary"></div>
     <section class="block" id="grid"></section>
-    <div class="panel" id="tabs-panel">
+    <section class="block" id="tabs-panel">
       <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
         `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>
       <div id="tab"></div>
-    </div>
+    </section>
     <div class="foot" id="foot"></div>`;
   if (progress) results.prepend(progress);
   results.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderResults(); }));
@@ -1318,22 +1333,23 @@ function renderOptions(el, dir) {
   const dates = [...new Set(all.map(o => o.d))].sort();
   const stays = [...new Set(all.map(o => o.s))].sort((a, b) => a - b);
   const list = view(dir);
+  const lab = (on, text) => `<label${on ? ' class="on"' : ""}><span class="lbl">${text}</span>`;  // "on": the filter is not "All".
   el.innerHTML = `
     <div class="filters">
-      <label>Hub<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
-      <label>Date<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
-      <label>At hub<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
-      <label>Tickets<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
+      ${lab(v.hub, "Hub")}<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
+      ${lab(v.date, "Date")}<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
+      ${lab(v.stay !== "", "At hub")}<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
+      ${lab(v.tickets, "Tickets")}<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
       ${pickers(dir)}
-      <label>Maximum price<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
-      <label>Sort<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
+      ${lab(v.max, "Maximum price")}<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
+      ${lab(false, "Sort")}<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
         ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
       <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
         ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
     </div>
     ${list.length ? `<div class="scroll"><table>
-      <thead><tr>${state.data.tc ? `<th style="text-align:right">Fare</th><th style="text-align:right">Estimated total</th>`
-        : `<th style="text-align:right">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
+      <thead><tr>${state.data.tc ? `<th class="num">Fare</th><th class="num">Estimated total</th>`
+        : `<th class="num">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
       <tbody>${list.slice(0, v.limit).map(row).join("")}</tbody></table></div>`
       : `<div class="empty">No options match these filters.</div>`}
     ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`;
@@ -1366,8 +1382,8 @@ const googleLink = (leg, text = "Google Flights") => leg.airline_link
 function legCell(seg, price, leg, showDate, google = true) {
   const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
   const gf = google ? googleLink(leg) : "";
-  return `<div>${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
-    <div class="sub">${flightLink(seg, leg)} ${esc(seg[5])}${price != null ? " · " + money(price) : ""}${gf ? ` · ${gf}` : ""}</div>`;
+  return `<div class="t">${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
+    <div class="sub fline">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${price != null ? `<span class="lp">${money(price)}</span>` : ""}${gf}</div>`;
 }
 function row(o) {
   const [a, b] = o.segs;
@@ -1376,12 +1392,12 @@ function row(o) {
   const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0] : o.legs[1], o.s > 0);
   const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
   const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
-  const badge = `<span class="badge${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</span>`;
+  const tickets = `<div class="tk${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</div>`;
   const amount = state.data.tc
-    ? `<td class="price fare">${money(o.p)}<br>${badge}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
-    : `<td class="price">${money(o.p)}<br>${badge}</td>`;
+    ? `<td class="price fare">${money(o.p)}${tickets}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
+    : `<td class="price">${money(o.p)}${tickets}</td>`;
   return `<tr>${amount}
-    <td>${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}<div class="sub">${fmtDay(o.d)}</div></td>
+    <td><span class="trip-codes">${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}</span><div class="sub">${fmtDay(o.d)}</div></td>
     <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
 }
 
@@ -1394,10 +1410,11 @@ function renderHubs(el) {
     .sort((x, y) => order(x) - order(y));
   const sites = o => o.legs.map(leg => `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB}
     title="${esc(airlineTitle(leg))}">${esc(leg.airline_link?.airline || leg.segs[0][5])}</a>`).join(" + ");
-  const cell = o => o ? `${money(o.v)} <span class="sub">${fmtDay(o.d)} · ${sites(o)}</span>` : `<span class="sub">—</span>`;
+  const cell = o => o ? `<div class="hubcell"><span class="amt">${money(o.v)}</span><span class="sub">${fmtDay(o.d)}</span><span class="sub">${sites(o)}</span></div>`
+    : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
     <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
-    ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th style="text-align:right">Both</th></tr></thead>
+    ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th class="num">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
       <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
   el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", e => {
