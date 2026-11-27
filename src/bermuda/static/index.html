@@ -238,27 +238,28 @@ sup { color: var(--warn); }
 .more { margin-top: 10px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--surface-2); }
-/* Date grid. One blue hue: a stronger color is a lower price. Light theme: dark = low. Dark theme: light = low.
-   The five steps have the same hue, a lightness that changes in one direction, a lightness step of 0.06 or more
-   (OKLCH), and a 2:1 contrast or more for the weakest step on the panel. Each step has the ink color with the
-   better APCA contrast (60 or more). */
-:root { --q0: #0d366b; --q1: #1c5cab; --q2: #2a78d6; --q3: #5598e7; --q4: #86b6ef;
-  --q0-ink: #fff; --q1-ink: #fff; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #16181d; }
+/* Date grid. One blue hue (OKLCH h 256): a stronger colour is a lower price. Light theme: dark = low. Dark theme:
+   light = low. Blue and the yellow signal stay apart for the common colour-vision deficiencies. The lightness
+   changes in one direction, in steps of 0.07 or more (OKLCH). Each step is 2:1 or more against the page, and its
+   text (ink or white) is 4.5:1 or more (WCAG 2). Light: q0 11.9, q1 8.2, q2 5.6, q3 6.4, q4 8.2.
+   Dark: q0 14.4, q1 11.2, q2 8.6, q3 6.4, q4 4.9. */
+:root { --q0: #003574; --q1: #004d9f; --q2: #1a67c2; --q3: #529cfc; --q4: #7bb3ff;
+  --q0-ink: #fff; --q1-ink: #fff; --q2-ink: #fff; --q3-ink: #16181d; --q4-ink: #16181d; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
-    --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+  :root:not([data-theme="light"]) { --q0: #d9e9ff; --q1: #aed0ff; --q2: #81b7ff; --q3: #529cfc; --q4: #2570cc;
+    --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #16181d; --q3-ink: #16181d; --q4-ink: #fff; }
 }
-:root[data-theme="dark"] { --q0: #cde2fb; --q1: #86b6ef; --q2: #3987e5; --q3: #256abf; --q4: #184f95;
-  --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #fff; --q3-ink: #fff; --q4-ink: #fff; }
+:root[data-theme="dark"] { --q0: #d9e9ff; --q1: #aed0ff; --q2: #81b7ff; --q3: #529cfc; --q4: #2570cc;
+  --q0-ink: #16181d; --q1-ink: #16181d; --q2-ink: #16181d; --q3-ink: #16181d; --q4-ink: #fff; }
+/* The parts of the results: no boxes. A rule and space separate them. */
+.block { border-top: 1px solid var(--rule); padding-top: 20px; min-width: 0; }
 #grid { position: relative; }
-.dg-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
-.dg-head h2 { font-size: 15px; margin: 0; }
-.dg-head h2 span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
-.dg-head button { padding: 3px 10px; font-size: 12.5px; }
-.dg-context { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
-.chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
-.chip b { color: var(--text); font-weight: 600; }
-.chip a { color: var(--accent); }
+.dg-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 16px; }
+.dg-head h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.dg-head h2 span { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }
+.dg-head button, .dg-note button { padding: 5px 12px; font-size: 13px; }
+.dg-context { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 12px; font-size: 13px; color: var(--muted); }
+.ctx b { color: var(--ink); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .legend .scale { display: inline-flex; flex-wrap: wrap; gap: 2px; align-items: stretch; }
 .legend .step { padding: 2px 7px; border-radius: 4px; font-family: var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -268,17 +269,17 @@ tr.clickable:hover td { background: var(--surface-2); }
 .dg-wrap { overflow: auto; max-height: min(75vh, 720px); max-width: 100%; }
 table.dg { border-collapse: separate; border-spacing: 2px; width: auto; }
 table.dg th, table.dg td { border: 0; padding: 0; white-space: nowrap; vertical-align: middle; }
-table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); text-align: center; font-weight: 400; padding: 2px 0 4px; }
-table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; padding-right: 6px; }
+table.dg thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); text-align: center; font-weight: 400; padding: 2px 0 4px; }
+table.dg tbody th { position: sticky; left: 0; z-index: 2; background: var(--paper); text-align: left; padding-right: 6px; }
 table.dg thead th.corner { left: 0; z-index: 4; text-align: left; font-size: 11.5px; line-height: 1.3; padding-right: 8px; }
-.dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 5px; font-size: 12px; color: var(--text); line-height: 1.25; text-align: inherit; }
+.dg-day { border: 0; background: none; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: var(--ink); line-height: 1.25; text-align: inherit; }
 .dg-day small { display: block; color: var(--muted); font-size: 11px; }
 .dg-day.we small { color: var(--text); font-weight: 600; }
 tbody .dg-day small { display: inline; margin-right: 4px; }
-.dg-day:hover, .dg-day.hl { background: var(--surface-2); }
-.dg-day[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+.dg-day:hover, .dg-day.hl { background: var(--desk); }
+.dg-day[aria-pressed=true] { background: var(--signal); color: var(--on-signal); box-shadow: inset 0 0 0 1px var(--signal-edge); }
 .dg-day[aria-pressed=true] small { color: inherit; }
-table.dg td { min-width: 3.7em; height: 30px; padding: 0 5px; border-radius: 4px; text-align: center; font: 12.5px/1 var(--face-data);
+table.dg td { min-width: 3.7em; height: 30px; padding: 0 5px; border-radius: 3px; text-align: center; font: 12.5px/1 var(--face-data);
   font-variant-numeric: tabular-nums; cursor: pointer; position: relative; }
 table.dg td.q0 { background: var(--q0); color: var(--q0-ink); }
 table.dg td.q1 { background: var(--q1); color: var(--q1-ink); }
@@ -289,13 +290,13 @@ table.dg td.none { color: var(--muted); cursor: default; box-shadow: inset 0 0 0
 /* The lowest price: bold, with a ring in the ink color of the cell. Thus the mark does not depend on the color. */
 table.dg td.best, .legend .mark i.best { font-weight: 700; box-shadow: inset 0 0 0 3px var(--q0), inset 0 0 0 5px currentColor; }
 table.dg td:hover { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 1; }
-table.dg td:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
-table.dg td[aria-selected=true] { outline: 3px solid var(--text); outline-offset: 1px; z-index: 1; }
-.dg-note { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.dg-note button { padding: 3px 10px; font-size: 12.5px; }
-.dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 340px; }
-.dg-tip b.p { font-size: 15px; }
+table.dg td:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+table.dg td[aria-selected=true] { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 1; }
+.dg-note { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--edge);
+  border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 360px; }
+.dg-tip b.p { font: 700 15px/1.2 var(--face-data); }
+.dg-tip .jaw { margin-top: 6px; }
 .foot { color: var(--muted); font-size: 12.5px; }
 #route-info { display: block; margin-top: 4px; }
 .jaw b { color: var(--warn); }
@@ -1221,7 +1222,7 @@ function renderResults() {
   const progress = d.partial ? $("#progress") : null;  // During the search, the progress stays at the top.
   results.innerHTML = `
     <div class="summary" id="summary"></div>
-    <div class="panel" id="grid"></div>
+    <section class="block" id="grid"></section>
     <div class="panel" id="tabs-panel">
       <div class="tabs" role="tablist">${tabs.map(([id, label, off]) =>
         `<button type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>
@@ -1429,8 +1430,8 @@ function gridContext() {  // The settings that change the prices in the grid.
   if (q.one_ticket === false) chips.push("<b>Two tickets</b> only");
   if (q.cabin_bag) chips.push("<b>Cabin suitcase</b> in the price");
   if (q.excluded_airlines?.length) chips.push(`No <b>${esc(q.excluded_airlines.join(", "))}</b>`);
-  for (const f of activePickers()) chips.push(`Filter: <b>${esc(f.label("").toLowerCase())}</b> · <a href="#" data-clear-pick="${f.id}">clear</a>`);
-  return chips.map(c => `<span class="chip">${c}</span>`).join("");
+  for (const f of activePickers()) chips.push(`Filter: <b>${esc(f.label("").toLowerCase())}</b> <a href="#" data-clear-pick="${f.id}">Clear</a>`);
+  return chips.map(c => `<span class="ctx">${c}</span>`).join("");
 }
 function gridLegend(grid) {
   const tc = !!state.data.tc;
@@ -1579,9 +1580,9 @@ function bindGrid(el, grid) {
 }
 function tipHtml(grid, out, back) {
   const oneWay = !state.data.return, c = grid.cells.get(oneWay ? out : `${out}|${back}`);
-  const lowest = state.data.tc ? " · lowest estimated total" : " · lowest price";
+  const lowest = state.data.tc ? ", the lowest estimated total" : ", the lowest price";
   const amount = o => state.data.tc ? `${estTotal(o)} <span class="sub">(fare ${money(o.p)})</span>` : money(o.p);
-  const line = (label, o) => `<div>${label} ${fmtDay(o.d)} · ${esc(fromAirport(o))} → ${esc(toAirport(o))} · <b>${amount(o)}</b> · via ${esc(place(o.hc))} · ${nights(o.s)} · ${o.t === 1 ? "1 ticket" : "2 tickets"}</div>`;
+  const line = (label, o) => `<div><b>${label}</b> ${fmtDay(o.d)}, ${esc(fromAirport(o))} → ${esc(toAirport(o))} via ${esc(place(o.hc))}, ${nights(o.s)}, ${o.t === 1 ? "1 ticket" : "2 tickets"}: <b>${amount(o)}</b></div>`;
   if (oneWay) {
     if (!c) return `<div><b>${fmtDay(out)}</b>: no option with these settings.</div>`;
     return `<div><b class="p">${money(c.price)}</b> one way${c.price === grid.best.price ? lowest : ""}</div>${line("Out", c.out)}`;
@@ -1628,7 +1629,7 @@ function costFoot(d) {  // The cost values of this search, and the disclaimer.
 function fit(el) {  // Keep a popup in its panel and in the window. Move it to the side, or above, if there is no space below.
   el.classList.remove("up");
   el.style.left = "";  // CSS left: 0, below the anchor. (A transform makes the scroll area of the page wider.)
-  const panel = el.closest(".panel, #form"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  const panel = el.closest(".panel, #form, #results"), pad = 8, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
   let box = { left: 0, right: vw, top: 0, bottom: vh };
   if (panel) {  // The inner area of the panel, without its border and scroll bar.
     const b = panel.getBoundingClientRect(), x = b.left + panel.clientLeft, y = b.top + panel.clientTop;
