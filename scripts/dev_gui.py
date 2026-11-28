@@ -9,7 +9,8 @@ touch your cache in ~/.cache/bermuda or the search lock of a real search. The sc
 folders when it stops. The cost file has example values, for the ranking by estimated total cost.
 
 The flights are not real. They go from the London airports to Thessaloniki through some hubs, from
-1 December to 31 January. The prices are from about £20 to £220 for each leg.
+1 December to 31 January. The prices are from about £20 to £220 for each leg. Two flights land after
+midnight (STN to BGY and VIE to STN), thus the page shows the mark for a landing on the next day.
 
 The destination airport (the To field) selects the state of the search:
 
@@ -62,7 +63,7 @@ OUT_1 = [
     ("LTN", "VIE", "W6", 4501, "08:30", 125, 1, 36), ("STN", "VIE", "FR", 1238, "12:15", 125, 1, 34),
     ("LHR", "MUC", "LH", 2479, "09:05", 105, 1, 112), ("LGW", "BCN", "VY", 7821, "14:20", 120, 1, 46),
     ("LGW", "NAP", "U2", 8341, "07:00", 155, 1, 52), ("STN", "BER", "FR", 146, "18:40", 110, 1, 29),
-    ("LCY", "FCO", "CJ", 8320, "11:25", 150, 1, 134),
+    ("LCY", "FCO", "CJ", 8320, "11:25", 150, 1, 134), ("STN", "BGY", "FR", 2289, "22:35", 115, 1, 14),
 ]  # fmt: skip
 OUT_2 = [
     ("MLA", "SKG", "FR", 7131, "06:35", 160, 0, 24), ("BGY", "SKG", "FR", 6418, "15:10", 130, 1, 41),
@@ -87,6 +88,7 @@ RET_2 = [
     ("BUD", "LTN", "W6", 2201, "20:15", 155, -1, 38), ("VIE", "LTN", "W6", 4502, "11:45", 140, -1, 35),
     ("VIE", "STN", "FR", 1239, "15:35", 140, -1, 36), ("MUC", "LHR", "LH", 2480, "11:30", 115, -1, 121),
     ("NAP", "LGW", "U2", 8342, "10:40", 165, -1, 55), ("BER", "STN", "FR", 147, "07:10", 120, -1, 39),
+    ("VIE", "STN", "FR", 1241, "22:50", 140, -1, 21),
 ]  # fmt: skip
 # One ticket: two flights of the same airline (or of one group), with one price.
 ONE_TICKET = [

@@ -281,12 +281,25 @@ with a double-click. You do not use a terminal to start it.
 ### The results
 
 - **The trip at the top** shows the lowest round trip as a route: the airport codes in order, the
-  times below the codes, the flight numbers, the stay at the hub and the price of each direction.
+  date of each flight above the codes, the times below the codes, the flight numbers, the stay at
+  the hub and the price of each direction.
   - One ticket has one line through the hub.
   - Two tickets have a break in the line at the hub. There, you collect your bags and check in again.
   - In a narrow window, the route is a vertical timeline.
   - When a search ends, the lines of the route draw from home to the destination. If your system
     reduces motion, nothing moves.
+- **When each flight is.** All the results use one format: the day, the time of takeoff and the
+  time of landing, for example **Sun 20 Dec 07:15 → 11:20**. All times are local times at the
+  airports, as on your ticket.
+  - **+1** after a time: the flight lands on the next day. Put the pointer on the mark to see the
+    date. In the trip at the top, that date is also above the airport code.
+  - The stay at the hub gives the time between the flights, for example **2h50 in Rome**. With
+    nights, it also gives the hours, for example **1 night in Vienna** and **24h15 between the
+    flights**. A landing at the hub at 00:00–05:59 counts as the night before.
+  - In the tables, each flight shows its date. The **Trip** column shows the date that you leave
+    and the date that you land, for example **Tue 15 Dec → Wed 16 Dec**.
+  - **By hub** and the tips of the date grid show each direction from the first takeoff to the
+    last landing, for example **Sun 20 Dec 07:15 → Tue 22 Dec 09:15**.
 - **Prices by date** is a grid above the tables. See [The date grid](#the-date-grid).
 - The results have three tabs:
   - **Outbound** and **Return** show the options. You can filter them by hub, date, days at the
@@ -327,7 +340,7 @@ with a double-click. You do not use a terminal to start it.
 - Each row is a date to leave home. Each column is a date to leave the destination.
   Each cell shows the lowest price for a round trip on these two dates.
   A cell with a dot (·) has no option. Put the pointer on a cell (or move to it with the
-  keyboard) to see the two trips, or the reason for an empty cell.
+  keyboard) to see the two trips with their dates and times, or the reason for an empty cell.
 - For a one-way search, the grid has one row: the lowest price on each date.
 - The color shows the price. Each of the five colors contains approximately the same number of
   cells. A stronger color is a lower price. The legend above the grid gives the price range of

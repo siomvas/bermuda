@@ -2,16 +2,20 @@ import http.client
 import json
 import threading
 import time
+from dataclasses import replace
 from datetime import date
 from datetime import time as dtime
 
 import pytest
+from golden import sample_outcome
 from test_cli import FLIGHTS
 
 from bermuda.airports import HUB_AIRPORTS, SCHENGEN_AIRPORTS
-from bermuda.gui import App, default_form, make_server, params_from_json
+from bermuda.gui import App, default_form, make_server, params_from_json, serialize
+from bermuda.models import Option
 from bermuda.service import InvalidSearch, resolve
 from bermuda.zones import known_hubs
+from helpers import leg
 from test_search import FakeBackend
 
 FORM = {
@@ -287,3 +291,26 @@ def test_search_in_the_gulf_zone(server):
     assert result["query"]["zone"] == "gulf" and result["query"]["hubs"] == ["IST", "DOH"]
     assert result["query"]["min_connection"] == 240
     assert _result(server, {**FORM, "zone": "gulf"})["query"]["min_connection"] == 150
+
+
+def test_result_gives_the_local_times_that_the_page_shows(server):
+    """The page shows when each flight leaves and lands from these fields, as local times at the airports.
+
+    It does not change time zones. A landing after midnight keeps its own date, thus the page can show "+1".
+    "m" is the time between the flights at the hub, also for a stay with nights.
+    """
+    late = Option("outbound", (leg("STN", "BGY", "2026-12-18 22:35", "2026-12-19 01:30", 17, "FR 2289"),
+                               leg("BGY", "SKG", "2026-12-19 15:10", "2026-12-19 18:20", 42, "FR 6418")))  # fmt: skip
+    result = json.loads(json.dumps(serialize(replace(sample_outcome(), outbound=[late], inbound=[]))))
+    out = result["outbound"][0]
+    segs = [s for i in out["l"] for s in result["legs"][i]["segs"]]
+    assert [(s[2], s[3]) for s in segs] == [
+        ("2026-12-18T22:35", "2026-12-19T01:30"),  # Lands on the next date: "+1" on the page.
+        ("2026-12-19T15:10", "2026-12-19T18:20"),
+    ]
+    assert (out["d"], out["a"]) == ("2026-12-18", "2026-12-19T18:20")  # The first takeoff and the last landing.
+    assert out["s"] == 1  # The landing at 01:30 counts as the night before.
+    assert out["m"] == 13 * 60 + 40  # "13h40 between the flights"
+
+    page = request(server, "GET", "/")[2].decode()
+    assert "All times are local times at the airports." in page and 'class="nd"' in page
