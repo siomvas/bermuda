@@ -523,7 +523,7 @@ td.est b { color: var(--ink); }
 .dx-days .dg-day { min-width: 6.6em; text-align: left; font-size: 13px; }
 .dx-days td.num { text-align: right; font-family: var(--face-data); font-variant-numeric: tabular-nums; }
 .dx-days td.low { font-weight: 700; }
-.dx-days tr.on td { background: var(--signal); }
+.dx-days tr.on > * { background: var(--signal); }  /* The selected date: the full row, with the date cell. */
 .dx-which { min-width: 9.5em; font-size: 13px; }
 .dx-bar { display: block; width: var(--w); height: 4px; margin-top: 3px; border-radius: 2px; background: var(--accent); }
 .dx-bar.direct { background: var(--edge); }
@@ -2033,9 +2033,13 @@ function dxColumn(title, pair, hub, other, dirs) {
   return `<div class="dx-col${hub ? " hub" : ""}"><div class="dx-k">${title}</div><div class="dx-p">${price}</div>
     ${dxLine("Out", out, hub, other?.out)}${oneWay ? "" : dxLine("Back", ret, hub, other?.ret)}${go}</div>`;
 }
-function directCompare(D, H, chosen) {
-  const d = state.data, oneWay = !d.return, noun = d.tc ? "estimated total" : "price";
-  const when = chosen ? "On the selected dates." : `The lowest ${oneWay ? "one-way trips" : "round trips"} of the search${d.tc ? " (estimated totals)" : ""}. The dates can be different.`;
+function directCompare(D, H, v1, v2) {  // v1, v2: the selected dates to leave home and to leave the destination, or "".
+  const d = state.data, oneWay = !d.return, noun = d.tc ? "estimated total" : "price", chosen = !!(v1 || v2);
+  // A date in one direction only: the other direction can be on different dates in the two columns.
+  const when = v1 && (v2 || oneWay) ? "On the selected dates."
+    : v1 ? `Leave home on ${fmtDay(v1)}. The return dates can be different.`
+    : v2 ? `Leave the destination on ${fmtDay(v2)}. The outbound dates can be different.`
+    : `The lowest ${oneWay ? "one-way trips" : "round trips"} of the search${d.tc ? " (estimated totals)" : ""}. The dates can be different.`;
   const head = (amount, text) => `<div class="total"><span class="plate">${amount}</span><span class="what">${text}</span></div>`;
   const stops = c => [["out", c.out], ...(oneWay ? [] : [["back", c.ret]])].map(([w, o]) => `${w}, ${stayText(o)} and ${dxTickets(o)}`).join("; ");
   let verdict;
@@ -2093,7 +2097,7 @@ function directList() {
   const amount = o => d.tc ? `<td class="price fare">${money(o.p)}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
     : `<td class="price">${money(o.p)}</td>`;
   const sorts = options([["price", d.tc ? "Lowest estimated total" : "Lowest price"], ["depart", "Departure"]], v.sort);
-  const only = day ? `<p class="dx-only">Only the flights on <b>${fmtDay(day)}</b>. <button type="button" data-dx-clear="day">Show all dates</button></p>` : "";
+  const only = day ? `<p class="dx-only"><span>Only the flights on <b>${fmtDay(day)}</b>.</span> <button type="button" data-dx-clear="day">Show all dates</button></p>` : "";
   return `<section class="block dx-list"><h2 class="dx-h">Direct flights</h2>
     <div class="tabs" role="tablist" aria-label="Direct flights">${tabs}</div>
     <div class="filters"><label><span class="lbl">Sort</span><select data-dx-sort>${sorts}</select></label></div>${only}
@@ -2107,7 +2111,7 @@ function renderDirect(el) {
   const d = state.data, oneWay = !d.return;
   const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
   const D = pickPair(directGrid(), v1, v2), H = pickPair(dateGrid(), v1, v2);
-  el.innerHTML = directCompare(D, H, !!(v1 || v2)) + directDates() + directList();
+  el.innerHTML = directCompare(D, H, v1, v2) + directDates() + directList();
   el.querySelectorAll("[data-dx-day]").forEach(b => b.addEventListener("click", () => {
     const [dir, day] = b.dataset.dxDay.split("|"), on = state.view[dir].date === day;
     setDates(dir === "outbound" ? (on ? "" : day) : undefined, dir === "return" ? (on ? "" : day) : undefined);
