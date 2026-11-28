@@ -14,8 +14,9 @@ from .airports import country_of, expand_airports, not_in_zone, resolve_hubs
 from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, SameAirports, build_options
 from .costs import CostError, CostSettings, check_currency, cost_warnings, rank
-from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights
-from .models import Option, Segment, TimeLimits
+from .direct import DirectFlights, fetch_direct
+from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights, RateLimited
+from .models import Itinerary, Option, Segment, TimeLimits
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
 from .searchlock import SearchLock
 from .zones import DEFAULT_MIN_CONNECTION, DEFAULT_ZONE, ZoneError, get_zone
@@ -56,6 +57,7 @@ class SearchParams:
     cabin_bag: bool = False  # Only fares with a cabin bag in the price.
     total_cost: bool = False  # Rank the options by the estimated total cost (see costs.py). Off by default.
     costs: CostSettings | None = None  # The cost values for total_cost. None: no extra costs.
+    direct: bool = False  # Also read the nonstop flights from home to the destination and back (see the module direct).
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
@@ -91,6 +93,7 @@ class SearchOutcome:
     warnings: list[str]
     requests: int
     cache_hits: int
+    direct: DirectFlights | None = None  # The nonstop flights (params.direct). None: the search did not read them.
 
     @property
     def costs(self) -> CostSettings | None:
@@ -358,6 +361,7 @@ def run_search(
             if plan.return_days
             else None
         )
+        direct = direct_phase(fetcher, params, plan) if params.direct else None
     finally:
         if search_lock is not None:
             search_lock.release()
@@ -392,4 +396,55 @@ def run_search(
         warnings=warnings,
         requests=getattr(backend, "requests_made", 0),
         cache_hits=cache.hits,
+        direct=direct,
     )
+
+
+def search_direct(fetcher: LegFetcher, params: SearchParams, plan: Plan) -> DirectFlights:
+    """Read the nonstop flights from home to the destination and back, with the limits of the search.
+
+    See the module direct. The estimate also uses this function, with a backend that only counts the requests.
+    """
+    out_times, back_times = time_limits(params)
+    airlines = airline_tokens(params.exclude_airlines)
+
+    def excluded(itin: Itinerary) -> bool:
+        return any(flies(s, t) for s in itin.segments for t in airlines)
+
+    limits = dict(max_price=params.max_price, excluded=excluded)
+    outbound = fetch_direct(
+        fetcher,
+        direction="outbound",
+        starts=plan.origins,
+        ends=plan.dests,
+        days=plan.depart_days,
+        times=out_times,
+        last_day=params.arrive_by,
+        **limits,
+    )
+    inbound = None
+    if plan.return_days:
+        inbound = fetch_direct(
+            fetcher,
+            direction="return",
+            starts=plan.dests,
+            ends=plan.origins,
+            days=plan.return_days,
+            times=back_times,
+            last_day=params.back_by,
+            **limits,
+        )
+    return DirectFlights.ordered(outbound, inbound, (params.costs or CostSettings()) if params.total_cost else None)
+
+
+def direct_phase(fetcher: LegFetcher, params: SearchParams, plan: Plan) -> DirectFlights:
+    """Read the direct flights after the trips through a hub. A rate limit in this phase does not stop the search."""
+    try:
+        return search_direct(fetcher, params, plan)
+    except RateLimited:
+        problem = (
+            "Google refused the requests for the direct flights again and again. The trips through a hub are complete. "
+            "To compare them with the direct flights, wait some minutes and do the search again."
+        )
+        fetcher.warnings.append(problem)
+        return DirectFlights([], [] if plan.return_days else None, problem)

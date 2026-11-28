@@ -574,6 +574,56 @@ td.est b { color: var(--ink); }
 .share-manual[hidden] { display: none; }
 .share-manual textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px;
   background: var(--paper); color: var(--ink); font: 12.5px/1.4 var(--face-text); resize: vertical; }
+/* The Direct view: the comparison with the trips through a hub, the prices by date and the list of the direct
+   flights. A view without data has aria-disabled (not disabled): thus its title and its description tell why. */
+.segc button[aria-disabled=true] { opacity: .45; cursor: default; }
+.dx-view { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.dx-h { margin: 0 0 12px; font: 600 16px/1.3 var(--face-text); }
+.dx-but { margin: 8px 0 0; font-size: 15px; }
+.dx-when { margin: 4px 0 0; color: var(--muted); }
+.dx-cmp .local { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+.dx-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+@media (max-width: 900px) { .dx-cols { grid-template-columns: minmax(0, 1fr); } }
+.dx-col { display: flex; flex-direction: column; min-width: 0; padding: 14px 18px 12px; border: 1px solid var(--rule); border-radius: 14px; }
+.dx-k { font: 600 13px/1.3 var(--face-text); color: var(--muted); }
+.dx-p { margin: 2px 0 8px; font: 600 21px/1.25 var(--face-data); font-variant-numeric: tabular-nums; }
+.dx-p span { margin-left: 8px; font: 400 13px/1.2 var(--face-text); color: var(--muted); }
+.dx-l { display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; gap: 0 10px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.dx-l > .sub { grid-column: 2 / -1; }
+.dx-d { font-weight: 600; }
+.dx-l .sub { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; white-space: normal; }
+.dx-l .when { white-space: normal; }  /* A narrow column: the line breaks between the date and the times, not in them. */
+.dx-l .when .day, .dx-l .when .tm { white-space: nowrap; }
+.dx-l .fl { font-weight: 600; }
+.dx-amt { font-family: var(--face-data); font-variant-numeric: tabular-nums; text-align: right; }
+.dx-go { align-self: flex-start; margin-top: 6px; padding: 5px 12px; font-size: 13px; }
+.dx-dirs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; margin-top: 14px; }
+@media (max-width: 980px) { .dx-dirs { grid-template-columns: minmax(0, 1fr); } }
+.dx-dir { min-width: 0; container: dxdir / inline-size; }
+.dx-dir h3 { margin: 0 0 6px; font: 600 15px/1.3 var(--face-text); }
+.dx-dir h3 .sub { margin-left: 6px; font-weight: 400; }
+.dx-dir .scroll { max-height: none; }
+.dx-days th, .dx-days td { padding: 5px 10px; vertical-align: middle; }
+.dx-days tbody th { position: static; padding: 3px 6px 3px 0; background: none; box-shadow: none; font: inherit; color: inherit; }
+.dx-days tbody tr:last-child th { border-bottom: 0; }
+.dx-days .dg-day { min-width: 6.6em; text-align: left; font-size: 13px; }
+.dx-days td.num { text-align: right; font-family: var(--face-data); font-variant-numeric: tabular-nums; }
+.dx-days td.low { font-weight: 700; }
+.dx-days tr.on > * { background: var(--signal); }  /* The selected date: the full row, with the date cell. */
+.dx-which { min-width: 9.5em; font-size: 13px; }
+.dx-bar { display: block; width: var(--w); height: 4px; margin-top: 3px; border-radius: 2px; background: var(--accent); }
+.dx-bar.direct { background: var(--edge); }
+@container dxdir (max-width: 440px) {  /* A phone: the four columns fit, and the texts wrap. */
+  .dx-days th, .dx-days td { padding: 5px 4px; }
+  .dx-days thead th, .dx-which { white-space: normal; }
+  .dx-which { min-width: 0; }
+  .dx-days .dg-day { min-width: 0; padding: 2px; }
+}
+.dx-list { container: dxlist / inline-size; }
+@container dxlist (max-width: 600px) { .dx-names { display: none; } }  /* A phone: the codes in the flight column are sufficient. */
+.dx-only { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px; }
+.dx-only button { padding: 4px 10px; font-size: 13px; }
+.dx-foot { margin: 12px 0 0; }
 </style>
 </head>
 <body>
@@ -592,7 +642,9 @@ td.est b { color: var(--ink); }
     <button type="button" role="tab" data-main="trip" aria-selected="true" disabled>Trip</button>
     <button type="button" role="tab" data-main="calendar" aria-selected="false" disabled>Calendar</button>
     <button type="button" role="tab" data-main="hubs" aria-selected="false" disabled>Hubs</button>
+    <button type="button" role="tab" data-main="direct" aria-selected="false" aria-describedby="direct-why" disabled>Direct</button>
   </div>
+  <span class="sr" id="direct-why"></span>
   <button type="button" class="primary" id="tb-go">Search</button>
   <button type="button" id="tb-stop" hidden>Stop the search</button>
   <section class="recent" id="recent" role="dialog" aria-labelledby="recent-title" tabindex="-1" hidden>
@@ -705,6 +757,14 @@ td.est b { color: var(--ink); }
             <p><b>One ticket:</b> one booking includes the two flights. You change aircraft at the hub. If the first flight is late and you miss the second flight, the airline must take you to your destination. Usually, the airline sends your checked bags to the destination.</p>
             <p><b>Two tickets</b> (self-transfer): two separate bookings. At the hub, you collect your bags and check in again. If the first flight is late and you miss the connection, the airline does not help you.</p>
             <p>In the zone Schengen area, you enter the Schengen area at the hub with the two types. Clear this box to search only for trips with two tickets.</p>
+          </div></div>
+      </div>
+      <div class="check-row">
+        <label class="check"><input type="checkbox" name="direct" aria-describedby="tip-direct"> Compare with direct flights</label>
+        <div class="info"><button type="button" class="info-btn" aria-label="About the direct flights" aria-describedby="tip-direct"><span aria-hidden="true">i</span></button>
+          <div class="tip" role="tooltip" id="tip-direct">
+            <p><b>Direct flights:</b> Bermuda also searches the nonstop flights from home to the destination and back, on the same dates. The Direct view compares them with the trips through a hub.</p>
+            <p>This adds one request for each date (for example 17 for 8 dates out and 9 dates back). The estimate below the Search button includes them.</p>
           </div></div>
       </div>
       <label class="check"><input type="checkbox" name="cabin_bag"> Cabin suitcase in the price</label>
@@ -900,10 +960,11 @@ function syncViews() {  // The view buttons: on when there are results. Hubs nee
     b.disabled = !state.data || (b.dataset.main === "hubs" && !state.data.return);
     b.setAttribute("aria-selected", String(b.dataset.main === state.main));
   }
+  syncDirectButton();
 }
 $("#views").addEventListener("click", e => {
   const b = e.target.closest("[data-main]");
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || b.getAttribute("aria-disabled") === "true") return;
   state.main = b.dataset.main;
   renderResults();
 });
@@ -1488,7 +1549,7 @@ const PICKERS = [
 function facet(f) {  // [{ v, name, n }] for each value in the results. n is the number of options with the value.
   if (!state.facets[f.id]) {
     const counts = new Map();
-    for (const dir of ["outbound", "return"]) for (const o of state.data[dir] || []) {
+    for (const dir of ["outbound", "return"]) for (const o of [...(state.data[dir] || []), ...(directData()?.[dir] || [])]) {
       for (const v of new Set(f.values(o))) counts.set(v, (counts.get(v) || 0) + 1);
     }
     state.facets[f.id] = [...counts].map(([v, n]) => ({ v, n, name: f.name(v) }))
@@ -1699,6 +1760,7 @@ const tabName = dir => `${dir === "outbound" ? "Outbound" : "Return"} (${pool(di
 function renderResults() {
   const d = state.data;
   if (state.main === "hubs" && !d.return) state.main = "trip";
+  if (state.main === "direct" && directOff()) state.main = "trip";
   if (state.tab === "return" && !d.return) state.tab = "outbound";
   syncViews();
   const tabs = [["outbound", tabName("outbound")]];
@@ -1718,6 +1780,7 @@ function renderResults() {
     trip: `<div class="summary" id="summary"></div>${filters}<div id="alts" hidden></div>${lists}`,
     calendar: `${filters}<div class="cal-view"><section class="block" id="grid"></section><div class="summary" id="summary"></div></div>`,
     hubs: `${filters}<section class="block" id="tab"></section>`,
+    direct: `${filters}<div class="dx-view" id="tab"></div>`,
   };
   results.innerHTML = `${views[state.main]}<div class="foot" id="foot"></div>`;
   if (progress) results.prepend(progress);
@@ -1863,6 +1926,7 @@ function renderTab(keepBar = false) {  // keepBar: change only the list below th
   const el = $("#tab");
   if (!el) return;
   if (state.main === "hubs") return renderHubs(el, keepBar);
+  if (state.main === "direct") return renderDirect(el);
   renderOptions(el, state.tab, keepBar);
 }
 function fill(el, bar, html) {  // bar: the filter bar to keep, or null.
@@ -1972,6 +2036,207 @@ function renderHubs(el, keepBar = false) {
     state.main = "trip";
     renderResults();
     $("#tabs-panel").scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+  }));
+}
+
+// ------------------------------------------------------------------ direct flights
+// The Direct view: the nonstop flights from home to the destination and back (the option "Compare with direct
+// flights" of the search), and a comparison with the trips through a hub. The filter bar applies to the two.
+// The selected dates are the date filters of the Trip view: a click on a date sets them, as in the Calendar view.
+// The page does not show the time of a flight: the airports can be in different time zones. But the difference
+// between a direct flight and a trip through a hub is correct, because the two go from home to the destination.
+function directData() {  // The direct flights in the format of the options, or null if the search has no direct flights.
+  const d = state.data, raw = d?.direct;
+  if (!raw) return null;
+  if (!raw.ready) {
+    const mk = (o, dir) => ({ ...o, dir, v: d.tc ? o.e : o.p, t: 1, s: 0, direct: true,
+      legs: o.l.map(i => d.legs[i]), segs: o.l.flatMap(i => d.legs[i].segs) });
+    d.direct = { ready: true, problem: raw.problem, outbound: raw.outbound.map(o => mk(o, "outbound")),
+      return: raw.return ? raw.return.map(o => mk(o, "return")) : null };
+    state.directView = { sort: "depart", limit: PAGE };
+  }
+  return d.direct;
+}
+const directPool = dir => state.pools[`direct-${dir}`] || (state.pools[`direct-${dir}`] = (directData()?.[dir] || []).filter(keep));
+const endsText = list => list.length <= 3 ? list.join("/") : `${list.length} airports`;
+const directRoute = dir => { const q = state.data.query, a = endsText(q.from), b = endsText(q.to); return dir === "return" ? `${b} → ${a}` : `${a} → ${b}`; };
+function directOff() {  // Why the Direct view is not available, or "" if it is available.
+  const d = state.data, x = directData();
+  if (d.partial) return "The direct flights come at the end of the search.";
+  if (!x) return "This search has no direct flights. Select “Compare with direct flights” in More options, and search again.";
+  if (x.problem) return x.problem;
+  if (!x.outbound.length && !x.return?.length) {
+    const q = d.query;
+    return `Google shows no nonstop flights from ${endsText(q.from)} to ${endsText(q.to)}, or back, on the dates of this search.`;
+  }
+  return "";
+}
+function syncDirectButton() {  // Without direct flights, the button is not available. Its title and its description tell why.
+  const b = $('#views [data-main="direct"]'), why = state.data ? directOff() : "";
+  if (why) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
+  b.title = why;
+  $("#direct-why").textContent = why;
+}
+function directGrid() {  // The lowest direct round trip for each pair of dates (one way: for each date). The rules of dateGrid.
+  if (state.pools.directGrid) return state.pools.directGrid;
+  const oneWay = !state.data.return, outBy = byDate(directPool("outbound")), retBy = oneWay ? new Map() : byDate(directPool("return"));
+  const grid = { outBy, retBy, cells: new Map(), best: null };
+  const add = (key, cell) => { grid.cells.set(key, cell); if (!grid.best || cell.price < grid.best.price) grid.best = cell; };
+  if (oneWay) {
+    for (const [d1, list] of outBy) add(d1, { out: list[0], ret: null, price: list[0].v });
+  } else {
+    const rule = sameRule();
+    for (const [d2, list] of retBy) {
+      const groups = new Map();
+      for (const r of list) { const k = retGroup(rule, r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      const deps = new Map([...groups].map(([k, rs]) => [k, departures(rs)]));
+      for (const [d1, outs] of outBy) { const cell = cheapestPair(outs, deps, rule); if (cell) add(cellKey(d1, d2), cell); }
+    }
+  }
+  return (state.pools.directGrid = grid);
+}
+function pickPair(grid, v1, v2) {  // The lowest cell on these dates. An empty date: all dates.
+  let best = null;
+  for (const c of grid.cells.values()) {
+    if ((!v1 || c.out.d === v1) && (!v2 || c.ret?.d === v2) && (!best || c.price < best.price)) best = c;
+  }
+  return best;
+}
+function longer(mins) {  // "6h20", "1 day", "2 days 4h". With days, the minutes are not important.
+  if (mins < DAY) return hm(mins);
+  const days = Math.floor(mins / DAY), hours = Math.floor(mins % DAY / 60);
+  return `${days} day${days > 1 ? "s" : ""}${hours ? ` ${hours}h` : ""}`;
+}
+const dxAmount = o => state.data.tc ? estTotal(o) : money(o.p);
+const dxMark = c => state.data.tc && [c.out, c.ret].some(o => o?.q?.length) ? "?" : "";
+const dxTickets = o => o.t === 1 ? "1 ticket" : "2 tickets";
+function dxLine(label, o, hub, other) {  // One direction in a column of the comparison. other: the same direction in the other column.
+  if (!o) return `<div class="dx-l"><span class="dx-d">${label}</span><span class="sub">No ${hub ? "trip through a hub" : "direct flight"} with these settings</span></div>`;
+  const a = o.segs[0], b = o.segs[o.segs.length - 1];
+  const route = hub ? `${esc(a[0])} → ${esc(o.h)} → ${esc(b[1])}` : `${esc(a[0])} → ${esc(b[1])}`;
+  const what = hub ? `${stayText(o)}, ${dxTickets(o)}${other && o.u > other.u ? `, ${longer(o.u - other.u)} longer` : ""}`
+    : `${flightLink(a, o.legs[0])} <span>${esc(a[5])}</span>${googleLink(o.legs[0])}`;
+  return `<div class="dx-l"><span class="dx-d">${label}</span><div>${tripWhen(o)}<div class="sub"><span class="trip-codes">${route}</span> ${what}</div></div>
+    <b class="dx-amt">${dxAmount(o)}</b></div>`;
+}
+function dxColumn(title, pair, hub, other, dirs) {
+  const d = state.data, oneWay = !d.return, kind = oneWay ? "one way" : "round trip";
+  const lowest = dir => { const day = state.view[dir].date; return (hub ? pool(dir) : directPool(dir)).find(o => !day || o.d === day) || null; };
+  const out = pair ? pair.out : lowest("outbound"), ret = pair ? pair.ret : oneWay ? null : lowest("return");
+  const price = pair ? `${money(pair.price)}${dxMark(pair)}<span>${kind}${d.tc ? ", estimated total" : ""}</span>`
+    : `—<span>No ${hub ? "trip through a hub" : "direct " + kind} with these settings</span>`;
+  const go = hub && pair ? `<button type="button" class="dx-go" data-dx-trip="${esc(pair.out.d)}|${esc(pair.ret?.d || "")}">Show this trip in the Trip view</button>` : "";
+  return `<div class="dx-col${hub ? " hub" : ""}"><div class="dx-k">${title}</div><div class="dx-p">${price}</div>
+    ${dxLine("Out", out, hub, other?.out)}${oneWay ? "" : dxLine("Back", ret, hub, other?.ret)}${go}</div>`;
+}
+function directCompare(D, H, v1, v2) {  // v1, v2: the selected dates to leave home and to leave the destination, or "".
+  const d = state.data, oneWay = !d.return, noun = d.tc ? "estimated total" : "price", chosen = !!(v1 || v2);
+  // A date in one direction only: the other direction can be on different dates in the two columns.
+  const when = v1 && (v2 || oneWay) ? "On the selected dates."
+    : v1 ? `Leave home on ${fmtDay(v1)}. The return dates can be different.`
+    : v2 ? `Leave the destination on ${fmtDay(v2)}. The outbound dates can be different.`
+    : `The lowest ${oneWay ? "one-way trips" : "round trips"} of the search${d.tc ? " (estimated totals)" : ""}. The dates can be different.`;
+  const head = (amount, text) => `<div class="total"><span class="plate">${amount}</span><span class="what">${text}</span></div>`;
+  const stops = c => [["out", c.out], ...(oneWay ? [] : [["back", c.ret]])].map(([w, o]) => `${w}, ${stayText(o)} and ${dxTickets(o)}`).join("; ");
+  let verdict;
+  if (D && H) {
+    const diff = D.price - H.price;
+    verdict = diff > 0 ? head(money(diff), "less through a hub than direct") + `<p class="dx-but">But through a hub: ${stops(H)}.</p>`
+      : diff < 0 ? head(money(-diff), "less direct than through a hub") + `<p class="dx-but">The direct flights are also faster: no stop, and 1 ticket for each direction.</p>`
+      : head(`Same ${noun}`, "direct and through a hub") + `<p class="dx-but">The direct flights are faster: no stop, and 1 ticket for each direction.</p>`;
+  } else if (D) {
+    verdict = head(money(D.price), `direct, ${oneWay ? "one way" : "round trip"}`) + `<p class="dx-but">No trip through a hub matches these settings.</p>`;
+  } else if (H) {
+    verdict = head(money(H.price), `through a hub, ${oneWay ? "one way" : "round trip"}`) + `<p class="dx-but">No direct ${oneWay ? "flight" : "round trip"} matches these settings.</p>`;
+  } else {
+    verdict = `<p class="none-found">No direct flights and no trips through a hub match these settings.</p>`;
+  }
+  const active = [...activePickers().map(f => f.label("").toLowerCase()), ...(activeTimes().length ? ["flight times"] : [])];
+  const filtered = active.length ? `<p class="filtered">Filtered by ${esc(active.join(", "))}. <a href="#" data-dx-clear="picks">Clear the filters</a></p>` : "";
+  const dates = chosen ? ` <a href="#" data-dx-clear="dates">Show the lowest ${oneWay ? "trips" : "round trips"}</a>` : "";
+  return `<section class="block dx-cmp"><h2 class="dx-h">Direct or through a hub?</h2>${verdict}
+    <p class="dx-when">${when}${dates}</p>${filtered}
+    <div class="dx-cols">${dxColumn("Direct", D, false, H)}${dxColumn("Through a hub", H, true, D)}</div>
+    <p class="local">${LOCAL_TIMES}</p></section>`;
+}
+function directDates() {  // For each date of each direction: the lowest direct flight, the lowest trip through a hub and the difference.
+  const d = state.data, q = d.query, noun = d.tc ? "estimated total" : "price";
+  const dirs = [["outbound", "Leave home", q.depart], ...(d.return ? [["return", "Leave the destination", q.return]] : [])];
+  const tables = dirs.map(([dir, title, span]) => {
+    const direct = byDate(directPool(dir)), hub = byDate(pool(dir)), sel = state.view[dir].date;
+    const days = dayRange(span[0], span[1]).map(day => ({ day, a: direct.get(day)?.[0], b: hub.get(day)?.[0] }));
+    const most = Math.max(1, ...days.filter(x => x.a && x.b).map(x => Math.abs(x.a.v - x.b.v)));
+    const rows = days.map(({ day, a, b }) => {
+      const diff = a && b ? a.v - b.v : null, bar = diff ? `<span class="dx-bar${diff < 0 ? " direct" : ""}" style="--w: ${Math.round(Math.abs(diff) / most * 100)}%"></span>` : "";
+      const which = diff === null ? `<span class="sub">—</span>` : diff > 0 ? `Hub: <b>${money(diff)}</b> less` : diff < 0 ? `Direct: <b>${money(-diff)}</b> less` : "Same";
+      const low = (x, y, tie) => x && (!y || x.v < y.v || (tie && x.v === y.v)) ? " low" : "";
+      return `<tr${sel === day ? ' class="on"' : ""}><th scope="row"><button type="button" class="dg-day" data-dx-day="${dir}|${day}" aria-pressed="${sel === day}"${a || b ? "" : " disabled"}
+          title="${esc(sel === day ? "Show all dates again" : `Show only the flights on ${fmtDay(day)}`)}">${fmtDay(day)}</button></th>
+        <td class="num${low(a, b, true)}">${a ? money(a.v) : "—"}</td><td class="num${low(b, a, false)}">${b ? money(b.v) : "—"}</td><td class="dx-which">${which}${bar}</td></tr>`;
+    }).join("");
+    return `<div class="dx-dir"><h3>${title} <span class="sub">${esc(directRoute(dir))}</span></h3><div class="scroll"><table class="dx-days">
+      <thead><tr><th scope="col">Date</th><th class="num" scope="col">Direct</th><th class="num" scope="col">Through a hub</th><th scope="col">Difference</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div>`;
+  });
+  return `<section class="block"><div class="dg-head"><h2>Prices by date<span>The lowest ${noun} for each date and direction, in ${esc(d.currency)}.
+    The lower ${noun} is bold. Click a date to show only the direct flights of that date.</span></h2></div>
+    <div class="dx-dirs">${tables.join("")}</div></section>`;
+}
+function directList() {
+  const d = state.data, v = state.directView, dir = state.tab === "return" && d.return ? "return" : "outbound", day = state.view[dir].date;
+  const tabs = [["outbound", "Outbound"], ...(d.return ? [["return", "Return"]] : [])].map(([id, label]) =>
+    `<button type="button" role="tab" data-dx-tab="${id}" aria-selected="${dir === id}">${label} (${directPool(id).length.toLocaleString()})</button>`).join("");
+  const byDeparture = (a, b) => leaves(a).localeCompare(leaves(b)) || a.v - b.v;
+  const list = directPool(dir).filter(o => !day || o.d === day).sort(v.sort === "price" ? sortKey : byDeparture);
+  const flight = o => { const s = o.segs[0]; return `<div class="trip-codes">${esc(s[0])} → ${esc(s[1])}</div>${legCell(s, null, o.legs[0])}`; };
+  const names = o => { const s = o.segs[0]; return `${esc(airportName(s[0]))}<div class="sub">to ${esc(airportName(s[1]))}</div>`; };
+  const amount = o => d.tc ? `<td class="price fare">${money(o.p)}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
+    : `<td class="price">${money(o.p)}</td>`;
+  const sorts = options([["price", d.tc ? "Lowest estimated total" : "Lowest price"], ["depart", "Departure"]], v.sort);
+  const only = day ? `<p class="dx-only"><span>Only the flights on <b>${fmtDay(day)}</b>.</span> <button type="button" data-dx-clear="day">Show all dates</button></p>` : "";
+  return `<section class="block dx-list"><h2 class="dx-h">Direct flights</h2>
+    <div class="tabs" role="tablist" aria-label="Direct flights">${tabs}</div>
+    <div class="filters"><label><span class="lbl">Sort</span><select data-dx-sort>${sorts}</select></label></div>${only}
+    ${list.length ? `<div class="scroll"><table><thead><tr>${d.tc ? `<th class="num">Fare</th><th class="num">Estimated total</th>` : `<th class="num">Price</th>`}<th>Flight</th><th class="dx-names">Airports</th></tr></thead>
+      <tbody>${list.slice(0, v.limit).map(o => `<tr>${amount(o)}<td>${flight(o)}</td><td class="dx-names">${names(o)}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">No direct flights match these settings.</div>`}
+    ${list.length > v.limit ? `<button type="button" class="more" data-dx-more>Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}
+    <p class="sub dx-foot">Each direct flight is one ticket. The prices are Google Flights fares for one direction. The downloads below also include the direct flights.</p></section>`;
+}
+function renderDirect(el) {
+  const d = state.data, oneWay = !d.return;
+  const v1 = state.view.outbound.date, v2 = oneWay ? "" : state.view.return.date;
+  const D = pickPair(directGrid(), v1, v2), H = pickPair(dateGrid(), v1, v2);
+  el.innerHTML = directCompare(D, H, v1, v2) + directDates() + directList();
+  el.querySelectorAll("[data-dx-day]").forEach(b => b.addEventListener("click", () => {
+    const [dir, day] = b.dataset.dxDay.split("|"), on = state.view[dir].date === day;
+    setDates(dir === "outbound" ? (on ? "" : day) : undefined, dir === "return" ? (on ? "" : day) : undefined);
+    $(`[data-dx-day="${dir}|${day}"]`)?.focus({ preventScroll: true });
+  }));
+  el.querySelectorAll("[data-dx-tab]").forEach(b => b.addEventListener("click", () => {
+    state.tab = b.dataset.dxTab;
+    state.directView.limit = PAGE;
+    renderDirect(el);
+    $(`[data-dx-tab="${state.tab}"]`)?.focus({ preventScroll: true });
+  }));
+  el.querySelector("[data-dx-sort]").addEventListener("change", e => {
+    state.directView.sort = e.target.value;
+    renderDirect(el);
+    $("[data-dx-sort]")?.focus({ preventScroll: true });
+  });
+  el.querySelector("[data-dx-more]")?.addEventListener("click", () => { state.directView.limit += PAGE; renderDirect(el); });
+  el.querySelectorAll("[data-dx-trip]").forEach(b => b.addEventListener("click", () => {
+    const [out, back] = b.dataset.dxTrip.split("|");
+    state.main = "trip";
+    setDates(out, oneWay ? undefined : back);
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  }));
+  el.querySelectorAll("[data-dx-clear]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    const what = a.dataset.dxClear;
+    if (what === "picks") { for (const f of PICKERS) state.picks[f.id].clear(); clearTimes(TIME_FILTERS); applyPicks(); }
+    else if (what === "dates") setDates("", "");
+    else { const dir = state.tab === "return" && d.return ? "return" : "outbound"; setDates(dir === "outbound" ? "" : undefined, dir === "return" ? "" : undefined); }
   }));
 }
 

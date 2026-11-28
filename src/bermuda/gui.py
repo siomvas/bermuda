@@ -48,6 +48,7 @@ from .airports import (
 )
 from .costs import CostError, CostSettings, default_costs_path, estimate, load_costs, save_costs
 from .dates import DateRangeError, parse_time
+from .direct import DirectFlights, write_direct_rows
 from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
 from .history import History, HistoryError
@@ -428,6 +429,7 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         max_price=_int(d.get("max_price"), "Maximum price", None, 1, 100_000),
         cabin_bag=bool(d.get("cabin_bag", False)),
         total_cost=bool(d.get("total_cost", False)),
+        direct=bool(d.get("direct", False)),  # The page sends this value. The default of its form is True.
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
         refresh=bool(d.get("refresh", False)),
@@ -486,6 +488,7 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
 
     outbound = [option(o) for o in outcome.outbound]
     inbound = [option(o) for o in outcome.inbound] if outcome.inbound is not None else None
+    direct = {"direct": direct_json(outcome.direct, leg_ref, costs)} if outcome.direct is not None else {}
     known = known_airports()
     airports = {
         code: known[code][0] for leg in legs for seg in leg["segs"] for code in (seg[0], seg[1]) if code in known
@@ -502,6 +505,34 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
         "warnings": outcome.warnings,
         "requests": outcome.requests,
         "cache_hits": outcome.cache_hits,
+        **direct,
+    }
+
+
+def direct_json(
+    direct: DirectFlights, leg_ref: Callable[[Itinerary], int], costs: CostSettings | None
+) -> dict[str, Any]:
+    """Return the direct flights for the page, in the compact format of the options (see ``serialize``).
+
+    Each flight has "p" (the price), "d" (the date), "l" (one index in the table of legs), "a" (the landing) and
+    "u" (the minutes from the takeoff to the landing, in local times). With total cost, also "e", "c" and "q".
+    "problem" is the reason if Bermuda could not read the direct flights, else None.
+    """
+
+    def flight(o: Any) -> dict[str, Any]:
+        return {
+            "p": o.price,
+            "d": o.travel_date.isoformat(),
+            "l": [leg_ref(o.flight)],
+            "a": o.arrive.isoformat(timespec="minutes"),
+            "u": int(o.duration.total_seconds() // 60),
+            **(_estimate_fields(o, costs) if costs else {}),
+        }
+
+    return {
+        "outbound": [flight(o) for o in direct.outbound],
+        "return": [flight(o) for o in direct.inbound] if direct.inbound is not None else None,
+        "problem": direct.problem,
     }
 
 
@@ -590,6 +621,7 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "max_price": "",
         "cabin_bag": False,
         "total_cost": False,
+        "direct": True,
         "currency": "GBP",
         "adults": 1,
         "refresh": False,
@@ -789,10 +821,14 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2) == "csv":
                 buf = io.StringIO()
                 write_csv(buf, options, o.params.currency, o.costs, o.params.adults)
+                if o.direct is not None:  # The direct flights come after the options, with an empty hub.
+                    write_direct_rows(buf, o.direct.all, o.params.currency, o.costs, o.params.adults)
                 return self._send(HTTPStatus.OK, buf.getvalue().encode(), "text/csv; charset=utf-8", disposition)
             doc = json_document(
                 o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params), o.costs
             )
+            if o.direct is not None:
+                doc["direct"] = o.direct.to_dict(o.params.currency, o.params.adults, same_airports(o.params), o.costs)
             return self._send(HTTPStatus.OK, json.dumps(doc, indent=2).encode(), "application/json", disposition)
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)/trip\.(txt|ics)", path):  # Share one trip: see the module share.
             if (job := self._job_or_404(m.group(1))) is None:

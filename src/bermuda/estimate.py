@@ -13,6 +13,9 @@ not in the cache, Bermuda does not know these hubs. Thus the estimate gives two 
 
 Google can send more than 100 results for a large query. Then Bermuda divides the query, and it sends
 some more requests. The estimate does not include these requests, because nobody knows them before the search.
+
+With ``SearchParams.direct``, the two numbers include the requests for the direct flights (see the module
+direct). ``Estimate.direct`` gives these requests separately. Their number does not depend on the hubs.
 """
 
 from __future__ import annotations
@@ -27,8 +30,8 @@ from typing import Any
 from .cache import PageCache, default_cache_path
 from .google import ParsedPage
 from .models import Itinerary, Segment
-from .search import SearchBackend
-from .service import Plan, SearchParams, resolve, run_search
+from .search import LegFetcher, SearchBackend
+from .service import Plan, SearchParams, resolve, run_search, search_direct
 
 PAGE_SECONDS = 2.0
 """The approximate time that Google needs to send one page. With 3 workers, the interval sets the speed."""
@@ -47,6 +50,7 @@ class Estimate:
     cached: int  # Pages that the search reads from the cache (with the minimum estimate).
     workers: int
     interval: float
+    direct: int = 0  # The requests for the direct flights. They are also in requests_min and requests_max.
 
     @property
     def seconds_per_request(self) -> float:
@@ -75,6 +79,7 @@ class Estimate:
             "interval": self.interval,
             "large": self.large,
             "large_limit": LARGE_SEARCH,
+            "direct": self.direct,
             "text": self.describe(),
         }
 
@@ -85,8 +90,9 @@ class Estimate:
         lo, hi = self.requests_min, self.requests_max
         count = f"{lo}" if lo == hi else f"{lo} to {hi}"
         cache = f"{self.cached} page{'s' if self.cached != 1 else ''} from the cache"
+        direct = f" ({self.direct} for the direct flights)" if self.direct else ""
         return (
-            f"Requests to Google: {count}, and {cache}. "
+            f"Requests to Google: {count}{direct}, and {cache}. "
             f"Time: {duration(self.seconds_min, self.seconds_max)} "
             f"({self.workers} worker{'s' if self.workers != 1 else ''}, {self.interval:g} s between requests)."
         )
@@ -199,6 +205,11 @@ def estimate_search(
             loose = replace(params, out_leave_after=None, out_land_by=None, back_leave_after=None, back_land_by=None)
             high = _CountingBackend(url_backend, fill=True)
             run_search(loose, backend=high, plan=plan, cache=_ReadOnlyCache(real), lock=False)
+        direct = 0
+        if params.direct and low.requests_made:
+            only_direct = _CountingBackend(url_backend, fill=False)
+            search_direct(LegFetcher(only_direct, _ReadOnlyCache(real)), params, plan)
+            direct = only_direct.requests_made
     finally:
         if own:
             real.close()
@@ -208,4 +219,5 @@ def estimate_search(
         cached=low_cache.hits,
         workers=params.workers,
         interval=params.interval,
+        direct=direct,
     )
