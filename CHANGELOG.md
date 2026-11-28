@@ -9,13 +9,12 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Time filters in the GUI.** The filter bar of the results has a slider with two handles for
-  the time of the first takeoff and of the last landing: **Leave home** and **Land at destination**
-  on the **Outbound** tab, **Leave destination** and **Land at home** on the **Return** tab, and the
-  four sliders on the **By hub** tab. The scale is 00:00 to 24:00, in steps of 15 minutes. When you
-  move a handle, the page filters the options immediately, and it sends no request: the trip at the
-  top, the tables, the **By hub** rows and the date grid change.
+  the time of the first takeoff and of the last landing in each direction: **Out: leave**,
+  **Out: land**, **Back: leave** and **Back: land**. The scale is 00:00 to 24:00, in steps of 15
+  minutes. When you move a handle, the page filters the options immediately, and it sends no
+  request: all the views change.
   - The selected times show above the slider, for example 06:00–14:30. A slider that is not **All**
-    has a yellow mark, and the line above the date grid shows it.
+    has a blue mark, and the line above the date grid shows it.
   - **All times**, **Clear** above the date grid and **Clear the filters** show all times again.
   - Keyboard: the arrow keys move a handle 15 minutes, **Page Up** and **Page Down** one hour.
     Each handle has a label for screen readers, and it tells its time. A click on the rail moves the
@@ -66,27 +65,37 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
     four times.
 - In the GUI, the **CSV** and **JSON** links have the `download` attribute. In a browser, nothing
   changes. In the app, they open a save dialog.
-- **A new look for the GUI**, from the signs at airports: ink on signal yellow in the light theme,
-  and yellow on anthracite in the dark theme. The page contains the font B612 for codes, times and
-  prices. It still loads no file from the internet.
-  - The lowest round trip is a route: the airport codes, the times, the stay at the hub and the
-    price of each direction. One ticket has one line through the hub. Two tickets have a break in
-    the line, with a note that you collect your bags and check in again. In a narrow window, the
-    route is a vertical timeline. When a search ends, the lines draw in about half a second
-    (not with reduced motion).
-  - The form is on the left. The **Search** button, the estimate and the form errors stay in view.
+- **A new layout and a new look for the GUI**, for a window of its own (the Mac app) as much as for
+  a browser tab. A calm palette: a warm off-white canvas, white cards with fine edges, ink text and
+  one periwinkle accent, with a dark theme. The page uses the font of the system. It still loads
+  no file from the internet, and it is about 45 KB smaller.
+  - The form is not on the left now. A toolbar at the top shows the search as short items (the
+    route, the dates, the days at the hub and **Settings**), the three views and the **Search**
+    button. A click on an item opens the search sheet with all the settings. The sheet is open
+    before the first search, and it closes when a search starts.
+  - The results have three views: **Trip** (the trip, other dates, the days and the lists),
+    **Calendar** (the date grid, with the selected round trip at the right) and **Hubs** (the
+    lowest trip through each hub). One filter bar applies to all the views.
+  - The lowest round trip is a timeline: the times on the line and the airport codes below them,
+    a ring at each takeoff and a dot at each landing, and the stay at the hub. One ticket has one
+    line through the hub. Two tickets have a dotted line, with a note that you collect your bags
+    and check in again. In a narrow window, the route is a vertical timeline. When a search ends,
+    the lines draw in about half a second (not with reduced motion).
+  - **Other dates:** the four lowest round trips on other dates. **Leave home on:** the lowest round
+    trip for each date to leave home. A click shows that trip.
   - **Cancel** is now **Stop the search**.
   - **More options** and **Estimated total cost** show **2 changed** or **On** when some of their
-    settings are not the defaults.
-  - Each filter that is not **All** has a yellow mark. The tables have a sticky header in their own
+    settings are not the defaults. The **Settings** item shows the number.
+  - Each filter that is not **All** has a blue mark. The tables have a sticky header in their own
     scroll box.
   - The progress shows the pages done of the estimate, and the time.
-  - Labels use sentence case, and prices are no longer green. The results have no boxes.
+  - Labels use sentence case. The date grid has softer colours, and the text in each colour has a
+    contrast of 4.5:1 or more.
 - **The GUI shows more clearly when each flight is.** All the results use one format: the day,
   the time of takeoff and the time of landing, for example `Sun 20 Dec 07:15 → 11:20`. The page
   tells you that all times are local times at the airports.
-  - A landing on the next day has a **+1** mark in a frame, not only a small coloured number. The
-    mark gives the date of the landing. In the trip at the top, that date is also above the airport code.
+  - A landing on the next day has a **+1** mark. The mark gives the date of the landing. In the
+    trip at the top, that date is also above the time.
   - In the trip at the top, the dates and the times are larger and in ink, not grey.
   - With nights at the hub, the stay also shows the time between the flights, for example
     **1 night in Vienna** and **24h15 between the flights**. The tables use the same text as the

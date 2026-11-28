@@ -202,9 +202,18 @@ python3 -m venv .venv
 3. To stop the GUI, push Ctrl-C in the terminal.
 
 The GUI is a small local web page. It uses only the Python standard library.
-Other computers cannot connect to it. The page loads no file from the internet. It contains the font
-B612 (the font of the Airbus cockpit screens, SIL Open Font License 1.1) for codes, times and prices.
-The page has a light theme and a dark theme. It uses the theme of your system.
+Other computers cannot connect to it. The page loads no file from the internet. It uses the font of
+your system. The page has a light theme and a dark theme. It uses the theme of your system.
+
+The window has three parts:
+
+- **The toolbar** at the top shows your search as short items: the route, the dates, the days at
+  the hub and **Settings**. Click an item to change it. The toolbar also has the views of the
+  results (**Trip**, **Calendar** and **Hubs**) and the **Search** button.
+- **The search sheet** has all the settings. It opens below the toolbar when you click an item.
+  Before the first search, it is open. When a search starts, it closes. **Hide the search** also
+  closes it.
+- **The results** use the full width of the window.
 
 ![The Bermuda GUI](docs/gui.png)
 
@@ -269,10 +278,12 @@ with a double-click. You do not use a terminal to start it.
   and the editor for your cost values. **Save the costs** writes the values to the cost file.
   **Add the airlines in the results** adds a row for each airline of the last search.
   See [Estimated total cost](#estimated-total-cost).
-- The **Search** button, the estimate and the form errors stay at the bottom of the form. Thus
-  you can always see them. During a search, **Stop the search** stops it.
+- The **Search** button, the estimate and the form errors are at the bottom of the search sheet.
+  The **Search** button in the toolbar starts the same search. During a search, **Stop the search**
+  (in the toolbar and in the sheet) stops it. If the form has an error, the sheet opens and shows it.
 - When **More options** or **Estimated total cost** is closed, its title shows if some of its
-  settings are not the defaults, for example **2 changed** or **On**.
+  settings are not the defaults, for example **2 changed** or **On**. The **Settings** item in the
+  toolbar shows the number of these settings.
 - Below the **Search** button, Bermuda shows an estimate for the search: the number of requests
   to Google, the number of pages in the cache and the time. The estimate changes when you change
   the form. It sends no requests to Google. See [Plan a search](#plan-a-search).
@@ -283,47 +294,53 @@ with a double-click. You do not use a terminal to start it.
 
 ### The results
 
-- **The trip at the top** shows the lowest round trip as a route: the airport codes in order, the
-  date of each flight above the codes, the times below the codes, the flight numbers, the stay at
-  the hub and the price of each direction.
+- The results have three views. Select a view in the toolbar:
+  - **Trip:** the trip at the top, **Other dates**, **Leave home on** and the lists of all options.
+  - **Calendar:** the date grid, with the selected round trip at the right. See [The date grid](#the-date-grid).
+  - **Hubs:** the option with the lowest price through each hub. Click a row to see its flights in
+    the lists of the **Trip** view.
+- **The trip at the top** shows the lowest round trip as a timeline: the date of each flight, the
+  times on the line, the airport codes below the times, the flight numbers, the stay at the hub and
+  the price of each direction.
   - One ticket has one line through the hub.
-  - Two tickets have a break in the line at the hub. There, you collect your bags and check in again.
-  - In a narrow window, the route is a vertical timeline.
+  - Two tickets have a dotted line at the hub. There, you collect your bags and check in again.
+  - In a narrow window (and in the **Calendar** view), the route is a vertical timeline.
+- **Other dates** shows the four lowest round trips on other dates. **Leave home on** shows the
+  lowest round trip for each date to leave home. Click one to see that trip at the top.
   - When a search ends, the lines of the route draw from home to the destination. If your system
     reduces motion, nothing moves.
 - **When each flight is.** All the results use one format: the day, the time of takeoff and the
   time of landing, for example **Sun 20 Dec 07:15 → 11:20**. All times are local times at the
   airports, as on your ticket.
   - **+1** after a time: the flight lands on the next day. Put the pointer on the mark to see the
-    date. In the trip at the top, that date is also above the airport code.
+    date. In the trip at the top, that date is also above the time.
   - The stay at the hub gives the time between the flights, for example **2h50 in Rome**. With
     nights, it also gives the hours, for example **1 night in Vienna** and **24h15 between the
     flights**. A landing at the hub at 00:00–05:59 counts as the night before.
   - In the tables, each flight shows its date. The **Trip** column shows the date that you leave
     and the date that you land, for example **Tue 15 Dec → Wed 16 Dec**.
-  - **By hub** and the tips of the date grid show each direction from the first takeoff to the
+  - **Hubs** and the tips of the date grid show each direction from the first takeoff to the
     last landing, for example **Sun 20 Dec 07:15 → Tue 22 Dec 09:15**.
-- **Prices by date** is a grid above the tables. See [The date grid](#the-date-grid).
-- The results have three tabs:
-  - **Outbound** and **Return** show the options. You can filter them by hub, date, days at the
-    hub, ticket type and maximum price. You can sort them by price, departure time or travel time.
-  - **By hub** shows the option with the lowest price through each hub. Click a row to see its flights.
-- Three dropdown lists with check boxes apply to all tabs and to the trip at the top:
-  - **Leave from** (on the **Return** tab: **Land back at**) selects the airports of your home city.
-    It applies to the departure airport of the outbound trip and to the arrival airport of the
-    return trip. It operates only when you search from a city code such as `LON`.
-  - **Land at** (on the **Return** tab: **Return from**) selects the destination airports. It
-    applies to the arrival airport of the outbound trip and to the departure airport of the
-    return trip. It operates only when you search more than one destination airport.
+- The lists in the **Trip** view have two tabs: **Outbound** and **Return**. You can filter them by
+  hub, date, days at the hub, ticket type and maximum price. You can sort them by price, departure
+  time or travel time.
+- One filter bar applies to all views: the trip at the top, the other dates, the lists, the date
+  grid and the hubs. It has three dropdown lists with check boxes and the time filters:
+  - **Home airport** selects the airports of your home city. It applies to the departure airport
+    of the outbound trip and to the arrival airport of the return trip. It operates only when you
+    search from a city code such as `LON`.
+  - **Destination airport** selects the destination airports. It applies to the arrival airport of
+    the outbound trip and to the departure airport of the return trip. It operates only when you
+    search more than one destination airport.
   - **Airlines** shows all airlines in the results. Clear an airline (for example, Ryanair) to
     hide all options with a flight on that airline.
 - **Time filters:** sliders with two handles select the time of the first takeoff and of the last
-  landing. The **Outbound** tab has **Leave home** and **Land at destination**. The **Return** tab has
-  **Leave destination** and **Land at home**. The **By hub** tab has the four sliders.
+  landing: **Out: leave**, **Out: land**, **Back: leave** and **Back: land**. A one-way search has
+  the two **Out** sliders.
   - The scale is from 00:00 to 24:00, in steps of 15 minutes, in the local time of each airport.
     Above each slider, the GUI shows the selected times, for example **06:00–14:30**.
-  - When you move a handle, the page changes immediately: the trip at the top, the tables, the
-    **By hub** rows and the date grid. The GUI sends no request to Google for this.
+  - When you move a handle, the page changes immediately: the trip at the top, the other dates,
+    the lists, the date grid and the hubs. The GUI sends no request to Google for this.
   - Keyboard: the arrow keys move a handle 15 minutes. **Page Up** and **Page Down** move it one
     hour. **Home** and **End** move it to the ends. A click on the rail moves the nearest handle.
   - The scale is the time on the clock. Thus a landing at 00:40 (the next day) is at the left end.
@@ -331,17 +348,17 @@ with a double-click. You do not use a terminal to start it.
   - To show all times again, use **All times** next to the sliders, **Clear** in the line above the
     date grid, or **Clear the filters** at the top.
   - The GUI keeps the times for your next search.
-- A filter that is not **All** has a yellow mark on its label. Thus no filter hides options without a sign.
+- A filter that is not **All** has a blue mark on its label. Thus no filter hides options without a sign.
 - If the round trip at the top uses different airports, a **Different airports** line gives them.
 - The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
   **One row per date, hub and stay**.
 - Each flight number opens the website of the airline that sells the ticket, in a new tab. Thus
   the results stay on the page. Two tickets have two links, often to two airlines. One ticket with
   a connection has one link: the airline that sells the ticket. The small **Google Flights** links
-  open the Google Flights search, also in a new tab. In the **By hub** tab, the airline names are
+  open the Google Flights search, also in a new tab. In the **Hubs** view, the airline names are
   links. For the airlines that Bermuda can link to, see [Links to the airlines](#links-to-the-airlines).
 - With **Rank by estimated total cost**, each option shows the Google fare and the estimated total,
-  with the extra costs below it. The tabs, the sort order and the trip at the top use the estimated total.
+  with the extra costs below it. The views, the sort order and the trip at the top use the estimated total.
 - To download all options, use **CSV** or **JSON** at the bottom of the page.
 - The first search can take some minutes. The page shows the progress: the pages done of the
   estimate, the time, and a bar for each part of the search. Bermuda keeps the pages
@@ -364,13 +381,12 @@ with a double-click. You do not use a terminal to start it.
   each color. A ring shows the lowest price.
 - The line above the grid shows the settings that change the prices: the days at the hub, the
   time filters, the land-by dates, the maximum price and the other filters.
-- Click a cell to show only the options for those two dates in the **Outbound** and **Return** tables.
-  The trip at the top changes to the trip of that cell. To remove the filter, click the cell
+- Click a cell to see the round trip of those two dates at the right of the grid. The lists of the
+  **Trip** view then show only the options for those dates. To remove the filter, click the cell
   again, or click **Clear the dates**.
 - Click a date in the header to filter only one direction.
-- The grid uses the same options as the tables. The **Leave from**, **Airlines** and time filters change the grid too.
+- The grid uses the same options as the lists. The filter bar changes the grid too.
 - For a large grid (for example, 14 × 14 dates), the grid scrolls, and the dates stay in view.
-  **Hide the grid** closes it. The GUI keeps this setting.
 
 ## Use the command line
 
