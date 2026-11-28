@@ -497,12 +497,13 @@ def _estimate_fields(o: Option, costs: CostSettings) -> dict[str, Any]:
 
 
 def default_form(today: date | None = None) -> dict[str, Any]:
-    """Return the default values for the form: the next Christmas trip (leave on 15-22 Dec, return on 7-15 Jan)."""
+    """Return the default values for the form: the dates of the next Christmas trip (leave on 15-22 Dec, return on
+    7-15 Jan). The route is empty: the user enters it. After a search, the page keeps the values of the user."""
     today = today or date.today()
     year = today.year if today <= date(today.year, 12, 15) else today.year + 1
     return {
-        "origin": "LON",
-        "dest": "SKG",
+        "origin": "",
+        "dest": "",
         "same_dest_airport": False,
         "same_home_airport": False,
         "depart_from": date(year, 12, 15).isoformat(),

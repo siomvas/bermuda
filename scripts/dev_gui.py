@@ -203,6 +203,8 @@ def main() -> int:
         ),
         costs,
     )  # fmt: skip
+    real_defaults = gui.default_form  # The fake flights go from London to SKG. Thus the form starts with this route.
+    gui.default_form = lambda today=None: {**real_defaults(today), "origin": "LON", "dest": "SKG"}
     app = gui.App(backend_factory=lambda params: DevBackend(data, args.delay), cache_file=TEMP / "cache.sqlite3")
     real_check = app._check_lock
 

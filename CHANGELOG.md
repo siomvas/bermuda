@@ -8,6 +8,11 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `install-mac.sh`: one command makes Bermuda.app, puts it in the Applications folder and opens it.
+  It asks before it installs uv. An app that is made on the Mac opens with a double-click (macOS
+  does not block it as a download), and it is for the processor of that Mac. Run it again to update
+  the app. The README has a new section, **Quick start on a Mac**, for people who do not use Python.
+
 - **Time filters in the GUI.** The filter bar of the results has a slider with two handles for
   the time of the first takeoff and of the last landing in each direction: **Out: leave**,
   **Out: land**, **Back: leave** and **Back: land**. The scale is 00:00 to 24:00, in steps of 15
@@ -52,6 +57,9 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
     `get_search` has the new error code `busy`.
 
 ### Changed
+
+- The GUI form starts with an empty route, not London → Thessaloniki. After a search, the page keeps
+  the route of the user, as before. The fake-flight dev server still starts with LON → SKG.
 
 - The search form of the GUI no longer has the four **Flight times** fields. The search gets the
   flights at all times, and the time filters of the results select the times. Thus you can change

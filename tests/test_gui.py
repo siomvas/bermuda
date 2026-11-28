@@ -31,6 +31,7 @@ FORM = {
 
 def test_default_form_targets_next_christmas():
     form = default_form(date(2026, 11, 25))
+    assert form["origin"] == form["dest"] == ""  # The user enters the route. The page keeps it after a search.
     assert (form["depart_from"], form["depart_to"]) == ("2026-12-15", "2026-12-22")
     assert (form["return_from"], form["return_to"]) == ("2027-01-07", "2027-01-15")
     assert default_form(date(2026, 12, 20))["depart_from"] == "2027-12-15"
@@ -112,7 +113,7 @@ def test_page_and_defaults(server):
         assert f'id: "{name}"'.encode() in body
     status, _, body = request(server, "GET", "/api/defaults")
     data = json.loads(body)
-    assert status == 200 and data["form"]["dest"] == "SKG" and any(h["code"] == "MUC" for h in data["hubs"])
+    assert status == 200 and data["form"]["dest"] == "" and any(h["code"] == "MUC" for h in data["hubs"])
 
 
 def test_defaults_list_every_hub_with_schengen_flag(server):

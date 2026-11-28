@@ -518,10 +518,10 @@ td.est b { color: var(--ink); }
     <fieldset>
       <legend>Route</legend>
       <div class="row">
-        <input type="text" name="origin" spellcheck="false" aria-label="From" placeholder="LON" aria-describedby="route-info"
+        <input type="text" name="origin" spellcheck="false" aria-label="From" placeholder="for example LON" aria-describedby="route-info"
           title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
         <span class="sep">→</span>
-        <input type="text" name="dest" spellcheck="false" aria-label="To" placeholder="SKG" aria-describedby="route-info"
+        <input type="text" name="dest" spellcheck="false" aria-label="To" placeholder="for example ATH" aria-describedby="route-info"
           title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
       </div>
       <small class="sub" id="route-info" aria-live="polite"></small>
@@ -680,8 +680,8 @@ td.est b { color: var(--ink); }
 
   <section id="results" aria-live="polite">
     <p class="intro" id="intro">
-      Set your dates and push <b>Search</b>. The first full search for Christmas takes some minutes.
-      A new search with different filters or stays is immediate, because Bermuda keeps the pages in a cache for 6 hours.
+      Enter where you leave from and where you go, set your dates, and push <b>Search</b>. The first full search takes
+      some minutes. A new search with different filters or stays is immediate, because Bermuda keeps the pages in a cache for 6 hours.
     </p>
   </section>
 </main>
@@ -2198,6 +2198,7 @@ results.addEventListener("change", e => {
   fillForm({ ...formDefaults, ...saved });
   checkPlace("origin");
   checkPlace("dest");
+  if (!form.elements.origin.value) form.elements.origin.focus();  // The first visit: the route is empty.
   loadCosts();
   updateEstimate();
 })();

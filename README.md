@@ -27,6 +27,51 @@ Wizz Air) and full-service airlines. You do not need an API key.
 > block your IP address if you send too many requests. Make sure that your use of Bermuda obeys
 > the Google Terms of Service. Bermuda is not a Google product, and Google does not support it.
 
+## Quick start on a Mac
+
+For friends and family: these steps make the Bermuda app on your Mac. You need macOS 11.3 or
+later. You do not need to know Python.
+
+1. Get the code. Open **Terminal** (in **Applications** > **Utilities**), and enter this command:
+
+   ```bash
+   git clone https://github.com/siomvas/bermuda.git
+   ```
+
+   If macOS asks to install the command line developer tools, click **Install**. When the
+   installation ends, enter the command again. Or, on the GitHub page of Bermuda, click
+   **Code** > **Download ZIP**, and open the ZIP file in your Downloads folder.
+2. Make the app. Enter these commands (after a ZIP download, use `cd ~/Downloads/bermuda-main`):
+
+   ```bash
+   cd bermuda
+   ./install-mac.sh
+   ```
+
+   If Terminal says "permission denied", enter `bash install-mac.sh`.
+   The first time, this takes some minutes. The script needs uv, a tool that downloads Python and
+   the packages of Bermuda. If uv is not installed, the script asks before it installs it. uv does
+   not change the Python of your Mac.
+3. Bermuda opens. Later, open it from Launchpad, Spotlight or the Applications folder.
+
+The app is made on your Mac, thus it opens with a double-click: macOS does not block it as a
+download. To update Bermuda later, enter `cd bermuda`, `git pull` and `./install-mac.sh` in Terminal.
+
+Before your first search:
+
+- Enter where you leave from and where you go: an airport (`LGW`), a city code (`LON` = all
+  London airports) or a country code (`GR`).
+- Start with a small search: few dates and few days at the hub. Next to the **Search** button of
+  the search sheet, Bermuda shows the number of requests to Google. If you send many requests, Google can refuse
+  more requests from your network for some time. For more than 400 requests, Bermuda asks first.
+- The prices come from Google Flights. Each flight number opens the website of the airline, where
+  you book.
+- **2 tickets** are two separate bookings. If the first flight is late and you miss the second
+  flight, the airline does not help you. Keep enough time at the hub.
+- Bermuda sends requests only to Google Flights. It sends no data about you to other places.
+
+On Windows and Linux, use the GUI in your browser: see [Install](#install) and [Use the GUI](#use-the-gui).
+
 ## Hub zones
 
 A hub zone is a set of possible hubs, with the rules for the search. In the GUI, select the zone
@@ -222,6 +267,11 @@ The window has three parts:
 On macOS, you can make `Bermuda.app`. The app shows the GUI in its own window, and you open it
 with a double-click. You do not use a terminal to start it.
 
+The easy way is `./install-mac.sh` (see [Quick start on a Mac](#quick-start-on-a-mac)): it makes the
+app, puts it in your Applications folder and opens it. If Bermuda.app is already in `/Applications`,
+the script replaces it there; else it uses `~/Applications`. If that copy of the app is open, the
+script closes it first. The manual steps:
+
 1. In a clone, make the app:
 
    ```bash
@@ -247,7 +297,8 @@ with a double-click. You do not use a terminal to start it.
 
 ### The search form
 
-- Bermuda puts the dates of the next Christmas trip in the form. It keeps the values of your last search.
+- The first time, the route is empty, and the form has the dates of the next Christmas trip. After a
+  search, Bermuda keeps the values of your last search.
 - For a return trip, set the two date ranges. For a one-way trip, clear **Return trip**.
 - **Route:** the two fields accept airports, a city code or a country code (see
   [Destinations and open-jaw trips](#destinations-and-open-jaw-trips)). Under the fields, the
