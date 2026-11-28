@@ -55,6 +55,24 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
   - The GUI does not start the search. `/api/search` replies with HTTP 409.
   - The MCP tool `start_search` tells the agent to wait 2 minutes and then to try again.
     `get_search` has the new error code `busy`.
+- **Recent searches in the GUI.** Bermuda keeps each search of the GUI that ends, with its
+  settings and its lowest price. The new **Recent** item in the toolbar opens the list.
+  - Each search shows the route and the dates, the last lowest price (the round trip, or the
+    outbound price of a one-way search) with the dates of that trip, the change since the run
+    before, the time of the last run and a small chart of the lowest price over time.
+  - The same settings make the same search, thus each new run adds a point to its chart. The
+    filters of the results, the ranking by estimated total cost and **Read new prices from
+    Google** are not settings of the search.
+  - Click a search to put its settings in the form. The search does not start. **Remove**
+    removes a search and its price history.
+  - The data is in a new SQLite file next to the cache, `~/.cache/bermuda/history.sqlite3`, with
+    a schema version. It is not in the cache file, thus it stays when you delete the cache. The file
+    keeps 40 searches and 120 runs for each search. The searches of the MCP server do not go into
+    the list.
+  - `bermuda history` shows the saved searches in the terminal. `bermuda history --clear` removes
+    them.
+  - The dev server (`scripts/dev_gui.py`) has two new options: `--demo-history` adds saved searches
+    with runs over the last two weeks, and `--drift` changes the prices for each new search.
 
 ### Changed
 

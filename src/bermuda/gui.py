@@ -48,6 +48,7 @@ from .costs import CostError, CostSettings, default_costs_path, estimate, load_c
 from .dates import DateRangeError, parse_time
 from .estimate import estimate_search
 from .google import Cancelled, ConsentRequired, RateLimited
+from .history import History, HistoryError
 from .models import Itinerary, Option
 from .report import json_document, write_csv
 from .searchlock import SearchBusy, SearchLock, current_owner, set_program
@@ -140,6 +141,8 @@ class Job:
     thread: threading.Thread | None = field(default=None, repr=False)
     # The search lock. start_params makes it, thus its file is the lock file at the start of the search.
     lock: SearchLock | None = field(default=None, repr=False)
+    # The form values of a search from the page. A search with form values goes into the history (Recent).
+    form: dict[str, Any] | None = field(default=None, repr=False)
 
     def status(self) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -162,19 +165,22 @@ class App:
         backend_factory: Callable[[SearchParams], Any] = make_backend,
         cache_file: Path | None = None,
         costs_file: Path | None = None,
+        history: History | None = None,
     ) -> None:
         self.backend_factory = backend_factory
         self.cache_file = cache_file
         self.costs_file = costs_file  # None: the default file (costs.default_costs_path).
+        self.history = history or History()  # The saved searches (Recent). The file opens at the first use.
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
 
     def start(self, payload: dict[str, Any]) -> Job:
-        return self.start_params(params_from_json(payload))
+        return self.start_params(params_from_json(payload), form=saved_form(payload))
 
-    def start_params(self, params: SearchParams) -> Job:
+    def start_params(self, params: SearchParams, form: dict[str, Any] | None = None) -> Job:
         """Start the search in a background thread. The MCP server also uses this function.
 
+        ``form``: the form values of the page. Then the search goes into the history when it ends.
         Raise SearchBusy if a different program has the search lock, and the search must send requests to Google.
         """
         params.cache_file = self.cache_file
@@ -196,6 +202,7 @@ class App:
             previous = [j.thread for j in self.jobs.values() if j.thread is not None and j.thread.is_alive()]
             job = Job(id=uuid.uuid4().hex[:12], params=params, plan=plan, backend=self.backend_factory(params))
             job.lock = search_lock
+            job.form = form
             job.thread = threading.Thread(
                 target=self._run, args=(job, previous), daemon=True, name=f"{SEARCH_THREAD_PREFIX}{job.id}"
             )
@@ -273,6 +280,7 @@ class App:
                 job.outcome = outcome
                 job.result = serialize(outcome)
                 job.state = "done"
+                self._remember(job)
         except Cancelled:
             job.state = "cancelled"
         except (RateLimited, ConsentRequired) as exc:
@@ -284,6 +292,15 @@ class App:
             job.state, job.error = "error", f"An error occurred: {exc}"
         finally:
             job.finished = job.finished or time.time()
+
+    def _remember(self, job: Job) -> None:
+        """Add the search to the history. An error of the history file does not stop the search."""
+        if job.form is None or job.outcome is None:
+            return
+        try:
+            self.history.record(job.params, job.outcome, job.form)
+        except (HistoryError, OSError, ValueError) as exc:
+            job.reporter.note(f"Bermuda cannot keep this search in the Recent list: {exc}")
 
 
 # --------------------------------------------------------------------------- input / output
@@ -568,6 +585,33 @@ def defaults_json() -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------- saved searches (Recent)
+
+
+def saved_form(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return the form values of a search from the page, for the history: the fields of the form only."""
+    keys = {*default_form(), "has_return"}
+    return {k: v for k, v in payload.items() if k in keys}
+
+
+def recent_api(app: App, method: str, path: str, payload: Any) -> tuple[int, Any]:
+    """Reply to the requests of the Recent list. Return the HTTP status and the JSON body.
+
+    GET /api/history: the saved searches. POST /api/history/remove {"key"}: remove one saved search.
+    """
+    try:
+        if method == "GET" and path == "/api/history":
+            return HTTPStatus.OK, {"searches": app.history.searches()}
+        if method == "POST" and path == "/api/history/remove":
+            key = payload.get("key") if isinstance(payload, dict) else None
+            if not isinstance(key, str):
+                return HTTPStatus.BAD_REQUEST, {"error": "Give the key of the saved search"}
+            return HTTPStatus.OK, {"ok": app.history.remove(key)}
+    except HistoryError as exc:
+        return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)}
+    return HTTPStatus.NOT_FOUND, {"error": "not found"}
+
+
 # --------------------------------------------------------------------------- HTTP
 
 
@@ -632,6 +676,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = {"costs": CostSettings().to_dict(), "path": str(file), "found": True, "error": str(exc)}
                 return self._json(HTTPStatus.OK, body)
             return self._json(HTTPStatus.OK, {"costs": costs.to_dict(), "path": str(file), "found": costs.found})
+        if path.startswith(("/api/history", "/api/watch")):
+            return self._json(*recent_api(self.app, "GET", path, None))
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)", path):
             if job := self._job_or_404(m.group(1)):
                 self._json(HTTPStatus.OK, job.status())
@@ -700,6 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                     HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Bermuda cannot write the cost file: {exc}"}
                 )
             return self._json(HTTPStatus.OK, {"costs": costs.to_dict(), "path": str(costs.path), "found": True})
+        if path.startswith(("/api/history", "/api/watch")):
+            return self._json(*recent_api(self.app, "POST", path, payload))
         if m := re.fullmatch(r"/api/job/([0-9a-f]+)/cancel", path):
             found = self.app.cancel(m.group(1))
             return self._json(HTTPStatus.OK if found else HTTPStatus.NOT_FOUND, {"ok": found})

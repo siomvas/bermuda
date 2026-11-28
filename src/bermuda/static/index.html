@@ -488,6 +488,51 @@ td.est b { color: var(--ink); }
 .dayb b { font-weight: 600; }
 .dayb[aria-pressed=true] { border-color: transparent; background: var(--signal); color: var(--on-signal); }
 .hubs-head { margin: 0 0 4px; font: 600 17px/1.3 var(--face-text); }
+/* Recent: the saved searches, in a panel below the toolbar. Each search shows its last lowest price and a small
+   chart of the lowest price over time. A click on a search puts its settings in the form. */
+/* The Recent item looks like the search items (.tok), but it does not open the search sheet. */
+#tb-recent { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--paper); font: 500 13px/1 var(--face-text); white-space: nowrap; }
+#tb-recent:hover { border-color: var(--edge); }
+#tb-recent[aria-expanded=true] { background: var(--signal); color: var(--on-signal); border-color: transparent; }
+#tb-recent svg { width: 14px; height: 14px; color: var(--muted); }
+#tb-recent[aria-expanded=true] svg { color: inherit; }
+#tb-recent b:empty { display: none; }
+.recent { position: absolute; top: calc(100% + 6px); left: 32px; z-index: 45; width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 84px); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 18px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); }
+.recent[hidden] { display: none; }
+.recent:focus { outline: none; }
+.rc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rc-head h2 { margin: 0; font: 600 17px/1.3 var(--face-text); }
+.rc-head button { min-height: 30px; padding: 4px 12px; }
+.recent > .sub { margin: 4px 0 12px; max-width: 65ch; }
+.rc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rc { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(7.5em, auto); gap: 6px 16px; align-items: center;
+  padding: 10px 12px 10px 14px; border: 1px solid var(--rule); border-radius: 12px; }
+.rc:hover { border-color: var(--edge); }
+.rc-use { display: grid; gap: 2px; min-width: 0; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 6px; background: none;
+  text-align: left; font-weight: 400; color: var(--ink); }
+.rc-use:hover:not(:disabled) .r { text-decoration: underline; text-underline-offset: 2px; }
+.rc-use .r { font: 600 15px/1.3 var(--face-data); }
+.rc-use .d, .rc-use .w { color: var(--muted); font-size: 12.5px; }
+.rc-fig { display: grid; gap: 2px; justify-items: start; }
+.rc-fig .sub { font-size: 11.5px; }
+.rc-chart { display: block; width: 132px; height: 40px; overflow: visible; }
+.rc-chart .ln { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.rc-chart .pt { fill: var(--paper); stroke: var(--accent); stroke-width: 1.4; }
+.rc-chart .pt.last { fill: var(--accent); }
+.rc-chart .tg { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.rc-price { text-align: right; }
+.rc-price b { display: block; font: 600 19px/1.2 var(--face-data); }
+.rc-price .sub { display: block; font-size: 12px; }
+.rc-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.rc-actions button { min-height: 28px; padding: 4px 10px; font-size: 13px; }
+.rc-actions .ask { color: var(--ink); font-size: 13px; }
+.rc-empty { margin: 8px 0 4px; color: var(--muted); }
+#sheet-note { margin: -8px 0 14px; }
+@media (max-width: 860px) { .recent { left: 16px; } }
+@media (max-width: 600px) { .rc { grid-template-columns: minmax(0, 1fr) auto; } .rc-fig { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
 <body>
@@ -500,6 +545,7 @@ td.est b { color: var(--ink); }
     <button type="button" class="tok" data-open="stay_min" aria-controls="sheet"><small>Hub</small><span id="tok-stay"></span></button>
     <button type="button" class="tok" data-open="zone" aria-controls="sheet">Settings<b id="tok-more"></b></button>
   </div>
+  <button type="button" id="tb-recent" aria-controls="recent" aria-expanded="false" title="The searches that you did before"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Recent<b id="tok-recent"></b></button>
   <span class="sp"></span>
   <div class="segc" role="tablist" aria-label="Views of the results" id="views">
     <button type="button" role="tab" data-main="trip" aria-selected="true" disabled>Trip</button>
@@ -508,6 +554,11 @@ td.est b { color: var(--ink); }
   </div>
   <button type="button" class="primary" id="tb-go">Search</button>
   <button type="button" id="tb-stop" hidden>Stop the search</button>
+  <section class="recent" id="recent" role="dialog" aria-labelledby="recent-title" tabindex="-1" hidden>
+    <div class="rc-head"><h2 id="recent-title">Recent searches</h2><button type="button" id="recent-close">Close</button></div>
+    <p class="sub">Bermuda keeps each search that ends, with its lowest price, in a file on this computer. Select a search to put its settings in the form. The search does not start.</p>
+    <div id="recent-body"></div>
+  </section>
 </header>
 <main>
  <section class="sheet" id="sheet" aria-labelledby="sheet-title">
@@ -2183,6 +2234,163 @@ results.addEventListener("change", e => {
   if (e.target.checked) off.delete(e.target.value); else off.add(e.target.value);
   applyPicks(f, `input[value="${CSS.escape(e.target.value)}"]`);
 });
+
+// ------------------------------------------------------------------ recent: the saved searches
+// Each search that ends goes into the history file on this computer (GET /api/history), with its lowest price.
+// The same settings make the same search: a new run adds a point to its chart. The filters of the results are not
+// settings. The Recent item in the toolbar opens the list. A click on a search puts its settings in the form, and
+// opens the search sheet. It does not start the search.
+const recent = { list: [], error: "", asked: null };
+const rcMoney = (n, cur) => (SYMBOLS[cur] || "") + Number(n).toLocaleString() + (SYMBOLS[cur] ? "" : " " + cur);
+const rcClock = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function rcWhen(ts) {  // "today 14:05", "yesterday 09:10" or "28 Nov 14:05".
+  const d = new Date(ts * 1000), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  if (days === 0) return `today ${rcClock(d)}`;
+  if (days === 1) return `yesterday ${rcClock(d)}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear()} ${rcClock(d)}`;
+}
+const rcRoute = s => `${s.origin.join(", ")} → ${s.dest.join(", ")}`;
+function rcStay(stay) {
+  const [lo, hi] = stay;
+  return hi === 0 ? "same day at the hub" : `${lo === hi ? hi : `${lo}–${hi}`} night${hi === 1 ? "" : "s"} at the hub`;
+}
+function recentDates(s) {
+  const back = s.return ? `, back ${dateSpan(...s.return)}` : ", one way";
+  return `Leave ${dateSpan(...s.depart)}${back}, ${rcStay(s.stay)}`;
+}
+// The chart: the lowest price of each run, on a time scale. A run with no trip breaks the line. The dashed line is the
+// target of the price watch.
+function rcChart(s) {
+  const W = 132, H = 40, P = 4, pts = s.points, cur = s.currency, target = s.watch?.target ?? null;
+  const priced = pts.filter(p => p[1] !== null);
+  if (!priced.length) return `<svg class="rc-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="No price yet"></svg>`;
+  const values = priced.map(p => p[1]).concat(target === null ? [] : [target]);
+  let lo = Math.min(...values), hi = Math.max(...values);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const x = t => (t1 === t0 ? W / 2 : P + (t - t0) / (t1 - t0) * (W - 2 * P)).toFixed(1);
+  const y = v => (P + (hi - v) / (hi - lo) * (H - 2 * P)).toFixed(1);
+  let d = "", pen = false;
+  for (const [t, v] of pts) {
+    if (v === null) { pen = false; continue; }
+    d += `${pen ? "L" : "M"}${x(t)} ${y(v)}`;
+    pen = true;
+  }
+  const dots = priced.map((p, i) => `<circle class="pt${i === priced.length - 1 ? " last" : ""}" cx="${x(p[0])}" cy="${y(p[1])}" r="${i === priced.length - 1 ? 3 : 2}"/>`).join("");
+  const goal = target === null ? "" : `<line class="tg" x1="0" x2="${W}" y1="${y(target)}" y2="${y(target)}"/>`;
+  const prices = priced.map(p => p[1]), last = prices[prices.length - 1];
+  const label = priced.length === 1 ? `One price: ${rcMoney(last, cur)}, ${rcWhen(priced[0][0])}`
+    : `Lowest price of ${priced.length} runs from ${rcWhen(priced[0][0])} to ${rcWhen(priced[priced.length - 1][0])}: `
+      + `highest ${rcMoney(Math.max(...prices), cur)}, lowest ${rcMoney(Math.min(...prices), cur)}, last ${rcMoney(last, cur)}`
+      + (target === null ? "" : `. Target ${rcMoney(target, cur)}`);
+  return `<svg class="rc-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${goal}<path class="ln" d="${d}"/>${dots}</svg>`;
+}
+function rcSince(s) {  // The start of the chart: "Since 13 Nov", or "Today" if all runs are today.
+  if (!s.points.length) return "";
+  const d = new Date(s.points[0][0] * 1000), now = new Date();
+  return d.toDateString() === now.toDateString() ? "Today" : `Since ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+function rcDelta(s) {  // "£12 lower than before": the last run and the run before it.
+  const a = s.previous?.lowest, b = s.last?.lowest;
+  if (a == null || b == null) return "";
+  if (a === b) return "Same as before";
+  return `${rcMoney(Math.abs(b - a), s.currency)} ${b < a ? "lower" : "higher"} than before`;
+}
+function recentPrice(s) {
+  const last = s.last || {};
+  if (last.lowest == null) return `<div class="rc-price"><b>—</b><span class="sub">${s.return ? "No round trip" : "No trip"}</span></div>`;
+  const trip = [last.out_date && `Out ${fmtDay(last.out_date)}`, last.back_date && `back ${fmtDay(last.back_date)}`].filter(Boolean).join(", ");
+  const delta = rcDelta(s);
+  return `<div class="rc-price"><b>${rcMoney(last.lowest, s.currency)}</b>
+    <span class="sub">${s.return ? "Lowest round trip" : "Lowest, one way"}</span>
+    ${trip ? `<span class="sub">${esc(trip)}</span>` : ""}${delta ? `<span class="sub">${esc(delta)}</span>` : ""}</div>`;
+}
+function recentItem(s) {
+  const runs = `${s.runs} run${s.runs === 1 ? "" : "s"}`;
+  const asked = recent.asked === s.key;
+  const actions = asked
+    ? `<span class="ask" id="ask-${s.key}">Remove this search and its price history?</span>
+       <button type="button" data-remove-yes="${s.key}" aria-describedby="ask-${s.key}">Remove</button><button type="button" data-remove-no="${s.key}">Keep</button>`
+    : `${watchPart(s)}<button type="button" data-remove="${s.key}" aria-label="Remove ${esc(rcRoute(s))}">Remove</button>`;
+  return `<li class="rc" data-key="${s.key}">
+    <button type="button" class="rc-use" data-use="${s.key}" title="Put the settings of this search in the form">
+      <span class="r">${esc(rcRoute(s))}</span><span class="d">${esc(recentDates(s))}</span>
+      <span class="w">Last run ${esc(rcWhen(s.last_run))}. ${runs}.</span></button>
+    <div class="rc-fig">${rcChart(s)}<span class="sub">${esc(rcSince(s))}</span></div>${recentPrice(s)}
+    <div class="rc-actions">${actions}</div></li>`;
+}
+function renderRecent() {
+  const body = $("#recent-body");
+  if (recent.error) { body.innerHTML = `<div class="alert">${esc(recent.error)}</div>`; return; }
+  body.innerHTML = (recent.list.length
+    ? `<ol class="rc-list">${recent.list.map(recentItem).join("")}</ol>`
+    : `<p class="rc-empty">There are no saved searches yet. Each search that ends goes into this list.</p>`) + watchFoot();
+}
+async function loadRecent() {
+  try { const d = await api("/api/history"); recent.list = d.searches; recent.error = ""; }
+  catch (err) { recent.error = err.message; }
+  if (!$("#recent").hidden) renderRecent();
+}
+function placeRecent() {  // Below the Recent item. It stays in the window.
+  const panel = $("#recent"), btn = $("#tb-recent"), bar = $("#toolbar");
+  const max = bar.clientWidth - panel.offsetWidth - 16;
+  panel.style.left = `${Math.max(16, Math.min(btn.offsetLeft, max))}px`;
+}
+function openRecent(open) {
+  const panel = $("#recent");
+  if (open === !panel.hidden) return;
+  panel.hidden = !open;
+  $("#tb-recent").setAttribute("aria-expanded", String(open));
+  recent.asked = null;
+  if (!open) return;
+  renderRecent();
+  placeRecent();
+  panel.focus({ preventScroll: true });
+  loadRecent();
+}
+function useRecent(s) {  // Put the settings in the form. A one-way search keeps the return dates of the form.
+  const now = readForm(), values = { ...formDefaults, ...s.form };
+  if (!s.form.has_return) for (const k of ["return_from", "return_to", "back_by"]) values[k] = now[k];
+  fillForm(values);
+  store(STORE, JSON.stringify({ ...readForm(), refresh: false }));
+  checkPlace("origin");
+  checkPlace("dest");
+  updateEstimate();
+  openRecent(false);
+  let note = $("#sheet-note");
+  if (!note) { $(".sheet-head").insertAdjacentHTML("afterend", `<p class="sub" id="sheet-note" role="status"></p>`); note = $("#sheet-note"); }
+  note.textContent = `The form has the settings of the saved search ${rcRoute(s)}. Push Search to start it.`;
+  openSheet(true);
+  $("#go").focus({ preventScroll: true });
+}
+$("#tb-recent").addEventListener("click", () => openRecent($("#recent").hidden));
+$("#recent-close").addEventListener("click", () => { openRecent(false); $("#tb-recent").focus(); });
+$("#recent").addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); openRecent(false); $("#tb-recent").focus(); } });
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#recent, #tb-recent")) openRecent(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#recent").hidden) openRecent(false); });
+addEventListener("resize", () => { if (!$("#recent").hidden) placeRecent(); });
+form.addEventListener("submit", () => $("#sheet-note")?.remove());
+$("#recent").addEventListener("click", async e => {
+  const find = key => recent.list.find(s => s.key === key);
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.use) return useRecent(find(t.dataset.use));
+  if (t.dataset.remove) { recent.asked = t.dataset.remove; renderRecent(); return $(`[data-remove-yes="${t.dataset.remove}"]`)?.focus(); }
+  if (t.dataset.removeNo) { recent.asked = null; renderRecent(); return $(`[data-remove="${t.dataset.removeNo}"]`)?.focus(); }
+  if (t.dataset.removeYes) {
+    try { await api("/api/history/remove", { key: t.dataset.removeYes }); } catch (err) { recent.error = err.message; }
+    recent.asked = null;
+    recent.list = recent.list.filter(s => s.key !== t.dataset.removeYes);
+    renderRecent();
+    return $("#recent").focus({ preventScroll: true });
+  }
+  watchClick(t);
+});
+// The price watch (see below) adds its parts to the list. Without it, these parts are empty.
+function watchPart(s) { return ""; }
+function watchFoot() { return ""; }
+function watchClick(t) {}
 
 // ------------------------------------------------------------------ start
 (async function init() {

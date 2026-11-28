@@ -22,11 +22,17 @@ The destination airport (the To field) selects the state of the search:
 
 Each request waits for ``--delay`` seconds, thus the progress shows. A second search with the same
 settings reads the cache and is immediate. Select "Read new prices from Google" to wait again.
+
+For the Recent list (the saved searches):
+
+- ``--demo-history`` adds three saved searches with runs over the last two weeks. Thus the charts have points.
+- ``--drift`` changes the prices a little for each new search that does not read the cache.
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import random
 import shutil
@@ -34,6 +40,7 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -47,6 +54,7 @@ from bermuda.costs import CostSettings, save_costs  # noqa: E402
 from bermuda.google import Cancelled, RateLimited  # noqa: E402
 from bermuda.models import Itinerary, Segment  # noqa: E402
 from bermuda.searchlock import Owner, SearchBusy  # noqa: E402
+from bermuda.service import run_search  # noqa: E402
 
 NAMES = {
     "FR": "Ryanair", "U2": "easyJet", "W6": "Wizz Air", "BA": "British Airways", "A3": "Aegean Airlines",
@@ -150,9 +158,10 @@ def flights() -> list[Itinerary]:
 class DevBackend:
     """Return the fake flights like Google does. Each request waits for ``delay`` seconds."""
 
-    def __init__(self, data: list[Itinerary], delay: float):
+    def __init__(self, data: list[Itinerary], delay: float, shift: float = 1.0):
         self.data = data
         self.delay = delay
+        self.shift = shift  # A factor for all prices (--drift and --demo-history).
         self.on_wait = None
         self.requests_made = 0
         self.failing = 0  # Requests of the return search for RHO and HER.
@@ -186,13 +195,41 @@ class DevBackend:
             and (max_stops is None or f.stops <= max_stops)
             and (not connecting or all(v in connecting for v in f.via))
         ]  # fmt: skip
+        if self.shift != 1:
+            hits = [replace(f, price=max(9, round(f.price * self.shift))) for f in hits]
         return ParsedPage(hits, False)
+
+
+# The saved searches of --demo-history: the form values, as the page sends them.
+DEMO_FORMS = [
+    {"origin": "LON", "dest": "SKG", "depart_from": "2026-12-18", "depart_to": "2026-12-19",
+     "return_from": "2027-01-08", "return_to": "2027-01-09", "has_return": True, "via": "MLA, BGY, VIE, BUD"},
+    {"origin": "LON", "dest": "SKG", "depart_from": "2026-12-15", "depart_to": "2026-12-22",
+     "return_from": "2027-01-07", "return_to": "2027-01-15", "has_return": True},
+    {"origin": "STN", "dest": "CFU", "depart_from": "2026-12-05", "depart_to": "2026-12-07",
+     "return_from": "", "return_to": "", "has_return": False},
+]  # fmt: skip
+DEMO_RUNS = [(15, 1.16), (12, 1.09), (10, 1.13), (7, 1.03), (5, 1.07), (3, 0.98), (1.5, 1.01), (0.1, 0.94)]
+
+
+def seed_history(app: gui.App, data: list[Itinerary]) -> None:
+    """Add the saved searches of --demo-history, with runs from 15 days ago to now."""
+    now = time.time()
+    for n, values in enumerate(DEMO_FORMS):
+        form = {**gui.default_form(), **values}
+        for days, shift in DEMO_RUNS[n:]:
+            params = gui.params_from_json(form)
+            params.cache_file, params.refresh = TEMP / "demo-cache.sqlite3", True
+            outcome = run_search(params, backend=DevBackend(data, 0, shift), lock=False)
+            app.history.record(params, outcome, gui.saved_form(form), now=now - days * 86400)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--delay", type=float, default=0.12, help="seconds for each request (default 0.12)")
+    parser.add_argument("--drift", action="store_true", help="change the prices a little for each new search")
+    parser.add_argument("--demo-history", action="store_true", help="add saved searches with runs to the Recent list")
     args = parser.parse_args()
     data = flights()
     costs = TEMP / "config" / "bermuda" / "costs.json"
@@ -205,7 +242,12 @@ def main() -> int:
     )  # fmt: skip
     real_defaults = gui.default_form  # The fake flights go from London to SKG. Thus the form starts with this route.
     gui.default_form = lambda today=None: {**real_defaults(today), "origin": "LON", "dest": "SKG"}
-    app = gui.App(backend_factory=lambda params: DevBackend(data, args.delay), cache_file=TEMP / "cache.sqlite3")
+    shifts = itertools.cycle([0.96, 1.04, 0.9, 1.08, 1.0, 0.93]) if args.drift else itertools.repeat(1.0)
+    app = gui.App(
+        backend_factory=lambda params: DevBackend(data, args.delay, next(shifts)), cache_file=TEMP / "cache.sqlite3"
+    )
+    if args.demo_history:
+        seed_history(app, data)
     real_check = app._check_lock
 
     def check_lock(params, plan, search_lock):

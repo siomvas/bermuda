@@ -253,8 +253,9 @@ your system. The page has a light theme and a dark theme. It uses the theme of y
 The window has three parts:
 
 - **The toolbar** at the top shows your search as short items: the route, the dates, the days at
-  the hub and **Settings**. Click an item to change it. The toolbar also has the views of the
-  results (**Trip**, **Calendar** and **Hubs**) and the **Search** button.
+  the hub and **Settings**. Click an item to change it. The toolbar also has **Recent** (your
+  searches before, see [Recent searches](#recent-searches)), the views of the results (**Trip**,
+  **Calendar** and **Hubs**) and the **Search** button.
 - **The search sheet** has all the settings. It opens below the toolbar when you click an item.
   Before the first search, it is open. When a search starts, it closes. **Hide the search** also
   closes it.
@@ -438,6 +439,33 @@ script closes it first. The manual steps:
 - Click a date in the header to filter only one direction.
 - The grid uses the same options as the lists. The filter bar changes the grid too.
 - For a large grid (for example, 14 × 14 dates), the grid scrolls, and the dates stay in view.
+
+### Recent searches
+
+Bermuda keeps each search of the GUI that ends. Click **Recent** in the toolbar to see the list.
+
+- Each search shows the route and the dates, the last lowest price and the dates of that trip,
+  the change since the run before and the time of the last run. For a round trip, the price is the
+  lowest round trip, with the rules of the date grid. For a one-way search, it is the lowest
+  outbound price.
+- A small chart shows the lowest price of each run over time. Put the pointer on the chart to see
+  the highest, the lowest and the last price.
+- Click a search to put its settings in the form. The search does not start: push **Search**.
+- **Remove** removes a search and its price history.
+
+Two searches are the same search if they have the same settings: the route, the date ranges, the
+days at the hub, the zone and the hubs, and the other options that change the results (for example
+the currency, the passengers or the maximum price). A new run of the same search adds a point to
+its chart. The filters of the results are not settings of the search. The ranking by estimated
+total cost is not a setting either, because it does not change the prices.
+
+The list is in the file `~/.cache/bermuda/history.sqlite3` (or `$XDG_CACHE_HOME/bermuda`) on your
+computer. It is a different file from the page cache: when you delete the cache, the list stays.
+The file keeps the last 40 searches, and the last 120 runs of each search. `bermuda-gui` and the
+Mac app use the same file. The searches of the MCP server do not go into the list.
+
+In the terminal, `bermuda history` shows the saved searches, and `bermuda history --clear`
+removes them all.
 
 ## Use the command line
 
@@ -805,7 +833,8 @@ uv run python scripts/dev_gui.py
 
 Then open `http://127.0.0.1:8766`. The destination airport selects the state of the page: `SKG`
 for the results, `CFU` for no round trip, `RHO` for a rate limit, `HER` for an error and `JTR` for
-a search lock that a different program has.
+a search lock that a different program has. For the Recent list, `--demo-history` adds saved
+searches with runs over the last two weeks, and `--drift` changes the prices for each new search.
 
 The modules in `src/bermuda/` are:
 
@@ -813,6 +842,7 @@ The modules in `src/bermuda/` are:
 - `searchlock.py`: the search lock. Only one search on the computer sends requests to Google at a time.
 - `gui.py` and `static/index.html`: the local web GUI. They use only the standard library and plain JavaScript.
 - `desktop.py`: the GUI in its own window (`bermuda-app`, and `Bermuda.app` on macOS). It needs pywebview.
+- `history.py`: the saved searches of the GUI (Recent) and their price history, and `bermuda history`.
 - `google.py`: encodes the queries, parses the pages and controls the rate of requests.
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.
