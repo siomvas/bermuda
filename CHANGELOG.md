@@ -55,6 +55,42 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
   - The GUI does not start the search. `/api/search` replies with HTTP 409.
   - The MCP tool `start_search` tells the agent to wait 2 minutes and then to try again.
     `get_search` has the new error code `busy`.
+- **Recent searches in the GUI.** Bermuda keeps each search of the GUI that ends, with its
+  settings and its lowest price. The new **Recent** item in the toolbar opens the list.
+  - Each search shows the route and the dates, the last lowest price (the round trip, or the
+    outbound price of a one-way search) with the dates of that trip, the change since the run
+    before, the time of the last run and a small chart of the lowest price over time.
+  - The same settings make the same search, thus each new run adds a point to its chart. The
+    filters of the results, the ranking by estimated total cost and **Read new prices from
+    Google** are not settings of the search.
+  - Click a search to put its settings in the form. The search does not start. **Remove**
+    removes a search and its price history.
+  - The data is in a new SQLite file next to the cache, `~/.cache/bermuda/history.sqlite3`, with
+    a schema version. It is not in the cache file, thus it stays when you delete the cache. The file
+    keeps 40 searches and 120 runs for each search. The searches of the MCP server do not go into
+    the list.
+  - `bermuda history` shows the saved searches in the terminal. `bermuda history --clear` removes
+    them.
+  - The dev server (`scripts/dev_gui.py`) has two new options: `--demo-history` adds saved searches
+    with runs over the last two weeks, and `--drift` changes the prices for each new search.
+- **Price watch.** In the Recent list, **Watch the price** sets a target price on a saved search.
+  While the Mac app (or `bermuda-gui`) runs, Bermuda checks each watched search once or twice a
+  day (a setting), and when you push **Check now**. When the lowest price is at the target or below
+  it, or when it falls by 15 % or more, the Mac app shows a macOS notification, and **Recent** gets a
+  mark. Each check adds a point to the chart.
+  - Each check sends requests to Google, thus the rules are strict: only a search with 150 requests
+    or fewer (the estimate without the cache) can be watched, and the list tells why a search
+    cannot; 5 watched searches at most; one check at a time, with a pause between checks.
+  - A check reuses the cache and takes the search lock. If a different search has the lock, the
+    check tries again later. A check never starts during a search of the user, and a search of the
+    user stops a check that runs.
+  - After a rate limit or a consent page (in a check or in a search of the user), the price watch
+    stops until the next day.
+  - The notification uses `osascript` on macOS (it works in the ad-hoc signed app and in
+    `bermuda-gui`), and `notify-send` on Linux if it is installed.
+  - `bermuda-gui` checks only while it runs. The page says so.
+  - New module `watch.py`. `desktop.run_window()` opens the app window; the dev server has the new
+    options `--notify` and `--app`.
 
 ### Changed
 

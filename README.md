@@ -253,8 +253,9 @@ your system. The page has a light theme and a dark theme. It uses the theme of y
 The window has three parts:
 
 - **The toolbar** at the top shows your search as short items: the route, the dates, the days at
-  the hub and **Settings**. Click an item to change it. The toolbar also has the views of the
-  results (**Trip**, **Calendar** and **Hubs**) and the **Search** button.
+  the hub and **Settings**. Click an item to change it. The toolbar also has **Recent** (your
+  searches before, see [Recent searches](#recent-searches)), the views of the results (**Trip**,
+  **Calendar** and **Hubs**) and the **Search** button.
 - **The search sheet** has all the settings. It opens below the toolbar when you click an item.
   Before the first search, it is open. When a search starts, it closes. **Hide the search** also
   closes it.
@@ -288,6 +289,9 @@ script closes it first. The manual steps:
 - To stop the app, close the window or push ⌘Q. If a search runs, the app asks first.
 - The app uses the same cache, cost file and search lock as `bermuda-gui`. It uses the port 8764,
   thus the app and `bermuda-gui` can run at the same time.
+- While the app is open, it checks your watched searches (see [Price watch](#price-watch)). When a
+  price is at your target or below it, it shows a macOS notification, and **Recent** gets a mark.
+  When the app is closed, nothing is checked.
 - The app is for the processor of the Mac that made it (Apple silicon or Intel).
 - The app has an ad-hoc signature, not an Apple Developer ID. On the Mac that made it, it opens
   with a double-click. If you copy it to a different Mac, macOS blocks it the first time. Then open
@@ -438,6 +442,71 @@ script closes it first. The manual steps:
 - Click a date in the header to filter only one direction.
 - The grid uses the same options as the lists. The filter bar changes the grid too.
 - For a large grid (for example, 14 × 14 dates), the grid scrolls, and the dates stay in view.
+
+### Recent searches
+
+Bermuda keeps each search of the GUI that ends. Click **Recent** in the toolbar to see the list.
+
+- Each search shows the route and the dates, the last lowest price and the dates of that trip,
+  the change since the run before and the time of the last run. For a round trip, the price is the
+  lowest round trip, with the rules of the date grid. For a one-way search, it is the lowest
+  outbound price.
+- A small chart shows the lowest price of each run over time. Put the pointer on the chart to see
+  the highest, the lowest and the last price.
+- Click a search to put its settings in the form. The search does not start: push **Search**.
+- **Remove** removes a search and its price history.
+
+Two searches are the same search if they have the same settings: the route, the date ranges, the
+days at the hub, the zone and the hubs, and the other options that change the results (for example
+the currency, the passengers or the maximum price). A new run of the same search adds a point to
+its chart. The filters of the results are not settings of the search. The ranking by estimated
+total cost is not a setting either, because it does not change the prices.
+
+The list is in the file `~/.cache/bermuda/history.sqlite3` (or `$XDG_CACHE_HOME/bermuda`) on your
+computer. It is a different file from the page cache: when you delete the cache, the list stays.
+The file keeps the last 40 searches, and the last 120 runs of each search. `bermuda-gui` and the
+Mac app use the same file. The searches of the MCP server do not go into the list.
+
+In the terminal, `bermuda history` shows the saved searches, and `bermuda history --clear`
+removes them all.
+
+### Price watch
+
+You can watch the price of a saved search: Bermuda then checks it automatically and tells you when
+it is at your target price or below it.
+
+1. Click **Recent**, then **Watch the price** on a saved search.
+2. Bermuda examines the size of the search. It sends no request for this. If the search is too
+   large, the list tells you why.
+3. Enter your target, for example "Tell me when the round trip costs £120 or less", and push
+   **Watch**.
+
+- **When Bermuda checks:** once or twice a day (the setting at the end of the list), and when you
+  push **Check now**. In the Mac app, the checks run only while the app is open. In `bermuda-gui`,
+  they run only while `bermuda-gui` runs: keep its terminal window open. When the program starts
+  again, a check that is late runs soon.
+- **A check is a normal search** with the saved settings. It adds a point to the chart of the
+  search. A search of your own with the same settings also adds a point, and the next check is a
+  day (or half a day) after it.
+- **The notification:** when the lowest price is at the target or below it, Bermuda shows a
+  notification, and **Recent** gets a mark with the number of new prices. A lower price later gives
+  a new notification. The same price does not. A fall of 15 % or more (and of 10 or more) since the
+  run before also gives a notification. On macOS, the notification comes from `osascript`, thus
+  macOS can show it as a notification of Script Editor, and it can ask you to allow these
+  notifications. On Linux, Bermuda uses `notify-send` if it is installed.
+- **The rules, because each check sends requests to Google:**
+  - Bermuda watches only a small search: 150 requests or fewer, from the estimate without the cache.
+    Use fewer dates, fewer hubs or fewer days at the hub for a larger trip.
+  - Bermuda watches 5 searches at most. It checks one search at a time, with a pause between
+    two checks.
+  - A check reuses the cache, and it takes the search lock (see
+    [One search at a time](#one-search-at-a-time)). If a different search has the lock, the check
+    tries again 15 minutes later.
+  - A check never starts during your own search. If you start a search during a check, the check
+    stops at once and tries again later.
+  - If Google limits the requests or shows a consent page (in a check or in your own search), the
+    price watch stops until the next day.
+- **Stop watching** removes the watch. **Remove** removes the search and its watch.
 
 ## Use the command line
 
@@ -805,7 +874,11 @@ uv run python scripts/dev_gui.py
 
 Then open `http://127.0.0.1:8766`. The destination airport selects the state of the page: `SKG`
 for the results, `CFU` for no round trip, `RHO` for a rate limit, `HER` for an error and `JTR` for
-a search lock that a different program has.
+a search lock that a different program has. For the Recent list, `--demo-history` adds saved
+searches with runs over the last two weeks, and `--drift` changes the prices for each new search.
+The price watch runs with the fake flights: its notifications go to the terminal, or to the
+system with `--notify`. `--app` opens the page in the window of the Mac app (use
+`uv run --extra app`).
 
 The modules in `src/bermuda/` are:
 
@@ -813,6 +886,8 @@ The modules in `src/bermuda/` are:
 - `searchlock.py`: the search lock. Only one search on the computer sends requests to Google at a time.
 - `gui.py` and `static/index.html`: the local web GUI. They use only the standard library and plain JavaScript.
 - `desktop.py`: the GUI in its own window (`bermuda-app`, and `Bermuda.app` on macOS). It needs pywebview.
+- `history.py`: the saved searches of the GUI (Recent) and their price history, and `bermuda history`.
+- `watch.py`: the price watch: the schedule, the rules for the checks and the notifications.
 - `google.py`: encodes the queries, parses the pages and controls the rate of requests.
 - `search.py`: plans, groups and divides the queries.
 - `combine.py`: joins the legs into options.

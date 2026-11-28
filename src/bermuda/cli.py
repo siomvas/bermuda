@@ -73,6 +73,9 @@ bermuda-gui and bermuda-mcp use the same lock file (search.lock in the cache dir
 different search has the lock, bermuda does not wait: it shows that search and stops with exit
 code 75. Start the search again when the other search ends. A search that reads only the cache,
 and --plan, do not need the lock.
+
+Saved searches: bermuda history shows the searches of the GUI (the Recent list) and the lowest
+price of each search. bermuda history --clear removes them.
 """
 
 EXIT_BUSY = 75
@@ -372,6 +375,11 @@ def _cost_line(costs: CostSettings, currency: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    words = sys.argv[1:] if argv is None else argv
+    if words[:1] == ["history"]:  # bermuda history: the saved searches of the GUI.
+        from .history import main as history_main
+
+        return history_main(words[1:])
     args = build_parser().parse_args(argv)
     console = Console()
     set_program("bermuda")
