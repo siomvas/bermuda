@@ -60,18 +60,16 @@ legend, .label { font: 600 14px/1.3 var(--face-text); color: var(--ink); margin-
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; min-width: 0; }
 .row > .sep { flex: 0 0 auto; color: var(--muted); }
-input[type=text], input[type=number], input[type=date], input[type=time], select {
+input[type=text], input[type=number], input[type=date], select {
   width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px;
   background: var(--paper); color: var(--ink); font: 14px/1.2 var(--face-text); }
-/* Codes, dates, times and numbers in B612. */
-input[type=number], input[type=date], input[type=time], input[name=origin], input[name=dest] { font-family: var(--face-data); }
+/* Codes, dates and numbers in B612. */
+input[type=number], input[type=date], input[name=origin], input[name=dest] { font-family: var(--face-data); }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--link); }
 :focus-visible, input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: 2px; }  /* Fields: also on a click. Date fields need it. */
 input:disabled { opacity: .5; }
-input[type=date], input[type=time] { padding: 0 6px; }
-.times-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
-.times-grid small { margin: 0; }
+input[type=date] { padding: 0 6px; }
 label.check { display: flex; gap: 10px; align-items: center; margin: 8px 0; min-height: 24px; }
 details { margin: 0 0 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; min-height: 24px; }
@@ -262,6 +260,43 @@ progress::-moz-progress-bar { background: var(--link); }
 .dd-panel label.check { flex-direction: row; gap: 8px; margin: 0; padding: 5px 6px; border-radius: 3px; color: var(--ink); font-size: 13.5px; cursor: pointer; }
 .dd-panel label.check:hover { background: var(--desk); }
 .dd-panel label.check .n { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+/* Time filters: a range with two handles for the takeoff and for the landing (00:00 to 24:00, steps of 15
+   minutes). Two native range inputs on one rail: thus the keyboard, the focus and the screen readers operate as
+   usual. Only the handles receive the pointer. The handle is a yellow disc with an ink edge (24 px), in a 32 px
+   target, above the hours. Contrast on paper, light / dark: rail 3.6 / 4.1, the part between the handles
+   17.8 (ink) / 8.4 (yellow), the hours (muted) 6.8 / 6.8. --lo and --hi: the handles, as a fraction of the day. */
+.tf { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 180px; max-width: 280px; font-size: 12px; color: var(--muted); }
+.tf-head { display: flex; align-items: baseline; gap: 8px; height: 17px; white-space: nowrap; }
+.tf.on .lbl { background: var(--signal); color: var(--on-signal); font-weight: 600; }
+.tf-head .tv { margin-left: auto; font: 12px/1.45 var(--face-data); font-variant-numeric: tabular-nums; color: var(--ink); }
+.tf.on .tf-head .tv { font-weight: 700; }
+.tf-track { --thumb: 32px; position: relative; height: 36px; }
+.tf-track::before, .tf-fill { content: ""; position: absolute; top: 8px; height: 4px; border-radius: 2px; }
+.tf-track::before { left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); background: var(--edge); }
+.tf-fill { left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--lo)); right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--hi)));
+  background: var(--link); }
+.tf-ticks { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); bottom: 0; height: 11px;
+  font: 10.5px/1 var(--face-data); font-variant-numeric: tabular-nums; }
+.tf-ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+.filters .tf-track input[type=range] { position: absolute; left: 0; top: -6px; width: 100%; min-width: 0; height: var(--thumb); margin: 0; padding: 0;
+  border: 0; background: none; -webkit-appearance: none; appearance: none; pointer-events: none; outline: none; }
+.tf-track input[type=range]::-webkit-slider-runnable-track { height: var(--thumb); border: 0; background: none; }
+.tf-track input[type=range]::-moz-range-track { height: var(--thumb); border: 0; background: none; }
+.tf-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+  width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--signal) 9.5px, var(--on-signal) 10px 11.5px, transparent 12px); }
+.tf-track input[type=range]::-moz-range-thumb { pointer-events: auto; cursor: grab; width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--signal) 9.5px, var(--on-signal) 10px 11.5px, transparent 12px); }
+.tf-track input[type=range]:hover::-webkit-slider-thumb { --signal: #ffd83d; }
+.tf-track input[type=range]:hover::-moz-range-thumb { --signal: #ffd83d; }
+.tf-track input[type=range]:active::-webkit-slider-thumb { cursor: grabbing; }
+/* The focus: a ring outside the handle, with a gap in the colour of the page. Also on a click, as the fields. */
+.tf-track input[type=range]:focus::-webkit-slider-thumb {
+  background: radial-gradient(circle closest-side, var(--signal) 9.5px, var(--on-signal) 10px 11.5px, var(--paper) 12px 13.5px, var(--focus) 14px 15.5px, transparent 16px); }
+.tf-track input[type=range]:focus::-moz-range-thumb {
+  background: radial-gradient(circle closest-side, var(--signal) 9.5px, var(--on-signal) 10px 11.5px, var(--paper) 12px 13.5px, var(--focus) 14px 15.5px, transparent 16px); }
+.filters .tf-reset { align-self: flex-end; height: 36px; padding: 0 12px; }
+@media (max-width: 600px) { .tf { flex-basis: 100%; max-width: none; } }  /* A phone: the full width, for a finer control. */
 /* Tables: each table scrolls in its own box, with a sticky header. Prices are on the right, in B612. */
 .scroll { overflow: auto; max-height: 70vh; border-bottom: 1px solid var(--rule); }
 table { border-collapse: collapse; width: 100%; }
@@ -459,19 +494,6 @@ td.est b { color: var(--ink); }
       <div class="row field">
         <label><span>Back home by</span><input type="date" name="back_by"></label>
       </div>
-      <div class="field">
-        <span>Flight times (empty = all times)</span>
-        <div class="times-grid">
-          <span></span><small>Leave after</small><small>Land by</small>
-          <span>Out</span>
-          <input type="time" name="out_leave_after" aria-label="Outbound: earliest time to leave home">
-          <input type="time" name="out_land_by" aria-label="Outbound: latest time to land at the destination">
-          <span>Back</span>
-          <input type="time" name="back_leave_after" aria-label="Return: earliest time to leave the destination">
-          <input type="time" name="back_land_by" aria-label="Return: latest time to land at home">
-        </div>
-        <small>The first takeoff and the last landing, in local time. A landing at 00:00–05:59 counts as later than 23:59.</small>
-      </div>
       <label class="field"><span>Minimum connection for separate tickets (minutes)</span>
         <input type="number" name="min_connection" min="0" max="1440" step="15"></label>
       <label class="check"><input type="checkbox" name="airport_change_allowed"> Allow a change of airport in a city</label>
@@ -636,7 +658,6 @@ function syncChanged() {
 function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
-  form.elements.back_leave_after.disabled = form.elements.back_land_by.disabled = !hasReturn;
   form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
@@ -655,7 +676,7 @@ form.elements.return_from.addEventListener("change", e => {
 
 function payloadOf(values) {
   const payload = { ...values };
-  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.back_leave_after = payload.back_land_by = ""; }
+  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = ""; }
   return payload;
 }
 form.addEventListener("submit", async e => {
@@ -1217,9 +1238,154 @@ function facet(f) {  // [{ v, name, n }] for each value in the results. n is the
   }
   return state.facets[f.id];
 }
-const keep = o => PICKERS.every(f => !state.picks[f.id].size || !f.values(o).some(v => state.picks[f.id].has(v)));
-const pool = dir => state.pools[dir] || (state.pools[dir] = (state.data[dir] || []).filter(keep));  // The options that stay after the PICKERS filters.
+const keep = o => PICKERS.every(f => !state.picks[f.id].size || !f.values(o).some(v => state.picks[f.id].has(v))) && inTimes(o);
+const pool = dir => state.pools[dir] || (state.pools[dir] = (state.data[dir] || []).filter(keep));  // The options that stay after the PICKERS and time filters.
 const activePickers = () => PICKERS.filter(f => state.picks[f.id].size);
+
+// ------------------------------------------------------------------ time filters
+// For each direction: a range for the first takeoff and a range for the last landing, in the local time of each
+// airport. A range has two handles, from 00:00 to 24:00 in steps of 15 minutes. The page filters the options at
+// once and sends no request: the search keeps all flight times. The ranges stay for the next search, and the
+// page keeps them in localStorage. The scale is the time on the clock: a landing at 00:40 on the next day is at
+// the left end. To hide the night landings, move the left handle of the landing, for example to 06:00.
+const TIMES_STORE = "bermuda-times", DAY = 24 * 60, STEP = 15, HOUR_KEYS = { PageUp: 60, PageDown: -60 };
+const TIME_FILTERS = [
+  { id: "out-leave", dir: "outbound", end: "leave", name: "Outbound: time to leave home", label: tab => tab === "both" ? "Out: leave" : "Leave home" },
+  { id: "out-land", dir: "outbound", end: "land", name: "Outbound: time to land at the destination", label: tab => tab === "both" ? "Out: land" : "Land at destination" },
+  { id: "back-leave", dir: "return", end: "leave", name: "Return: time to leave the destination", label: tab => tab === "both" ? "Back: leave" : "Leave destination" },
+  { id: "back-land", dir: "return", end: "land", name: "Return: time to land at home", label: tab => tab === "both" ? "Back: land" : "Land at home" },
+];
+const allTimes = () => Object.fromEntries(TIME_FILTERS.map(t => [t.id, [0, DAY]]));
+state.times = allTimes();
+const clock = iso => +iso.slice(11, 13) * 60 + +iso.slice(14, 16);  // "2026-12-18T07:45" -> 465 minutes.
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const timeOn = t => state.times[t.id][0] > 0 || state.times[t.id][1] < DAY;
+const timeText = t => timeOn(t) ? state.times[t.id].map(hhmm).join("–") : "All";
+// The filters of one tab ("outbound", "return" or "both"). A one-way search and the early outbound options have no return filters.
+const shownTimes = tab => TIME_FILTERS.filter(t => tab === "both" ? t.dir === "outbound" || !!state.data.return : t.dir === tab);
+const activeTimes = () => shownTimes("both").filter(timeOn);
+function inTimes(o) {
+  for (const t of TIME_FILTERS) {
+    if (t.dir !== o.dir) continue;
+    const [lo, hi] = state.times[t.id], m = clock(t.end === "leave" ? leaves(o) : o.a);
+    if (m < lo || m > hi) return false;
+  }
+  return true;
+}
+function loadTimes(saved) {  // The ranges of the last visit. Else the time fields of a form of version 2.0, one time.
+  let kept = null;
+  try { kept = JSON.parse(load(TIMES_STORE) || "null"); } catch (e) { kept = null; }
+  const times = allTimes(), snap = v => Math.min(DAY, Math.max(0, Math.round(+v / STEP) * STEP || 0));
+  if (kept && typeof kept === "object") {
+    for (const t of TIME_FILTERS) {
+      const r = kept[t.id];
+      if (Array.isArray(r) && r.length === 2) times[t.id] = [snap(r[0]), snap(r[1])].sort((a, b) => a - b);
+    }
+    return times;
+  }
+  const mins = v => { const x = /^(\d{1,2}):(\d{2})$/.exec(v || ""); return x ? snap(+x[1] * 60 + +x[2]) : null; };
+  for (const [dir, leave, land] of [["out", saved.out_leave_after, saved.out_land_by], ["back", saved.back_leave_after, saved.back_land_by]]) {
+    if (mins(leave) !== null) times[`${dir}-leave`] = [mins(leave), DAY];
+    // In version 2.0, a landing at 00:00-05:59 came after 23:59. Thus "land by 23:00" also removed a landing at 01:30.
+    if (mins(land) !== null && mins(land) >= 360) times[`${dir}-land`] = [360, mins(land)];
+  }
+  store(TIMES_STORE, JSON.stringify(times));
+  return times;
+}
+const saveTimes = () => store(TIMES_STORE, JSON.stringify(state.times));
+function timeFilters(tab) {  // The sliders of one tab, and a button that shows all times again.
+  const list = shownTimes(tab);
+  return list.map(t => timeFilter(t, tab)).join("") +
+    `<button type="button" class="tf-reset" data-times-reset="${tab}"${list.some(timeOn) ? "" : " hidden"}>All times</button>`;
+}
+function timeFilter(t, tab) {
+  const [lo, hi] = state.times[t.id], id = `tf-${t.id}`;
+  const handle = (k, v, which) => `<input type="range" min="0" max="${DAY}" step="${STEP}" value="${v}" data-time="${t.id}" data-k="${k}"
+    aria-label="${esc(t.name)}, ${which}" aria-valuetext="${hhmm(v)}">`;
+  const hours = [0, 6, 12, 18, 24].map(h => `<span style="left: ${h / 24 * 100}%">${String(h).padStart(2, "0")}</span>`).join("");
+  return `<div class="tf${timeOn(t) ? " on" : ""}" data-tf="${t.id}" role="group" aria-labelledby="${id}-label ${id}-value">
+    <div class="tf-head"><span class="lbl" id="${id}-label">${esc(t.label(tab))}</span><span class="tv" id="${id}-value">${timeText(t)}</span></div>
+    <div class="tf-track" style="--lo: ${lo / DAY}; --hi: ${hi / DAY}"><span class="tf-fill" aria-hidden="true"></span>
+      ${handle(0, lo, "earliest")}${handle(1, hi, "latest")}<span class="tf-ticks" aria-hidden="true">${hours}</span></div>
+  </div>`;
+}
+function paintTime(t) {  // Show the new range in the slider. Do not make the slider again: a handle can be in a drag.
+  const el = $(`#tab [data-tf="${t.id}"]`);
+  if (!el) return;
+  const [lo, hi] = state.times[t.id], [a, b] = el.querySelectorAll("input");
+  el.classList.toggle("on", timeOn(t));
+  el.querySelector(".tv").textContent = timeText(t);
+  el.querySelector(".tf-track").style.cssText = `--lo: ${lo / DAY}; --hi: ${hi / DAY}`;
+  [a.value, b.value] = [lo, hi];
+  a.setAttribute("aria-valuetext", hhmm(lo));
+  b.setAttribute("aria-valuetext", hhmm(hi));
+  a.style.zIndex = lo > DAY / 2 ? 1 : "";  // Two handles at 24:00: the left handle is on top, thus it can move.
+}
+function setTime(input, value) {  // A handle moved. It cannot go past the other handle.
+  const t = TIME_FILTERS.find(x => x.id === input.dataset.time), range = state.times[t.id], k = +input.dataset.k;
+  let v = Math.min(DAY, Math.max(0, Math.round(value / STEP) * STEP));
+  v = k === 0 ? Math.min(v, range[1]) : Math.max(v, range[0]);
+  const changed = v !== range[k];
+  range[k] = v;
+  paintTime(t);
+  if (changed) applyTimes();
+}
+let timesPending = false;
+function applyTimes() {  // The summary, the grid, the tab names and the list change. The filter bar stays.
+  if (timesPending) return;  // A maximum of one change for each frame during a drag. It uses the latest ranges.
+  timesPending = true;
+  (document.hidden ? f => f() : requestAnimationFrame)(() => {  // A hidden page gets no frames.
+    timesPending = false;
+    // The summary and the grid above the filter bar can change their height. The bar stays at the same
+    // location in the window, thus the handle stays below the pointer. (Chrome also does this by itself.)
+    const bar = $("#tab .filters"), top = bar?.getBoundingClientRect().top;
+    state.pools = {};
+    for (const dir of ["outbound", "return"]) if (state.view[dir]) state.view[dir].limit = PAGE;
+    renderSummary();
+    renderGrid();
+    for (const dir of ["outbound", "return"]) {
+      const tab = results.querySelector(`[data-tab="${dir}"]`);
+      if (tab && !tab.disabled) tab.textContent = tabName(dir);
+    }
+    renderTab(true);
+    const reset = $("#tab [data-times-reset]");
+    if (reset) reset.hidden = !shownTimes(reset.dataset.timesReset).some(timeOn);
+    const moved = bar ? bar.getBoundingClientRect().top - top : 0;
+    if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+  });
+}
+function clearTimes(list) {
+  for (const t of list) state.times[t.id] = [0, DAY];
+  saveTimes();
+}
+results.addEventListener("input", e => { if (e.target.matches("input[data-time]")) setTime(e.target, +e.target.value); });
+results.addEventListener("change", e => { if (e.target.matches("input[data-time]")) saveTimes(); });
+results.addEventListener("keydown", e => {  // The arrow keys move a handle 15 minutes (as usual). Page Up and Page Down move it one hour.
+  if (!e.target.matches?.("input[data-time]") || !Object.hasOwn(HOUR_KEYS, e.key)) return;
+  e.preventDefault();
+  setTime(e.target, +e.target.value + HOUR_KEYS[e.key]);
+  saveTimes();
+});
+results.addEventListener("pointerdown", e => {  // A click on the rail moves the nearest handle to that time.
+  const track = e.target.closest(".tf-track");
+  if (!track || e.target.matches("input") || e.button !== 0) return;
+  const [a, b] = track.querySelectorAll("input"), box = track.getBoundingClientRect();
+  const thumb = parseFloat(getComputedStyle(track).getPropertyValue("--thumb")) || 32;
+  const v = (e.clientX - box.left - thumb / 2) / (box.width - thumb) * DAY;
+  const [lo, hi] = state.times[a.dataset.time];
+  const input = v <= lo ? a : v >= hi ? b : v - lo < hi - v ? a : b;
+  e.preventDefault();
+  input.focus();
+  setTime(input, v);
+  saveTimes();
+});
+results.addEventListener("click", e => {
+  const reset = e.target.closest("[data-times-reset]");
+  if (!reset) return;
+  clearTimes(shownTimes(reset.dataset.timesReset));
+  applyPicks();
+  $("#tab input[data-time]")?.focus();  // The button is now hidden. The focus goes to the first handle.
+});
 
 function infoTip(id, label, html) {
   return `<div class="info"><button type="button" class="info-btn" aria-label="${esc(label)}" aria-describedby="${id}"><span aria-hidden="true">i</span></button>
@@ -1270,10 +1436,11 @@ function view(dir) {
 }
 
 // ------------------------------------------------------------------ results
+const tabName = dir => `${dir === "outbound" ? "Outbound" : "Return"} (${pool(dir).length.toLocaleString()})`;
 function renderResults() {
   const d = state.data;
-  const tabs = [["outbound", `Outbound (${pool("outbound").length.toLocaleString()})`]];
-  if (d.return) tabs.push(["return", `Return (${pool("return").length.toLocaleString()})`], ["hubs", "By hub"]);
+  const tabs = [["outbound", tabName("outbound")]];
+  if (d.return) tabs.push(["return", tabName("return")], ["hubs", "By hub"]);
   if (d.partial) tabs.push(["return", d.stopped ? "Return (search stopped)" : "Return (search in progress)", true]);
   const grid = $("#grid .dg-wrap");  // Keep the scroll position of the grid and the focus in the grid.
   const scroll = grid ? [grid.scrollLeft, grid.scrollTop] : null;
@@ -1332,10 +1499,10 @@ function routeBlock(label, o) {  // One direction: two flights and the stay at t
 }
 function renderSummary() {
   const d = state.data, el = $("#summary"), out = pool("outbound");
-  const active = activePickers();
-  const filters = active.length ? `<p class="filtered">Filtered by ${esc(active.map(f => f.label("").toLowerCase()).join(", "))}.
+  const active = [...activePickers().map(f => f.label("").toLowerCase()), ...(activeTimes().length ? ["flight times"] : [])];
+  const filters = active.length ? `<p class="filtered">Filtered by ${esc(active.join(", "))}.
     <a href="#" id="clear-picks">Clear the filters</a></p>` : "";
-  const hint = active.length ? "Clear the airline and airport filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
+  const hint = active.length ? "Clear the filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
   const what = d.tc ? "Lowest estimated total" : "Lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
@@ -1358,13 +1525,18 @@ function renderSummary() {
   el.classList.toggle("draw", !!state.draw);
   state.draw = false;
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
-  $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); applyPicks(); });
+  $("#clear-picks")?.addEventListener("click", e => { e.preventDefault(); for (const f of PICKERS) state.picks[f.id].clear(); clearTimes(TIME_FILTERS); applyPicks(); });
 }
 
-function renderTab() {
+function renderTab(keepBar = false) {  // keepBar: change only the list below the filter bar (a handle can be in a drag).
   const el = $("#tab");
-  if (state.tab === "hubs") return renderHubs(el);
-  renderOptions(el, state.tab);
+  if (state.tab === "hubs") return renderHubs(el, keepBar);
+  renderOptions(el, state.tab, keepBar);
+}
+function fill(el, bar, html) {  // bar: the filter bar to keep, or null.
+  if (!bar) { el.innerHTML = html; return; }
+  while (bar.nextSibling) bar.nextSibling.remove();
+  bar.insertAdjacentHTML("afterend", html);
 }
 
 function options(values, selected, label) {
@@ -1373,33 +1545,34 @@ function options(values, selected, label) {
 const DISTINCT_TIP = `<p><b>Selected:</b> the list shows only the option with the lowest price for each date, hub and
   number of nights at the hub. Trips with one ticket and trips with two tickets have different rows. Thus the list shows different trips.</p>
   <p><b>Clear:</b> the list shows all flight combinations, for example other flight times on the same day.</p>`;
-function renderOptions(el, dir) {
-  const v = state.view[dir], all = state.data[dir];
+function renderOptions(el, dir, keepBar = false) {
+  const v = state.view[dir], all = state.data[dir], bar = keepBar && el.querySelector(".filters");
   const hubs = [...new Set(all.map(o => o.hc))].sort((a, b) => place(a).localeCompare(place(b)));
   const dates = [...new Set(all.map(o => o.d))].sort();
   const stays = [...new Set(all.map(o => o.s))].sort((a, b) => a - b);
   const list = view(dir);
   const lab = (on, text) => `<label${on ? ' class="on"' : ""}><span class="lbl">${text}</span>`;  // "on": the filter is not "All".
-  el.innerHTML = `
+  fill(el, bar, `${bar ? "" : `
     <div class="filters">
       ${lab(v.hub, "Hub")}<select data-f="hub"><option value="">All hubs</option>${options(hubs.map(h => [h, place(h)]), v.hub)}</select></label>
       ${lab(v.date, "Date")}<select data-f="date"><option value="">All dates</option>${options(dates.map(x => [x, fmtDay(x)]), v.date)}</select></label>
       ${lab(v.stay !== "", "At hub")}<select data-f="stay"><option value="">Any</option>${options(stays.map(s => [s, s === 0 ? "Same day" : `${s} night${s > 1 ? "s" : ""}`]), v.stay)}</select></label>
       ${lab(v.tickets, "Tickets")}<select data-f="tickets"><option value="">Any</option>${options([[2, "2 tickets"], [1, "1 ticket"]], v.tickets)}</select></label>
       ${pickers(dir)}
+      ${timeFilters(dir)}
       ${lab(v.max, "Maximum price")}<input type="number" min="1" data-f="max" value="${esc(v.max)}" placeholder="any"></label>
       ${lab(false, "Sort")}<select data-f="sort">${options([...(state.data.tc ? [["total", "Estimated total"], ["price", "Lowest fare"]] : [["price", "Lowest price"]]),
         ["depart", "Departure"], ["duration", "Shortest time"]], v.sort)}</select></label>
       <div class="check-row"><label class="check"><input type="checkbox" data-f="distinct" aria-describedby="tip-distinct"${v.distinct ? " checked" : ""}> One row per date, hub and stay</label>
         ${infoTip("tip-distinct", "About one row per date, hub and stay", DISTINCT_TIP)}</div>
-    </div>
+    </div>`}
     ${list.length ? `<div class="scroll"><table>
       <thead><tr>${state.data.tc ? `<th class="num">Fare</th><th class="num">Estimated total</th>`
         : `<th class="num">Total</th>`}<th>Trip</th><th>Leg 1</th><th>At hub</th><th>Leg 2</th></tr></thead>
       <tbody>${list.slice(0, v.limit).map(row).join("")}</tbody></table></div>`
       : `<div class="empty">No options match these filters.</div>`}
-    ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`;
-  el.querySelectorAll("[data-f]").forEach(input => input.addEventListener(input.type === "number" ? "input" : "change", () => {
+    ${list.length > v.limit ? `<button type="button" class="more" id="more">Show ${Math.min(PAGE, list.length - v.limit)} more of ${list.length - v.limit}</button>` : ""}`);
+  if (!bar) el.querySelectorAll("[data-f]").forEach(input => input.addEventListener(input.type === "number" ? "input" : "change", () => {
     const f = input.dataset.f;
     v[f] = input.type === "checkbox" ? input.checked : input.value;
     v.limit = PAGE;
@@ -1447,8 +1620,8 @@ function row(o) {
     <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
 }
 
-function renderHubs(el) {
-  const d = state.data;
+function renderHubs(el, keepBar = false) {
+  const d = state.data, bar = keepBar && el.querySelector(".filters");
   const out = cheapestBy(pool("outbound"), o => o.hc), ret = cheapestBy(pool("return"), o => o.hc);
   const total = h => out.has(h) && ret.has(h) ? lowestTotal(pool("outbound").filter(o => o.hc === h), pool("return").filter(o => o.hc === h)) : null;
   const order = x => x.t !== null ? x.t : 1e9 + (x.o || x.r).v;
@@ -1458,11 +1631,11 @@ function renderHubs(el) {
     title="${esc(airlineTitle(leg))}">${esc(leg.airline_link?.airline || leg.segs[0][5])}</a>`).join(" + ");
   const cell = o => o ? `<div class="hubcell"><span class="amt">${money(o.v)}</span><span class="sub">${fmtDay(o.d)}</span><span class="sub">${sites(o)}</span></div>`
     : `<span class="sub">—</span>`;
-  el.innerHTML = `<div class="filters">${pickers("both")}</div>
+  fill(el, bar, `${bar ? "" : `<div class="filters">${pickers("both")}${timeFilters("both")}</div>`}
     <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th class="num">Both</th></tr></thead>
     <tbody>${hubs.map(x => `<tr class="clickable" data-hub="${esc(x.h)}"><td>${esc(place(x.h))} <span class="sub">${esc(d.groups[x.h] || x.h)}</span></td>
-      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`;
+      <td>${cell(x.o)}</td><td>${cell(x.r)}</td><td class="price">${x.t !== null ? money(x.t) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`);
   el.querySelectorAll("[data-hub]").forEach(tr => tr.addEventListener("click", e => {
     if (e.target.closest("a")) return;  // A link to an airline opens in a new tab. The filters do not change.
     for (const dir of ["outbound", "return"]) Object.assign(state.view[dir], { hub: tr.dataset.hub, date: "", limit: PAGE });
@@ -1484,9 +1657,10 @@ function gridContext() {  // The settings that change the prices in the grid.
   chips.push(`Days at the hub: <b>${lo === hi ? lo : `${lo}–${hi}`}</b>`);
   const times = [["Out: leave after", t.out_leave_after], ["Out: land by", t.out_land_by]];
   if (state.data.return) times.push(["Back: leave after", t.back_leave_after], ["Back: land by", t.back_land_by]);
-  const used = times.filter(([, v]) => v);
-  if (!used.length) chips.push("Flight times: <b>all</b>");
+  const used = times.filter(([, v]) => v), ranges = activeTimes();  // used: limits of the search (not from the page).
+  if (!used.length && !ranges.length) chips.push("Flight times: <b>all</b>");
   for (const [label, v] of used) chips.push(`${label} <b>${esc(v)}</b>`);
+  for (const t of ranges) chips.push(`${esc(t.label("both"))} <b>${timeText(t)}</b> <a href="#" data-clear-time="${t.id}">Clear</a>`);
   if (q.arrive_by) chips.push(`Land at destination by <b>${fmtDay(q.arrive_by)}</b>`);
   if (q.back_by && state.data.return) chips.push(`Back home by <b>${fmtDay(q.back_by)}</b>`);
   if (q.max_price) chips.push(`Maximum <b>${money(q.max_price)}</b> for each direction`);
@@ -1588,6 +1762,11 @@ function bindGrid(el, grid) {
   el.querySelectorAll("[data-clear-pick]").forEach(a => a.addEventListener("click", e => {
     e.preventDefault();
     state.picks[a.dataset.clearPick].clear();
+    applyPicks();
+  }));
+  el.querySelectorAll("[data-clear-time]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    clearTimes(TIME_FILTERS.filter(t => t.id === a.dataset.clearTime));
     applyPicks();
   }));
   el.querySelectorAll(".dg-day").forEach(b => b.addEventListener("click", () => {
@@ -1781,6 +1960,7 @@ results.addEventListener("change", e => {
   let saved = {};
   try { saved = JSON.parse(load(STORE) || "{}"); } catch (e) { saved = {}; }
   if (saved.zone === undefined && saved.schengen_only === false) saved.zone = "any";  // A saved form of version 1.2.
+  state.times = loadTimes(saved);
   if (zoneError) $("#form-error").textContent = zoneError;
   formDefaults = { has_return: true, ...defaults };
   fillForm({ ...formDefaults, ...saved });

@@ -8,6 +8,19 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Time filters in the GUI.** The filter bar of the results has a slider with two handles for
+  the time of the first takeoff and of the last landing: **Leave home** and **Land at destination**
+  on the **Outbound** tab, **Leave destination** and **Land at home** on the **Return** tab, and the
+  four sliders on the **By hub** tab. The scale is 00:00 to 24:00, in steps of 15 minutes. When you
+  move a handle, the page filters the options immediately, and it sends no request: the trip at the
+  top, the tables, the **By hub** rows and the date grid change.
+  - The selected times show above the slider, for example 06:00–14:30. A slider that is not **All**
+    has a yellow mark, and the line above the date grid shows it.
+  - **All times**, **Clear** above the date grid and **Clear the filters** show all times again.
+  - Keyboard: the arrow keys move a handle 15 minutes, **Page Up** and **Page Down** one hour.
+    Each handle has a label for screen readers, and it tells its time. A click on the rail moves the
+    nearest handle.
+  - The GUI keeps the times for the next search.
 - **A Mac app.** `scripts/build_mac_app.py` makes `Bermuda.app`, which you open with a
   double-click. The app shows the GUI in its own window. It contains Python, thus it does not need
   uv or the clone. Links to the airlines and to Google Flights open in your default browser. To
@@ -41,6 +54,16 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The search form of the GUI no longer has the four **Flight times** fields. The search gets the
+  flights at all times, and the time filters of the results select the times. Thus you can change
+  the times without a new search.
+  - If your saved form has flight times, the time filters get them one time. A "land by" time
+    also hides the landings at 00:00–05:59, as before.
+  - A first flight out of the times caused no query for the second flight. Thus a search with
+    times in the form could send some fewer requests. Now the GUI search sends the requests of a
+    search without times (the maximum of the estimate before).
+  - The command line and the MCP server keep their time options. `/api/search` still accepts the
+    four times.
 - In the GUI, the **CSV** and **JSON** links have the `download` attribute. In a browser, nothing
   changes. In the app, they open a save dialog.
 - **A new look for the GUI**, from the signs at airports: ink on signal yellow in the light theme,
