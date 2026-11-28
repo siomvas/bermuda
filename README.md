@@ -345,11 +345,18 @@ script closes it first. The manual steps:
 
 ### The results
 
-- The results have three views. Select a view in the toolbar:
+- The results have four views. Select a view in the toolbar:
   - **Trip:** the trip at the top, **Other dates**, **Leave home on** and the lists of all options.
   - **Calendar:** the date grid, with the selected round trip at the right. See [The date grid](#the-date-grid).
   - **Hubs:** the option with the lowest price through each hub. Click a row to see its flights in
     the lists of the **Trip** view.
+  - **Direct:** the nonstop flights from home to the destination and back, compared with the trips
+    through a hub: the lowest round trip of each type, the lowest price for each date and direction
+    (with the difference), and a list of the direct flights. The filter bar applies to them too.
+    The option **Compare with direct flights** (in **More options**, on by default) adds one request
+    for each date and direction; the estimate shows these requests, for example "(17 for the direct
+    flights)". If a search has no direct flights, the **Direct** button is off, and its tip tells why.
+    The CSV and JSON downloads include the direct flights (in the CSV file, the hub is empty).
 - **The trip at the top** shows the lowest round trip as a timeline: the date of each flight, the
   times on the line, the airport codes below the times, the flight numbers, the stay at the hub and
   the price of each direction.

@@ -8,6 +8,14 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- GUI: a fourth view, **Direct**. It shows the nonstop flights from home to the destination and back,
+  and compares them with the trips through a hub: the lowest round trip of each type, the lowest price
+  for each date and direction with the difference, and a list of the direct flights with the airline
+  links. The filter bar applies to the direct flights too. The option "Compare with direct flights"
+  (on by default in the GUI) adds one nonstop query for each date and direction, after the other
+  queries; the estimate shows these requests. A rate limit in this phase gives a warning, and the
+  trips through a hub stay. The CSV and JSON downloads include the direct flights. The CLI and the
+  MCP server do not search direct flights (`SearchParams.direct` is off by default).
 - `install-mac.sh`: one command makes Bermuda.app, puts it in the Applications folder and opens it.
   It asks before it installs uv. An app that is made on the Mac opens with a double-click (macOS
   does not block it as a download), and it is for the processor of that Mac. Run it again to update

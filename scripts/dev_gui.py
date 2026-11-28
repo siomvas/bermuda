@@ -11,10 +11,12 @@ folders when it stops. The cost file has example values, for the ranking by esti
 The flights are not real. They go from the London airports to Thessaloniki through some hubs, from
 1 December to 31 January. The prices are from about £20 to £220 for each leg. Two flights land after
 midnight (STN to BGY and VIE to STN), thus the page shows the mark for a landing on the next day.
+Some nonstop flights go from London to SKG and back, for the Direct view. They usually cost more than
+the trips through a hub, but on some dates a direct flight is the lowest price.
 
 The destination airport (the To field) selects the state of the search:
 
-- SKG: the results (one-ticket and two-ticket options, and different home airports).
+- SKG: the results (one-ticket and two-ticket options, different home airports and direct flights).
 - CFU: no return flights, thus no round trip.
 - RHO: Google refuses the requests of the return search (the rate limit).
 - HER: an error in the return search.
@@ -96,6 +98,15 @@ ONE_TICKET = [
     (("SKG", "FCO", "AZ", 715, "06:15", 110, -1), ("FCO", "LHR", "AZ", 204, "09:55", 160, -1), 66),
     (("SKG", "VIE", "OS", 810, "06:00", 110, -1), ("VIE", "LHR", "OS", 451, "09:15", 140, -1), 176),
 ]  # fmt: skip
+# Nonstop flights London <-> SKG, for the Direct view. Only SKG has them. Greece is 2 hours later than London in winter.
+DIRECT = [
+    ("LGW", "SKG", "U2", 8233, "06:40", 215, 2, 74), ("STN", "SKG", "FR", 2652, "15:25", 220, 2, 58),
+    ("LHR", "SKG", "A3", 607, "11:50", 210, 2, 139), ("LTN", "SKG", "W6", 5421, "09:10", 220, 2, 66),
+    ("LGW", "SKG", "BA", 2554, "17:35", 215, 2, 118),
+    ("SKG", "LGW", "U2", 8234, "10:45", 230, -2, 71), ("SKG", "STN", "FR", 2653, "19:50", 235, -2, 55),
+    ("SKG", "LHR", "A3", 606, "07:45", 230, -2, 132), ("SKG", "LTN", "W6", 5422, "13:00", 235, -2, 63),
+    ("SKG", "LGW", "BA", 2555, "21:20", 230, -2, 112),
+]  # fmt: skip
 DESTINATIONS = ["SKG", "CFU", "RHO", "HER", "JTR"]
 FAIL_AFTER = 12  # RHO and HER: the number of return requests before the error.
 FIRST, LAST = date(2026, 12, 1), date(2027, 1, 31)
@@ -143,6 +154,8 @@ def flights() -> list[Itinerary]:
                 add((segment(route, day, dest),), price((*route, dest), route[7], day))
         for first, second, base in ONE_TICKET:
             add((segment(first, day, "SKG"), segment(second, day, "SKG")), price((first, second), base, day))
+        for route in DIRECT:
+            add((segment(route, day, "SKG"),), price(route, route[7], day))
         day += timedelta(days=1)
     return out
 
