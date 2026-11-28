@@ -8,6 +8,11 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- GUI: **Share** button on the trip (Trip view and Calendar view). "Copy as text" puts the trip on the clipboard for
+  a message or an email: each flight with its date, local times, airports, flight number, airline and price, the stay
+  at the hub, the self-transfer note, the total for the adults, and the booking links. "Download a calendar file
+  (.ics)" gives one event for each flight and one event for each stay with nights, with the time zone of each airport.
+  New modules `share` and `timezones`, and the endpoints `/api/job/<id>/trip.txt` and `trip.ics`.
 - `install-mac.sh`: one command makes Bermuda.app, puts it in the Applications folder and opens it.
   It asks before it installs uv. An app that is made on the Mac opens with a double-click (macOS
   does not block it as a download), and it is for the processor of that Mac. Run it again to update
