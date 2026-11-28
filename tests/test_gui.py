@@ -337,3 +337,23 @@ def test_result_gives_the_local_times_that_the_page_shows(server):
 
     page = request(server, "GET", "/")[2].decode()
     assert "All times are local times at the airports." in page and 'class="nd"' in page
+
+
+def test_share_a_trip_as_text_and_calendar_file(server):
+    status, _, body = request(server, "POST", "/api/search", FORM)
+    job = json.loads(body)["job"]
+    for _ in range(100):
+        data = json.loads(request(server, "GET", f"/api/job/{job}")[2])
+        if data["state"] != "running":
+            break
+        time.sleep(0.05)
+    res = data["result"]
+    assert res["outbound"] and res["return"]
+    status, ctype, text = request(server, "GET", f"/api/job/{job}/trip.txt?out=0&back=0")
+    assert status == 200 and ctype == "text/plain; charset=utf-8"
+    assert text.decode().startswith("Round trip:") and "Book the tickets:" in text.decode()
+    status, ctype, ics = request(server, "GET", f"/api/job/{job}/trip.ics?out=0")
+    assert status == 200 and ctype == "text/calendar; charset=utf-8" and ics.startswith(b"BEGIN:VCALENDAR\r\n")
+    assert request(server, "GET", f"/api/job/{job}/trip.txt?out=x")[0] == 400
+    assert request(server, "GET", f"/api/job/{job}/trip.txt?out=0&back=99999")[0] == 400
+    assert request(server, "GET", "/api/job/abc123/trip.ics?out=0")[0] == 404

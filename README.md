@@ -424,6 +424,29 @@ script closes it first. The manual steps:
   date. You can filter and sort the outbound options. At the end of the search, the page shows the
   round trips, and it keeps your outbound filters. If the search stops, the outbound options stay.
 
+### Share a trip
+
+One person often searches, and a different person books or travels. The **Share** button at the right of the price
+of the trip (in the Trip view and in the Calendar view) has two actions. Both use the trip that the page shows, after
+your filters and your selected dates. They also work for a one-way search.
+
+- **Copy as text**: the trip goes on the clipboard, for WhatsApp, Messages or an email. For each direction: each flight
+  with its date, the local times, the airports, the flight number, the airline and the price; the stay at the hub
+  ("1 night in Milan, 13h40 between the flights"); and for two tickets, the self-transfer note. Then the total for
+  the adults and the links to book each ticket (the airline website, else Google Flights).
+- **Download a calendar file (.ics)**: one event for each flight ("FR 2289 STN → BGY", at the departure airport,
+  with the booking link and the ticket note), and one event for each stay with nights at the hub. The stay does not
+  block your calendar.
+
+Time zones: Google Flights gives local times without a time zone. Bermuda finds the IANA time zone of each airport
+from a small table (module `timezones`): the zone of the country for the countries with one zone, and a zone for each
+airport where this is not sufficient (the Canary Islands, the Azores and Madeira, and the large airports of the USA,
+Canada, Russia, Australia, Brazil, Mexico and Indonesia). Each event has the local time with its zone
+(`TZID=Europe/London`), and the file has the rules of each zone (VTIMEZONE, made from Python's `zoneinfo`). Thus your
+calendar shows each flight at the correct time in all time zones. If Bermuda does not know the zone of an airport,
+that event uses the times of the ticket in all time zones ("floating" time), and its description says so. On
+Windows, Python has no time-zone data: install `tzdata` (`pip install tzdata`), else all events use floating times.
+
 ### The date grid
 
 - Each row is a date to leave home. Each column is a date to leave the destination.

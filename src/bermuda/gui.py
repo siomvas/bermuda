@@ -4,6 +4,8 @@ The GUI uses only the standard library (http.server and threads). Each search ru
 background thread. The page asks ``/api/job/<id>`` for the progress at intervals, and it
 receives the results as compact JSON.
 
+``/api/job/<id>/trip.txt`` and ``trip.ics`` share one trip: as text, and as a calendar file (see the module share).
+
 If a search in a different program (the CLI or the MCP server) has the search lock, the GUI does not
 start a search that must send requests to Google. ``/api/search`` then replies with HTTP 409 and the
 owner of the lock. See the module searchlock.
@@ -63,6 +65,7 @@ from .service import (
     run_search,
     same_airports,
 )
+from .share import Trip, file_name, trip_ics, trip_text
 from .zones import DEFAULT_ZONE, Zone, ZoneData, ZoneError, builtin, caution, load
 
 if TYPE_CHECKING:
@@ -502,6 +505,36 @@ def serialize(outcome: SearchOutcome) -> dict[str, Any]:
     }
 
 
+def _position(query: dict[str, list[str]], name: str, size: int) -> int:
+    """Return the position of an option in a list of the result, from the query of a share link."""
+    value = (query.get(name) or [""])[0]
+    if not re.fullmatch(r"\d{1,6}", value):
+        raise InvalidSearch(f"{name}: not a position in the list ({value!r})")
+    if int(value) >= size:
+        raise InvalidSearch(f"{name}: the list has no option {value}")
+    return int(value)
+
+
+def trip_of(job: Job, query: dict[str, list[str]]) -> Trip:
+    """Return the trip that the page shares. ``out`` and ``back`` are the positions of the two options in the lists
+    of the result, thus the server uses the options that the page shows, after the filters of the page.
+
+    If the return search stopped, the page has only the outbound options of /api/job/<id>/partial. Then ``back`` is
+    not in the query. Raise LookupError if the job has no options.
+    """
+    if job.outcome is not None:
+        outbound, inbound = job.outcome.outbound, job.outcome.inbound
+    elif job.reporter.early is not None:
+        outbound, inbound = job.reporter.early, None
+    else:
+        raise LookupError("There are no results at this time")
+    out = outbound[_position(query, "out", len(outbound))]
+    back = inbound[_position(query, "back", len(inbound))] if "back" in query and inbound is not None else None
+    if "back" in query and back is None:
+        raise InvalidSearch("back: this search has no return options")
+    return Trip(out, back, job.params.currency.upper(), job.params.adults, back is None and job.params.ret is not None)
+
+
 def airport_list(spec: str, name: str) -> dict[str, Any]:
     """Return the airports for the From field or the To field, with their countries and a warning.
 
@@ -761,6 +794,19 @@ class Handler(BaseHTTPRequestHandler):
                 o.query_summary(), o.outbound, o.inbound or [], o.params.currency, same_airports(o.params), o.costs
             )
             return self._send(HTTPStatus.OK, json.dumps(doc, indent=2).encode(), "application/json", disposition)
+        if m := re.fullmatch(r"/api/job/([0-9a-f]+)/trip\.(txt|ics)", path):  # Share one trip: see the module share.
+            if (job := self._job_or_404(m.group(1))) is None:
+                return None
+            try:
+                trip = trip_of(job, parse_qs(urlparse(self.path).query))
+            except LookupError as exc:
+                return self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            except InvalidSearch as exc:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            if m.group(2) == "txt":
+                return self._send(HTTPStatus.OK, trip_text(trip).encode(), "text/plain; charset=utf-8")
+            disposition = {"Content-Disposition": f'attachment; filename="{file_name(trip, "ics")}"'}
+            return self._send(HTTPStatus.OK, trip_ics(trip).encode(), "text/calendar; charset=utf-8", disposition)
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self) -> None:

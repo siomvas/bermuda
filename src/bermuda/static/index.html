@@ -555,6 +555,25 @@ td.est b { color: var(--ink); }
 .wt-row button { min-height: 30px; padding: 4px 12px; font-size: 13px; }
 @media (max-width: 860px) { .recent { left: 16px; } }
 @media (max-width: 600px) { .rc { grid-template-columns: minmax(0, 1fr) auto; } .rc-fig { grid-column: 1 / -1; grid-row: 2; } }
+/* Share a trip: a button at the right of the total, with a menu of two actions. The menu is a dropdown panel (.dd),
+   thus it opens, closes and takes the keys as the filter dropdowns do. The status text is at the left of the button. */
+.total .share { flex-direction: row; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: var(--ink); }
+.share .dd-btn { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 34px; padding: 0 30px 0 13px;
+  border-radius: 999px; font-weight: 500; }
+.share .dd-btn svg { width: 16px; height: 16px; flex: none; color: var(--link); }
+.share .dd-panel { width: min(330px, calc(100vw - 32px)); padding: 6px; }
+.share-item { display: grid; gap: 2px; width: 100%; min-height: 0; padding: 9px 10px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink); text-align: left; text-decoration: none; font: 400 12.5px/1.35 var(--face-text); }
+.share-item b { font-size: 14px; font-weight: 600; }
+.share-item span { color: var(--muted); }
+.share-item:hover, .share-item:focus-visible { background: var(--desk); }
+.share-item:focus-visible { outline-offset: 0; }
+.share-status { order: -1; font-size: 13px; color: var(--muted); }
+.share-status:empty { display: none; }
+.share-manual { padding: 8px 10px 4px; font-size: 13px; }
+.share-manual[hidden] { display: none; }
+.share-manual textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px;
+  background: var(--paper); color: var(--ink); font: 12.5px/1.4 var(--face-text); resize: vertical; }
 </style>
 </head>
 <body>
@@ -1814,8 +1833,10 @@ function renderSummary() {
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
   const local = `<p class="local">${LOCAL_TIMES}</p>`;
+  let share = null;  // The trip that the Share button gives.
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
+    share = o && { out: o };
     const label = sel ? `Selected date. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>`
       : d.partial ? `${what} for the outbound trip. The return search ${d.stopped ? "stopped" : "continues"}.` : `${what}, one way`;
     el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o) + local
@@ -1824,12 +1845,14 @@ function renderSummary() {
     const ret = pool("return");
     const grid = dateGrid(), sel = selected(grid);
     const pair = sel || grid.best;
+    share = pair && { out: pair.out, ret: pair.ret };
     const label = sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
       ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + local + airportNotes(pair)
       : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}${out[0] || ret[0] ? local : ""}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
+  renderShare(el, share);
   el.classList.toggle("draw", !!state.draw);
   state.draw = false;
   $("#reset-pair")?.addEventListener("click", e => { e.preventDefault(); setDates("", ""); });
@@ -2171,6 +2194,93 @@ function costFoot(d) {  // The cost values of this search, and the disclaimer.
     ${money(c.airport_change_cost)} each change of airport; ${money(c.hour_value)} each hour of travel time.
     ${c.found ? `File: ${esc(c.file)}.` : `There is no cost file (${esc(c.file)}), thus all extra costs are 0.`}
     ${d.query.cabin_bag && n ? "With a cabin suitcase in the price, Google can show a fare type that also includes a checked bag. Bermuda cannot see this. If your fare includes a checked bag, set the fee of that airline to 0." : ""}</p>`;
+}
+
+// ------------------------------------------------------------------ share a trip
+// One person often searches, and a different person books or travels. The Share button of the trip gives the trip
+// as text (for a message or an email) and as a calendar file (.ics) with one event for each flight. The server makes
+// the two from the options of the search (/api/job/<id>/trip.txt and trip.ics, see the module share). The page sends
+// the positions of the two options in the lists, thus the server uses the trip that the page shows, after the
+// filters of the page. The calendar file is a link to the local server with "download": the Mac app saves only such
+// downloads (not blob or data URLs). The page reads the text when the menu opens. Thus "Copy as text" can write it
+// to the clipboard at once, during the click: Safari and the Mac app accept a write to the clipboard only then.
+const SHARE_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 10V1.75M5 4.5 8 1.5l3 3M4.5 7H3.5v7.25h9V7h-1"
+  fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const shareTexts = new Map();  // The URL of a text -> the text, or the promise of the text.
+function tripText(url) {
+  const have = shareTexts.get(url);
+  if (have !== undefined) return Promise.resolve(have);
+  const p = fetch(url).then(async res => {
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    return res.text();
+  });
+  shareTexts.set(url, p);
+  p.then(text => shareTexts.set(url, text), () => shareTexts.delete(url));
+  return p;
+}
+function copyByCommand(text) {  // The old way, for a browser that has no clipboard API.
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.className = "sr";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  area.remove();
+  return ok;
+}
+async function copyTrip(url) {  // true: the text is on the clipboard. A string: the user must copy this text. Else an Error.
+  const ready = shareTexts.get(url), clip = navigator.clipboard;
+  try {
+    if (typeof ready === "string") await clip.writeText(ready);  // Immediately, during the click.
+    else if (window.ClipboardItem && clip.write) {  // The text is not ready: give the clipboard a promise of the text.
+      await clip.write([new ClipboardItem({ "text/plain": tripText(url).then(t => new Blob([t], { type: "text/plain" })) })]);
+    } else await clip.writeText(await tripText(url));
+    return true;
+  } catch (e) {
+    let text;
+    try { text = await tripText(url); } catch (err) { return err; }
+    return copyByCommand(text) || text;
+  }
+}
+function renderShare(el, trip) {  // The Share button at the right of the total. trip: { out, ret }, or null.
+  const d = state.data, head = el.querySelector(".total");
+  if (!trip || !head || !state.job || (d.partial && !d.stopped)) return;  // During the search, the trip can change.
+  const out = d.outbound.indexOf(trip.out), back = trip.ret ? d.return.indexOf(trip.ret) : null;
+  if (out < 0 || back === -1) return;
+  const query = `out=${out}${back === null ? "" : `&back=${back}`}`, base = `/api/job/${encodeURIComponent(state.job)}/trip`;
+  const file = `bermuda-trip-${fromAirport(trip.out)}-${toAirport(trip.out)}-${trip.out.d}.ics`;
+  head.insertAdjacentHTML("beforeend", `<div class="dd share">
+      <button type="button" class="dd-btn" aria-expanded="false" aria-controls="share-panel">${SHARE_ICON}Share<span class="sr"> this trip</span></button>
+      <div class="dd-panel" id="share-panel" role="group" aria-label="Share this trip" hidden>
+        <button type="button" class="share-item" data-share="copy"><b>Copy as text</b>
+          <span>For a message or an email: the flights, the times, the prices and the links</span></button>
+        <a class="share-item" href="${base}.ics?${query}" download="${esc(file)}" data-share="ics"><b>Download a calendar file (.ics)</b>
+          <span>One event for each flight, at the local time of each airport</span></a>
+        <div class="share-manual" hidden><label for="share-manual">Bermuda cannot use the clipboard. Select the text and copy it.</label>
+          <textarea id="share-manual" readonly rows="8"></textarea></div>
+      </div>
+      <span class="share-status" role="status"></span>
+    </div>`);
+  const box = head.querySelector(".share"), btn = box.querySelector(".dd-btn"), status = box.querySelector(".share-status");
+  const url = `${base}.txt?${query}`;
+  const done = text => { status.textContent = text; toggleDd(box, false); btn.focus(); };
+  btn.addEventListener("click", () => { status.textContent = ""; tripText(url).catch(() => {}); });  // Read the text now.
+  box.querySelector('[data-share="copy"]').addEventListener("click", async () => {
+    const result = await copyTrip(url);
+    if (result === true) return done("Copied. Paste the text into a message or an email.");
+    if (result instanceof Error) return done(result.message);
+    const manual = box.querySelector(".share-manual"), area = manual.querySelector("textarea");
+    manual.hidden = false;
+    area.value = result;
+    area.focus();
+    area.select();
+    fit(box.querySelector(".dd-panel"));
+  });
+  box.querySelector('[data-share="ics"]').addEventListener("click", () => {
+    setTimeout(() => done("Open the calendar file to add the flights to your calendar."), 0);  // After the download starts.
+  });
 }
 
 // ------------------------------------------------------------------ popups: info tips and dropdown checklists
