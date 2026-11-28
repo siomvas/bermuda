@@ -258,10 +258,13 @@ with a double-click. You do not use a terminal to start it.
   - **Allow hubs in the destination's country** adds hubs such as Athens for SKG.
     Bermuda never uses the destination airport as a hub.
   - **Never use these hubs** applies in all zones.
-- **More options** contains these settings: the "land by" dates, the flight times, the connection
-  times, the maximum price, **Cabin suitcase in the price**, the currency and the number of adults.
+- **More options** contains these settings: the "land by" dates, the connection times, the maximum
+  price, **Cabin suitcase in the price**, the currency and the number of adults.
   If the minimum connection is empty, Bermuda uses the value of the zone.
   The command line has the same settings.
+- The form has no flight times. The search gets the flights at all times of the day, and you
+  select the times in the results with the [time filters](#the-results). The command line and the
+  MCP server have time limits for the search.
 - **Estimated total cost** contains the switch **Rank by estimated total cost** (off by default)
   and the editor for your cost values. **Save the costs** writes the values to the cost file.
   **Add the airlines in the results** adds a row for each airline of the last search.
@@ -314,6 +317,20 @@ with a double-click. You do not use a terminal to start it.
     return trip. It operates only when you search more than one destination airport.
   - **Airlines** shows all airlines in the results. Clear an airline (for example, Ryanair) to
     hide all options with a flight on that airline.
+- **Time filters:** sliders with two handles select the time of the first takeoff and of the last
+  landing. The **Outbound** tab has **Leave home** and **Land at destination**. The **Return** tab has
+  **Leave destination** and **Land at home**. The **By hub** tab has the four sliders.
+  - The scale is from 00:00 to 24:00, in steps of 15 minutes, in the local time of each airport.
+    Above each slider, the GUI shows the selected times, for example **06:00–14:30**.
+  - When you move a handle, the page changes immediately: the trip at the top, the tables, the
+    **By hub** rows and the date grid. The GUI sends no request to Google for this.
+  - Keyboard: the arrow keys move a handle 15 minutes. **Page Up** and **Page Down** move it one
+    hour. **Home** and **End** move it to the ends. A click on the rail moves the nearest handle.
+  - The scale is the time on the clock. Thus a landing at 00:40 (the next day) is at the left end.
+    To hide the landings in the night, move the left handle of the landing, for example to 06:00.
+  - To show all times again, use **All times** next to the sliders, **Clear** in the line above the
+    date grid, or **Clear the filters** at the top.
+  - The GUI keeps the times for your next search.
 - A filter that is not **All** has a yellow mark on its label. Thus no filter hides options without a sign.
 - If the round trip at the top uses different airports, a **Different airports** line gives them.
 - The **ⓘ** buttons give an explanation of one-ticket connections, of the return airports and of
@@ -346,12 +363,12 @@ with a double-click. You do not use a terminal to start it.
   cells. A stronger color is a lower price. The legend above the grid gives the price range of
   each color. A ring shows the lowest price.
 - The line above the grid shows the settings that change the prices: the days at the hub, the
-  flight times, the land-by dates, the maximum price and the filters.
+  time filters, the land-by dates, the maximum price and the other filters.
 - Click a cell to show only the options for those two dates in the **Outbound** and **Return** tables.
   The trip at the top changes to the trip of that cell. To remove the filter, click the cell
   again, or click **Clear the dates**.
 - Click a date in the header to filter only one direction.
-- The grid uses the same options as the tables. The **Leave from** and **Airlines** filters change the grid too.
+- The grid uses the same options as the tables. The **Leave from**, **Airlines** and time filters change the grid too.
 - For a large grid (for example, 14 × 14 dates), the grid scrolls, and the dates stay in view.
   **Hide the grid** closes it. The GUI keeps this setting.
 

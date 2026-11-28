@@ -385,6 +385,8 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         one_ticket=bool(d.get("one_ticket", True)),
         arrive_by=_date(d.get("arrive_by"), "Land at destination by"),
         back_by=_date(d.get("back_by"), "Back home by"),
+        # The page does not send the four times: it filters the flight times of the results itself. Thus the
+        # search keeps all flights. Other clients of /api/search can still send the times.
         out_leave_after=_time(d.get("out_leave_after"), "Outbound: leave after"),
         out_land_by=_time(d.get("out_land_by"), "Outbound: land by"),
         back_leave_after=_time(d.get("back_leave_after"), "Return: leave after"),
@@ -520,10 +522,6 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "one_ticket": True,
         "arrive_by": "",
         "back_by": "",
-        "out_leave_after": "",
-        "out_land_by": "",
-        "back_leave_after": "",
-        "back_land_by": "",
         "max_price": "",
         "cabin_bag": False,
         "total_cost": False,

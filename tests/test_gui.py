@@ -18,6 +18,7 @@ from bermuda.zones import known_hubs
 from helpers import leg
 from test_search import FakeBackend
 
+TIME_KEYS = ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by")
 FORM = {
     "origin": "LON", "dest": "SKG",
     "depart_from": "2026-12-18", "depart_to": "2026-12-20",
@@ -33,8 +34,8 @@ def test_default_form_targets_next_christmas():
     assert (form["depart_from"], form["depart_to"]) == ("2026-12-15", "2026-12-22")
     assert (form["return_from"], form["return_to"]) == ("2027-01-07", "2027-01-15")
     assert default_form(date(2026, 12, 20))["depart_from"] == "2027-12-15"
-    for key in ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by"):
-        assert form[key] == ""  # Empty = all times.
+    # The form has no flight times: the time filters of the results replace them.
+    assert not set(TIME_KEYS) & form.keys()
 
 
 def test_params_from_json():
@@ -102,8 +103,13 @@ def request(srv, method, path, body=None, headers=None):
 def test_page_and_defaults(server):
     status, ctype, body = request(server, "GET", "/")
     assert status == 200 and ctype.startswith("text/html") and b"Bermuda" in body
-    for name in ("out_leave_after", "out_land_by", "back_leave_after", "back_land_by"):
-        assert f'type="time" name="{name}"'.encode() in body
+    assert b'type="time"' not in body  # The search form has no time fields.
+    for name in TIME_KEYS:
+        assert f'name="{name}"'.encode() not in body
+    # The time filters of the results: two range inputs for each of the four times.
+    assert b"const TIME_FILTERS" in body and b'<input type="range"' in body
+    for name in ("out-leave", "out-land", "back-leave", "back-land"):
+        assert f'id: "{name}"'.encode() in body
     status, _, body = request(server, "GET", "/api/defaults")
     data = json.loads(body)
     assert status == 200 and data["form"]["dest"] == "SKG" and any(h["code"] == "MUC" for h in data["hubs"])
@@ -237,7 +243,23 @@ def test_result_has_what_the_page_filters_read(server):
     assert 'role="tooltip" id="tip-one-ticket"' in page and "const PICKERS" in page
 
 
+def test_page_search_keeps_all_flight_times(server):
+    """The page filters the flight times of the results itself. Thus its search has no time limits."""
+    page_form = {**default_form(), **FORM}  # The form of the page sends these keys only.
+    assert not set(TIME_KEYS) & page_form.keys()
+    params = params_from_json(page_form)
+    assert all(getattr(params, key) is None for key in TIME_KEYS)
+    result = _result(server, page_form)
+    assert result["query"]["times"] == dict.fromkeys(TIME_KEYS)
+    # The page reads the first takeoff ("segs"[0][2]) and the last landing ("a") of each option.
+    outbound = result["outbound"][0]
+    first_leg = result["legs"][outbound["l"][0]]
+    assert first_leg["segs"][0][2] == "2026-12-19T19:40" and outbound["a"] == "2026-12-20T21:25"
+    assert [o["p"] for o in result["return"]] == [104]
+
+
 def test_search_with_time_limits(server):
+    """Other clients of /api/search can still send the flight times. The page does not send them."""
     result = _result(server, {**FORM, "out_leave_after": "20:00", "back_land_by": "19:00"})
     assert result["outbound"] == []  # The only outbound flight leaves STN at 19:40.
     assert [o["p"] for o in result["return"]] == [104]  # Lands at STN at 19:00.
