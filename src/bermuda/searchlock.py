@@ -221,24 +221,34 @@ class SearchLock:
         self.release()
 
 
+_OWNER_ATTEMPTS = 3  # For a file without an owner: examine the lock 3 times, with 0.05 s between them.
+
+
 def current_owner(path: Path | None = None) -> Owner | None:
     """Return the owner of the lock, or None if no search has it. This function does not keep the lock.
 
     The file of a process that stopped can still contain its owner. This function ignores that text,
     because the operating system released the lock of that process.
+
+    A file without an owner can have a lock for a very short time: the owner took the lock and did not
+    write the file yet, or the owner removed its text and did not release the lock yet. Thus, for a file
+    without an owner, this function waits a short time and then examines the lock again.
     """
     try:
         fd = _open(path or default_lock_path(), create=False)
     except FileNotFoundError:
         return None
     try:
-        if _try_lock(fd):
-            _unlock(fd)
-            return None
-        owner = _read_owner(fd)
-        if owner.pid is None:  # The owner possibly took the lock a very short time ago. Read the file again.
-            time.sleep(0.05)
+        owner = None
+        for attempt in range(_OWNER_ATTEMPTS):
+            if attempt:
+                time.sleep(0.05)
+            if _try_lock(fd):
+                _unlock(fd)
+                return None
             owner = _read_owner(fd)
+            if owner.pid is not None:
+                break
         return owner
     finally:
         os.close(fd)

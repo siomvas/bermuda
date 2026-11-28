@@ -16,12 +16,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_cli import FLIGHTS
 from test_gui import FORM, request
 
-from bermuda import cli, gui, service
+from bermuda import cli, gui, searchlock, service
 from bermuda.estimate import estimate_search
 from bermuda.google import Cancelled
 from bermuda.gui import App, make_server
@@ -166,6 +167,36 @@ def test_owner_text_that_is_not_complete():
     assert Owner.from_json("") == Owner("an unknown program", None, None)
     assert Owner.from_json('{"program": "bermuda", "pid": "x", "started": true}') == Owner("bermuda", None, None)
     assert "an unknown program" in str(SearchBusy(Owner.from_json("{")))
+
+
+def wait_in_searchlock(monkeypatch, during_the_wait) -> None:
+    """Replace time.sleep in searchlock only. The other modules and threads keep the real time module."""
+    fake = SimpleNamespace(sleep=lambda seconds: during_the_wait(), monotonic=time.monotonic, time=time.time)
+    monkeypatch.setattr(searchlock, "time", fake)
+
+
+def test_a_lock_that_is_released_during_the_check_has_no_owner(monkeypatch):
+    # release() first removes the owner from the file, and then it unlocks the file. A check between
+    # these two steps finds a lock without an owner. Before the fix, it told that "an unknown program"
+    # had the lock, and a new search of the same program did not start (CI, Python 3.13).
+    holder = SearchLock()
+    holder.acquire()
+    os.ftruncate(holder._fd, 0)  # The first step of release().
+    wait_in_searchlock(monkeypatch, holder.release)  # The second step comes during the wait of the check.
+    assert current_owner() is None
+
+
+def test_a_lock_without_an_owner_after_the_wait_has_an_unknown_owner(monkeypatch):
+    holder = SearchLock()
+    holder.acquire()
+    os.ftruncate(holder._fd, 0)
+    waits = []
+    wait_in_searchlock(monkeypatch, lambda: waits.append(1))
+    try:
+        assert current_owner() == Owner("an unknown program", None, None)
+        assert len(waits) == 2  # Three examinations of the lock, with a wait between them.
+    finally:
+        holder.release()
 
 
 # --------------------------------------------------------------------------- the GUI
