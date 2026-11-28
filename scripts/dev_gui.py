@@ -27,6 +27,10 @@ For the Recent list (the saved searches):
 
 - ``--demo-history`` adds three saved searches with runs over the last two weeks. Thus the charts have points.
 - ``--drift`` changes the prices a little for each new search that does not read the cache.
+
+The price watch runs as in bermuda-gui, with the fake flights. The notifications go to the terminal. With
+``--notify``, they are real notifications of the system. ``--app`` opens the page in the window of the Mac app
+(this needs ``uv run --extra app``), with a price watch as in the app.
 """
 
 from __future__ import annotations
@@ -55,6 +59,7 @@ from bermuda.google import Cancelled, RateLimited  # noqa: E402
 from bermuda.models import Itinerary, Segment  # noqa: E402
 from bermuda.searchlock import Owner, SearchBusy  # noqa: E402
 from bermuda.service import run_search  # noqa: E402
+from bermuda.watch import Watcher, system_notifier  # noqa: E402
 
 NAMES = {
     "FR": "Ryanair", "U2": "easyJet", "W6": "Wizz Air", "BA": "British Airways", "A3": "Aegean Airlines",
@@ -230,6 +235,8 @@ def main() -> int:
     parser.add_argument("--delay", type=float, default=0.12, help="seconds for each request (default 0.12)")
     parser.add_argument("--drift", action="store_true", help="change the prices a little for each new search")
     parser.add_argument("--demo-history", action="store_true", help="add saved searches with runs to the Recent list")
+    parser.add_argument("--notify", action="store_true", help="show real notifications for the price watch")
+    parser.add_argument("--app", action="store_true", help="open the page in the window of the Mac app")
     args = parser.parse_args()
     data = flights()
     costs = TEMP / "config" / "bermuda" / "costs.json"
@@ -257,12 +264,25 @@ def main() -> int:
 
     app._check_lock = check_lock
     server = gui.make_server(app, port=args.port)
+
+    def tell(title: str, text: str) -> None:
+        print(f"Notification: {title}: {text}", flush=True)
+
+    notify = system_notifier() if args.notify else tell
+    Watcher(app, notify=notify, host="app" if args.app else "gui").start()
     print(f"Bermuda dev server: http://127.0.0.1:{args.port}/ ({len(data)} fake flights, data in {TEMP})", flush=True)
     try:
+        if args.app:
+            from bermuda import desktop
+
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            desktop.run_window(app, f"http://127.0.0.1:{server.server_address[1]}/")
+            return 0
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        app.cancel_all()
         server.server_close()
         shutil.rmtree(TEMP, ignore_errors=True)
     return 0

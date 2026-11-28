@@ -73,6 +73,24 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
     them.
   - The dev server (`scripts/dev_gui.py`) has two new options: `--demo-history` adds saved searches
     with runs over the last two weeks, and `--drift` changes the prices for each new search.
+- **Price watch.** In the Recent list, **Watch the price** sets a target price on a saved search.
+  While the Mac app (or `bermuda-gui`) runs, Bermuda checks each watched search once or twice a
+  day (a setting), and when you push **Check now**. When the lowest price is at the target or below
+  it, or when it falls by 15 % or more, the Mac app shows a macOS notification, and **Recent** gets a
+  mark. Each check adds a point to the chart.
+  - Each check sends requests to Google, thus the rules are strict: only a search with 150 requests
+    or fewer (the estimate without the cache) can be watched, and the list tells why a search
+    cannot; 5 watched searches at most; one check at a time, with a pause between checks.
+  - A check reuses the cache and takes the search lock. If a different search has the lock, the
+    check tries again later. A check never starts during a search of the user, and a search of the
+    user stops a check that runs.
+  - After a rate limit or a consent page (in a check or in a search of the user), the price watch
+    stops until the next day.
+  - The notification uses `osascript` on macOS (it works in the ad-hoc signed app and in
+    `bermuda-gui`), and `notify-send` on Linux if it is installed.
+  - `bermuda-gui` checks only while it runs. The page says so.
+  - New module `watch.py`. `desktop.run_window()` opens the app window; the dev server has the new
+    options `--notify` and `--app`.
 
 ### Changed
 

@@ -29,7 +29,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
@@ -64,6 +64,9 @@ from .service import (
     same_airports,
 )
 from .zones import DEFAULT_ZONE, Zone, ZoneData, ZoneError, builtin, caution, load
+
+if TYPE_CHECKING:
+    from .watch import Watcher
 
 MAX_BODY = 64 * 1024
 KEEP_JOBS = 5
@@ -171,6 +174,7 @@ class App:
         self.cache_file = cache_file
         self.costs_file = costs_file  # None: the default file (costs.default_costs_path).
         self.history = history or History()  # The saved searches (Recent). The file opens at the first use.
+        self.watcher: Watcher | None = None  # The price watch (see the module watch). Watcher() sets it.
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
 
@@ -200,6 +204,8 @@ class App:
                     self._cancel(job)
             # A cancelled search keeps the search lock until its threads stop. The new search waits for them.
             previous = [j.thread for j in self.jobs.values() if j.thread is not None and j.thread.is_alive()]
+            if self.watcher is not None:  # A check of the price watch stops for the search of the user.
+                previous += self.watcher.give_way()
             job = Job(id=uuid.uuid4().hex[:12], params=params, plan=plan, backend=self.backend_factory(params))
             job.lock = search_lock
             job.form = form
@@ -245,6 +251,8 @@ class App:
     def cancel_all(self) -> None:
         for job in list(self.jobs.values()):
             self._cancel(job)
+        if self.watcher is not None:
+            self.watcher.stop()
 
     def searching(self) -> bool:
         """Return True if a search runs."""
@@ -285,6 +293,12 @@ class App:
             job.state = "cancelled"
         except (RateLimited, ConsentRequired) as exc:
             job.state, job.error = "error", str(exc)
+            if self.watcher is not None:  # The price watch also stops until tomorrow.
+                self.watcher.pause(
+                    "Google showed a consent page."
+                    if isinstance(exc, ConsentRequired)
+                    else "Google limited the requests from this computer."
+                )
         except SearchBusy as exc:  # A different program took the lock after the check in start_params.
             job.state, job.error, job.busy = "error", str(exc), True
         except Exception as exc:  # Show the error in the page. Do not stop without a message.
@@ -597,19 +611,58 @@ def saved_form(payload: dict[str, Any]) -> dict[str, Any]:
 def recent_api(app: App, method: str, path: str, payload: Any) -> tuple[int, Any]:
     """Reply to the requests of the Recent list. Return the HTTP status and the JSON body.
 
-    GET /api/history: the saved searches. POST /api/history/remove {"key"}: remove one saved search.
+    GET /api/history: the saved searches and the state of the price watch. POST /api/history/remove {"key"}: remove
+    one saved search. The price watch (see the module watch): GET /api/watch gives its state. POST /api/watch/estimate
+    {"key"}, /api/watch/set {"key", "target"}, /api/watch/stop {"key"}, /api/watch/check, /api/watch/settings
+    {"checks_per_day"} and /api/watch/seen (the page showed the notifications).
     """
+    from .watch import WatchError
+
+    watcher = app.watcher
+    body = payload if isinstance(payload, dict) else {}
+    key = body.get("key")
     try:
         if method == "GET" and path == "/api/history":
-            return HTTPStatus.OK, {"searches": app.history.searches()}
-        if method == "POST" and path == "/api/history/remove":
-            key = payload.get("key") if isinstance(payload, dict) else None
-            if not isinstance(key, str):
-                return HTTPStatus.BAD_REQUEST, {"error": "Give the key of the saved search"}
+            return HTTPStatus.OK, {"searches": app.history.searches(), "watch": watch_status(app)}
+        if method == "GET" and path == "/api/watch":
+            return HTTPStatus.OK, watch_status(app)
+        if method != "POST":
+            return HTTPStatus.NOT_FOUND, {"error": "not found"}
+        needs_key = path in ("/api/history/remove", "/api/watch/estimate", "/api/watch/set", "/api/watch/stop")
+        if needs_key and not isinstance(key, str):
+            return HTTPStatus.BAD_REQUEST, {"error": "Give the key of the saved search"}
+        if path == "/api/history/remove":
+            if watcher is not None:
+                watcher.unwatch(key)
             return HTTPStatus.OK, {"ok": app.history.remove(key)}
+        if watcher is None:
+            if path.startswith("/api/watch/"):
+                return HTTPStatus.CONFLICT, {"error": "The price watch is off in this program."}
+            return HTTPStatus.NOT_FOUND, {"error": "not found"}
+        if path == "/api/watch/estimate":
+            return HTTPStatus.OK, watcher.estimate(key)
+        if path == "/api/watch/set":
+            return HTTPStatus.OK, {"ok": True, **watcher.watch(key, body.get("target"))}
+        if path == "/api/watch/stop":
+            return HTTPStatus.OK, {"ok": watcher.unwatch(key)}
+        if path == "/api/watch/check":
+            return HTTPStatus.OK, {"ok": True, "searches": watcher.check_now()}
+        if path == "/api/watch/settings":
+            watcher.set_checks_per_day(body.get("checks_per_day"))
+            return HTTPStatus.OK, watch_status(app)
+        if path == "/api/watch/seen":
+            app.history.seen()
+            return HTTPStatus.OK, {"ok": True}
+    except WatchError as exc:
+        return HTTPStatus.CONFLICT if path == "/api/watch/check" else HTTPStatus.BAD_REQUEST, {"error": str(exc)}
     except HistoryError as exc:
         return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)}
     return HTTPStatus.NOT_FOUND, {"error": "not found"}
+
+
+def watch_status(app: App) -> dict[str, Any]:
+    """Return the state of the price watch for the page. {"on": false} if this program does not watch prices."""
+    return app.watcher.status() if app.watcher is not None else {"on": False}
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -785,6 +838,9 @@ def main(argv: list[str] | None = None) -> int:
     set_program("bermuda-gui")
     app = App(cache_file=args.cache_file, costs_file=args.costs)
     server = make_server(app, args.port)
+    from .watch import Watcher, system_notifier
+
+    Watcher(app, notify=system_notifier(), host="gui").start()  # It checks the watched searches while the GUI runs.
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"The Bermuda GUI runs at {url}. Push Ctrl-C to stop it.")
     if not args.no_browser:

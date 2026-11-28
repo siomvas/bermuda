@@ -359,6 +359,79 @@ class History:
             with db:
                 return db.execute("DELETE FROM searches").rowcount
 
+    # ------------------------------------------------------------------ the price watch (see the module watch)
+
+    def _update(self, key: str, **values: Any) -> bool:
+        with self._lock:
+            db = self._conn()
+            with db:
+                names = ", ".join(f"{name} = ?" for name in values)
+                return db.execute(f"UPDATE searches SET {names} WHERE key = ?", (*values.values(), key)).rowcount > 0
+
+    def set_watch(self, key: str, target: int | None, now: float | None = None) -> bool:
+        """Watch the search with this target price, or stop the watch (None). Return False if the search is not in the file."""
+        if target is None:
+            return self._update(
+                key, watch_target=None, watch_since=None, retry_at=None, watch_note=None, notified=None, alert=None
+            )
+        with self._lock:
+            row = self._conn().execute("SELECT watch_since FROM searches WHERE key = ?", (key,)).fetchone()
+            if row is None:
+                return False
+            since = row["watch_since"] or (time.time() if now is None else now)
+            # A new target can notify again.
+            return self._update(key, watch_target=target, watch_since=since, notified=None, watch_note=None)
+
+    def watched(self) -> list[dict[str, Any]]:
+        """Return the watched searches, the search with the oldest run first."""
+        return sorted((s for s in self.searches() if s["watch"]), key=lambda s: s["last_run"])
+
+    def check_done(self, key: str, now: float) -> None:
+        """Keep the time of a check that ended without a problem."""
+        self._update(key, last_check=now, retry_at=None, watch_note=None)
+
+    def check_later(self, key: str, retry_at: float | None, note: str) -> None:
+        """Keep the problem of a check, and the time of the next try."""
+        self._update(key, retry_at=retry_at, watch_note=note)
+
+    def notified_price(self, key: str) -> int | None:
+        with self._lock:
+            row = self._conn().execute("SELECT notified FROM searches WHERE key = ?", (key,)).fetchone()
+            return row["notified"] if row else None
+
+    def set_notified(self, key: str, price: int | None, alert: str | None = None) -> None:
+        """Keep the price of the last notification. ``alert``: the text for the mark in the page."""
+        if alert is None:
+            self._update(key, notified=price)
+        else:
+            self._update(key, notified=price, alert=alert)
+
+    def alerts(self) -> int:
+        """Return the number of notifications that the page did not show yet."""
+        with self._lock:
+            return self._conn().execute("SELECT COUNT(*) FROM searches WHERE alert IS NOT NULL").fetchone()[0]
+
+    def seen(self) -> None:
+        """The page showed the notifications: remove the mark."""
+        with self._lock:
+            db = self._conn()
+            with db:
+                db.execute("UPDATE searches SET alert = NULL WHERE alert IS NOT NULL")
+
+    def get_meta(self, name: str) -> str | None:
+        with self._lock:
+            row = self._conn().execute("SELECT value FROM meta WHERE name = ?", (name,)).fetchone()
+            return row["value"] if row else None
+
+    def set_meta(self, name: str, value: str | None) -> None:
+        with self._lock:
+            db = self._conn()
+            with db:
+                if value is None:
+                    db.execute("DELETE FROM meta WHERE name = ?", (name,))
+                else:
+                    db.execute("INSERT OR REPLACE INTO meta (name, value) VALUES (?, ?)", (name, value))
+
 
 # --------------------------------------------------------------------------- bermuda history
 
