@@ -158,17 +158,31 @@ progress::-moz-progress-bar { background: var(--link); }
 .route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; min-width: 0; }
 .leg { display: grid; grid-template-columns: auto minmax(16px, 1fr) auto; column-gap: 10px; align-items: center; min-width: 0;
   grid-template-areas: "date date date" "c1 ln c2" "t1 . t2" "fl fl fl"; }
-.leg .date { grid-area: date; height: 22px; color: var(--muted); white-space: nowrap; }
+/* The date of each flight, above the codes. If the flight lands on a different date, that date is at the right. */
+.leg .date { grid-area: date; display: flex; justify-content: space-between; gap: 12px; height: 22px; font-weight: 600; white-space: nowrap; }
 .leg .c1 { grid-area: c1; } .leg .c2 { grid-area: c2; } .leg .ln { grid-area: ln; }
 .leg .t1 { grid-area: t1; } .leg .t2 { grid-area: t2; justify-self: end; }
 .code { font: 700 var(--code)/1 var(--face-data); letter-spacing: .01em; }
 .ln { height: 4px; border-radius: 2px; background: var(--ink); }
-.time { margin-top: 6px; font: 15px/1.3 var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leg .time { margin-top: 6px; font: 700 18px/1.3 var(--face-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leg .lday { display: none; }
 .leg .flight { grid-area: fl; display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
 .leg .flight .fl { font-family: var(--face-data); }
 .stay { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 0; text-align: center; min-width: 0; }
 .stay .what { display: flex; align-items: center; gap: 10px; height: var(--code); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.stay .gap { margin-top: 6px; font-size: 13px; }
 .stay .note { max-width: 24ch; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.summary .local { margin: 0 0 0 76px; font-size: 12.5px; color: var(--muted); }
+/* When a flight leaves and lands: one format in all places, "Sun 20 Dec 07:15 → 11:20". The day is in the text face,
+   the times are in B612. All times are local times at the airports. */
+.when { white-space: nowrap; }
+.when .day { font-family: var(--face-text); font-weight: 600; }
+.when .tm { font-family: var(--face-data); font-variant-numeric: tabular-nums; }
+/* A landing on a different date: "+1" in a frame, thus the mark does not depend on colour. The title and the hidden
+   text give the date. */
+.nd { display: inline-block; margin-left: 5px; padding: 1px 3px 0; border: 1px solid currentColor; border-radius: 3px;
+  font: 700 11px/1.2 var(--face-data); font-variant-numeric: tabular-nums; vertical-align: 2px; cursor: help; }
+.leg .time .nd { font-size: 12px; vertical-align: 3px; }
 .one .stay { padding-left: 10px; padding-right: 10px; }
 .one .stay .what::before, .one .stay .what::after { content: ""; width: 24px; height: 4px; border-radius: 2px; background: var(--ink); }
 .summary > .notice { margin-top: 14px; max-width: 75ch; }
@@ -191,6 +205,7 @@ progress::-moz-progress-bar { background: var(--link); }
   .dir-price { grid-area: price; padding-top: 0; }
   .dir > .none { grid-column: 1 / -1; }
   .route { grid-area: route; margin-top: 4px; }
+  .summary .local { margin-left: 0; }
 }
 @container summary (max-width: 520px) {
   .dir { --code: 22px; }
@@ -199,13 +214,16 @@ progress::-moz-progress-bar { background: var(--link); }
     column-gap: 12px; row-gap: 4px; }
   .leg .ln { width: 4px; height: auto; align-self: stretch; }
   .draw .leg .ln { transform-origin: center top; animation-name: draw-down; }
-  .leg .date:empty { display: none; }  /* One ticket on one day: the line goes on without a gap. */
-  .leg:has(> .date:empty) { margin-top: -4px; }
+  /* The timeline gives a date only when the date changes. One ticket on one day: the line goes on without a gap. */
+  .leg .date.again { display: none; }
+  .leg:has(> .date.again) { margin-top: -4px; }
+  .leg .date .land { display: none; }  /* The date of a landing on a different date is after the time. */
+  .leg .lday { display: inline; margin-left: 8px; font: 600 13px/1 var(--face-text); }
   .leg .t2 { justify-self: start; }
-  .time { margin-top: 0; }
+  .leg .time { margin-top: 0; }
   .stay { align-items: flex-start; padding: 8px 0 10px 16px; text-align: left; }
   .stay .what { height: auto; white-space: normal; }
-  .stay .note { max-width: none; margin-top: 2px; }
+  .stay .gap, .stay .note { max-width: none; margin-top: 2px; }
   .one .stay { padding-left: 12px; border-left: 4px solid var(--ink); }
   .one .stay .what::before, .one .stay .what::after { display: none; }
 }
@@ -272,15 +290,16 @@ th { position: sticky; top: 0; z-index: 1; padding-top: 8px; padding-bottom: 8px
 th.num { text-align: right; }
 .trip-codes, .t, .fline .fl, .fline .lp, .hubcell .amt { font-family: var(--face-data); font-variant-numeric: tabular-nums; }
 .trip-codes { font-weight: 700; }
+.t .day { display: inline-block; min-width: 6.5em; }  /* The times in a column start at the same position. */
 .fline { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
 .tk { margin-top: 4px; font: 400 12px/1.3 var(--face-text); color: var(--muted); }
 .tk.one { color: var(--ink); font-weight: 600; }
 .hubcell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .hubcell .amt { font-weight: 700; }
+.hubcell + .sub { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; white-space: normal; }
 td.price { font: 700 15px/1.3 var(--face-data); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-td.hub { white-space: normal; min-width: 110px; max-width: 160px; }
+td.hub { white-space: normal; min-width: 136px; max-width: 180px; }
 .sub { color: var(--muted); font-size: 12.5px; }
-sup { color: var(--warn); }
 .more { margin-top: 12px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--desk); }
@@ -343,6 +362,10 @@ table.dg td[aria-selected=true] { outline: 3px solid var(--ink); outline-offset:
 .dg-tip { position: absolute; z-index: 30; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--edge);
   border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 360px; }
 .dg-tip b.p { font: 700 15px/1.2 var(--face-data); }
+.dg-tip .tl { display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; gap: 0 10px; margin-top: 6px; }
+.dg-tip .tl > b:last-child { font-family: var(--face-data); text-align: right; }
+.dg-tip .tl .sub { white-space: normal; }
+.dg-tip .tl > b:last-child .sub { display: block; font: 400 12px/1.3 var(--face-text); }
 .dg-tip .jaw { margin-top: 6px; }
 .foot { max-width: 100ch; color: var(--muted); font-size: 12.5px; }
 .foot p { margin: 0 0 8px; }
@@ -579,9 +602,10 @@ function parts(iso) {
   const [hh, mm] = t.split(":").map(Number);
   return new Date(y, m - 1, day, hh, mm);
 }
-const fmtDay = iso => { const d = parts(iso); return `${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()]}`; };
+const fmtDay = iso => { const d = parts(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };  // "Sun 9 Jan", as in the grid
 const fmtTime = iso => iso.slice(11, 16);
-const sameDay = (a, b) => a.slice(0, 10) === b.slice(0, 10);
+const dayNumber = iso => { const [y, m, d] = iso.slice(0, 10).split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const daysLater = (a, b) => dayNumber(b) - dayNumber(a);  // The number of dates from the date of a to the date of b.
 const money = n => (SYMBOLS[state.data?.currency] || "") + Number(n).toLocaleString() + (SYMBOLS[state.data?.currency] ? "" : " " + (state.data?.currency || ""));
 const hm = mins => `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}`;
 const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -1306,16 +1330,43 @@ function extraLines(o) {  // The extra costs that are not 0, for example "+£60 
   return lines;
 }
 const estTotal = o => money(o.e) + (o.q.length ? "?" : "");  // "?": some bag fees are not known.
+
+// ------------------------------------------------------------------ when: the dates and times of the flights
+// One format in all places. A flight: "Sun 20 Dec 07:15 → 11:20". A direction, from the first takeoff to the
+// last landing: "Sun 20 Dec 07:15 → Tue 22 Dec 09:15". All times are local times at the airports (as on the
+// tickets). Thus the page does not calculate the time in the air: the airports can be in different time zones.
+const LOCAL_TIMES = "All times are local times at the airports.";
+const tm = iso => `<span class="tm">${fmtTime(iso)}</span>`;
+const dayOf = iso => `<span class="day">${fmtDay(iso)}</span>`;
+const toWord = `<span aria-hidden="true"> → </span><span class="sr"> to </span>`;
+function nextDay(depart, arrive) {  // "+1" if the flight lands on the next date ("+2", "-1" also). Empty on the same date.
+  const n = daysLater(depart, arrive);
+  if (!n) return "";
+  const text = `Lands on ${fmtDay(arrive)}`;
+  return `<span class="nd" title="${text}"><span aria-hidden="true">${n > 0 ? "+" : "−"}${Math.abs(n)}</span><span class="sr"> (${text.toLowerCase()})</span></span>`;
+}
+const flightWhen = seg => `<span class="when">${dayOf(seg[2])} ${tm(seg[2])}${toWord}${tm(seg[3])}${nextDay(seg[2], seg[3])}</span>`;
+const firstTakeoff = o => o.segs[0][2];
+const lastLanding = o => o.segs[o.segs.length - 1][3];
+function tripWhen(o) {  // The date of the landing only if it is a different date.
+  const a = firstTakeoff(o), b = lastLanding(o);
+  return `<span class="when">${dayOf(a)} ${tm(a)}${toWord}${daysLater(a, b) ? dayOf(b) + " " : ""}${tm(b)}</span>`;
+}
+const tripDays = o => fmtDay(firstTakeoff(o)) + (daysLater(firstTakeoff(o), lastLanding(o)) ? ` → ${fmtDay(lastLanding(o))}` : "");
+// The stay at the hub: "2h50 in Rome" on the same day. With nights, also the time between the flights, because
+// "1 night" can be 6 hours or 40 hours.
 const stayText = o => o.s === 0 ? `${hm(o.m)} in ${esc(place(o.hc))}` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
-function legRoute(seg, leg, showDate, google) {  // One flight: the two codes with the line, the times and the flight number.
-  const plus = sameDay(seg[2], seg[3]) ? "" : `<sup title="The next day">+1</sup>`;
+const stayTime = o => o.s === 0 ? "" : `${hm(o.m)} between the flights`;
+
+function legRoute(seg, leg, google, again) {  // One flight: the date, the two codes with the line, the times and the flight number.
+  const late = daysLater(seg[2], seg[3]);  // A landing on a different date: that date is at the right of the date line.
   const gf = google ? googleLink(leg) : "";
-  return `<div class="leg"><div class="date">${showDate ? fmtDay(seg[2]) : ""}</div>
+  return `<div class="leg"><div class="date${again ? " again" : ""}"><span>${fmtDay(seg[2])}</span>${late ? `<span class="land" aria-hidden="true">${fmtDay(seg[3])}</span>` : ""}</div>
     <span class="code c1" title="${esc(airportName(seg[0]))}">${esc(seg[0])}</span>
     <span class="time t1"><span class="sr">leaves at </span>${fmtTime(seg[2])}</span>
     <span class="ln" aria-hidden="true"></span>
     <span class="code c2" title="${esc(airportName(seg[1]))}"><span class="sr">to </span>${esc(seg[1])}</span>
-    <span class="time t2"><span class="sr">lands at </span>${fmtTime(seg[3])}${plus}</span>
+    <span class="time t2"><span class="sr">lands at </span>${fmtTime(seg[3])}${nextDay(seg[2], seg[3])}${late ? `<span class="lday" aria-hidden="true">${fmtDay(seg[3])}</span>` : ""}</span>
     <div class="flight">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${gf}</div></div>`;
 }
 function routeBlock(label, o) {  // One direction: two flights and the stay at the hub between them.
@@ -1324,10 +1375,11 @@ function routeBlock(label, o) {  // One direction: two flights and the stay at t
   const change = o.h.includes("/") ? ` You change airport: ${esc(o.h.replace("/", " to "))}.` : "";
   const note = one ? `One ticket.${change}` : `Two tickets. In ${esc(place(o.hc))}, you collect your bags and check in again.${change}`;
   const price = state.data.tc ? `${estTotal(o)}<div class="sub">fare ${money(o.p)}</div>` : money(o.p);
+  const gap = stayTime(o) ? `<div class="gap">${stayTime(o)}</div>` : "";
   return `<div class="dir${one ? " one" : ""}"><div class="dir-label">${label}</div>
-    <div class="route">${legRoute(a, o.legs[0], true, !one)}
-      <div class="stay"><div class="what">${stayText(o)}</div><div class="note">${note}</div></div>
-      ${legRoute(b, o.legs[one ? 0 : 1], !sameDay(a[2], b[2]), true)}</div>
+    <div class="route">${legRoute(a, o.legs[0], !one, false)}
+      <div class="stay"><div class="what">${stayText(o)}</div>${gap}<div class="note">${note}</div></div>
+      ${legRoute(b, o.legs[one ? 0 : 1], true, daysLater(a[2], b[2]) === 0)}</div>
     <div class="dir-price">${price}</div></div>`;
 }
 function renderSummary() {
@@ -1339,11 +1391,12 @@ function renderSummary() {
   const what = d.tc ? "Lowest estimated total" : "Lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
+  const local = `<p class="local">${LOCAL_TIMES}</p>`;
   if (!d.return) {
     const sel = selected(dateGrid()), o = sel ? sel.out : out[0];
     const label = sel ? `Selected date. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>`
       : d.partial ? `${what} for the outbound trip. The return search ${d.stopped ? "stopped" : "continues"}.` : `${what}, one way`;
-    el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o)
+    el.innerHTML = o ? head(money(o.v) + mark(o), label) + routeBlock("Out", o) + local
                      : `<p class="none-found">Bermuda found no options. ${hint}</p>${filters}`;
   } else {
     const ret = pool("return");
@@ -1351,8 +1404,8 @@ function renderSummary() {
     const pair = sel || grid.best;
     const label = sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`;
     el.innerHTML = pair
-      ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + airportNotes(pair)
-      : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}`;
+      ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + local + airportNotes(pair)
+      : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}${out[0] || ret[0] ? local : ""}`;
   }
   if (d.tc) el.insertAdjacentHTML("beforeend", `<div class="notice"><b>Estimated totals:</b> ${esc(d.tc.disclaimer)}</div>`);
   el.classList.toggle("draw", !!state.draw);
@@ -1425,25 +1478,24 @@ const flightLink = (seg, leg) =>
   `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB} title="${esc(airlineTitle(leg))}">${esc(seg[4])}</a>`;
 const googleLink = (leg, text = "Google Flights") => leg.airline_link
   ? `<a class="gf" href="${esc(leg.link)}" ${NEW_TAB} title="Open the Google Flights search in a new tab">${text}</a>` : "";
-function legCell(seg, price, leg, showDate, google = true) {
-  const plus = sameDay(seg[2], seg[3]) ? "" : "<sup>+1</sup>";
+function legCell(seg, price, leg, google = true) {  // One flight in a table: when, then the flight number and the links.
   const gf = google ? googleLink(leg) : "";
-  return `<div class="t">${showDate ? fmtDay(seg[2]) + " " : ""}${fmtTime(seg[2])} → ${fmtTime(seg[3])}${plus}</div>
+  return `<div class="t">${flightWhen(seg)}</div>
     <div class="sub fline">${flightLink(seg, leg)}<span>${esc(seg[5])}</span>${price != null ? `<span class="lp">${money(price)}</span>` : ""}${gf}</div>`;
 }
 function row(o) {
   const [a, b] = o.segs;
   const one = o.t === 1;
-  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0], false, !one);  // One ticket: one Google link, in leg 2.
-  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0] : o.legs[1], o.s > 0);
-  const stay = o.s === 0 ? `${hm(o.m)} connection` : `${o.s} night${o.s > 1 ? "s" : ""} in ${esc(place(o.hc))}`;
+  const leg1 = legCell(a, one ? null : o.legs[0].price, o.legs[0], !one);  // One ticket: one Google link, in leg 2.
+  const leg2 = legCell(b, one ? null : o.legs[1].price, one ? o.legs[0] : o.legs[1]);
+  const stay = stayText(o) + (o.s ? `<div class="sub">${stayTime(o)}</div>` : "");
   const change = o.h.includes("/") ? `<div class="sub">change airport ${esc(o.h.replace("/", " → "))}</div>` : "";
   const tickets = `<div class="tk${one ? " one" : ""}">${one ? "1 ticket" : "2 tickets"}</div>`;
   const amount = state.data.tc
     ? `<td class="price fare">${money(o.p)}${tickets}</td><td class="est"><b>${estTotal(o)}</b><div class="sub">${extraLines(o).join("<br>") || "no extra costs"}</div></td>`
     : `<td class="price">${money(o.p)}${tickets}</td>`;
   return `<tr>${amount}
-    <td><span class="trip-codes">${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}</span><div class="sub">${fmtDay(o.d)}</div></td>
+    <td><span class="trip-codes">${esc(a[0])} → <span title="${esc(airportName(a[1]))}">${esc(o.h)}</span> → ${esc(b[1])}</span><div class="sub">${tripDays(o)}</div></td>
     <td>${leg1}</td><td class="hub">${stay}${change}</td><td>${leg2}</td></tr>`;
 }
 
@@ -1456,8 +1508,8 @@ function renderHubs(el) {
     .sort((x, y) => order(x) - order(y));
   const sites = o => o.legs.map(leg => `<a class="fl" href="${esc(leg.airline_link?.url || leg.link)}" ${NEW_TAB}
     title="${esc(airlineTitle(leg))}">${esc(leg.airline_link?.airline || leg.segs[0][5])}</a>`).join(" + ");
-  const cell = o => o ? `<div class="hubcell"><span class="amt">${money(o.v)}</span><span class="sub">${fmtDay(o.d)}</span><span class="sub">${sites(o)}</span></div>`
-    : `<span class="sub">—</span>`;
+  const cell = o => o ? `<div class="hubcell"><span class="amt">${money(o.v)}</span>${tripWhen(o)}</div>
+    <div class="sub"><span>${stayText(o)}${o.s ? `, ${stayTime(o)}` : ""}</span><span>${sites(o)}</span></div>` : `<span class="sub">—</span>`;
   el.innerHTML = `<div class="filters">${pickers("both")}</div>
     <p class="sub">The option with the ${d.tc ? "lowest estimated total" : "lowest price"} through each hub. Click a row to see its flights.</p>
     ${!hubs.length ? `<div class="empty">No options match these filters.</div>` : `<div class="scroll"><table><thead><tr><th>Hub</th><th>Outbound</th><th>Return</th><th class="num">Both</th></tr></thead>
@@ -1477,7 +1529,6 @@ function renderHubs(el) {
 // A click on a date in the header sets the filter of one direction only.
 const GRID_STORE = "bermuda-grid-hidden";
 const cellMoney = n => (SYMBOLS[state.data.currency] || "") + Number(n).toLocaleString();
-const nights = s => s === 0 ? "same day" : `${s} night${s > 1 ? "s" : ""}`;
 function gridContext() {  // The settings that change the prices in the grid.
   const q = state.data.query, t = q.times || {}, chips = [];
   const [lo, hi] = q.stay;
@@ -1644,8 +1695,9 @@ function bindGrid(el, grid) {
 function tipHtml(grid, out, back) {
   const oneWay = !state.data.return, c = grid.cells.get(oneWay ? out : `${out}|${back}`);
   const lowest = state.data.tc ? ", the lowest estimated total" : ", the lowest price";
-  const amount = o => state.data.tc ? `${estTotal(o)} <span class="sub">(fare ${money(o.p)})</span>` : money(o.p);
-  const line = (label, o) => `<div><b>${label}</b> ${fmtDay(o.d)}, ${esc(fromAirport(o))} → ${esc(toAirport(o))} via ${esc(place(o.hc))}, ${nights(o.s)}, ${o.t === 1 ? "1 ticket" : "2 tickets"}: <b>${amount(o)}</b></div>`;
+  const amount = o => state.data.tc ? `${estTotal(o)}<span class="sub">fare ${money(o.p)}</span>` : money(o.p);
+  const line = (label, o) => `<div class="tl"><b>${label}</b><div>${tripWhen(o)}<div class="sub">${esc(fromAirport(o))} → ${esc(o.h)} → ${esc(toAirport(o))},
+    ${stayText(o)}${o.s ? ` (${hm(o.m)})` : ""}, ${o.t === 1 ? "1&nbsp;ticket" : "2&nbsp;tickets"}</div></div><b>${amount(o)}</b></div>`;
   if (oneWay) {
     if (!c) return `<div><b>${fmtDay(out)}</b>: no option with these settings.</div>`;
     return `<div><b class="p">${money(c.price)}</b> one way${c.price === grid.best.price ? lowest : ""}</div>${line("Out", c.out)}`;
@@ -1674,6 +1726,7 @@ function renderFoot() {
     in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}).
     Minimum connection: ${d.query.min_connection} minutes.</p>
     <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
+    ${LOCAL_TIMES} <b>+1</b> after a time = the flight lands on the next day.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
     Each flight number opens the website of the airline that sells the ticket, in a new tab. For some airlines, Bermuda cannot fill in the search: the link opens the booking page of the airline.
     The small Google Flights links open the Google Flights search, also in a new tab.</p>${d.tc ? costFoot(d) : ""}`;

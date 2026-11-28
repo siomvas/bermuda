@@ -59,6 +59,23 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
     scroll box.
   - The progress shows the pages done of the estimate, and the time.
   - Labels use sentence case, and prices are no longer green. The results have no boxes.
+- **The GUI shows more clearly when each flight is.** All the results use one format: the day,
+  the time of takeoff and the time of landing, for example `Sun 20 Dec 07:15 → 11:20`. The page
+  tells you that all times are local times at the airports.
+  - A landing on the next day has a **+1** mark in a frame, not only a small coloured number. The
+    mark gives the date of the landing. In the trip at the top, that date is also above the airport code.
+  - In the trip at the top, the dates and the times are larger and in ink, not grey.
+  - With nights at the hub, the stay also shows the time between the flights, for example
+    **1 night in Vienna** and **24h15 between the flights**. The tables use the same text as the
+    trip at the top: **2h50 in Rome**, not **2h50 connection**.
+  - In the **Outbound** and **Return** tables, each flight shows its date, and the times of all
+    rows start at the same position. The **Trip** column shows the date that you leave and the
+    date that you land.
+  - **By hub** and the tips of the date grid show each direction from the first takeoff to the
+    last landing, for example `Sun 20 Dec 07:15 → Tue 22 Dec 09:15`, with the stay at the hub.
+    Before, they showed only the first date.
+  - Dates have no zero before the day (`Sat 9 Jan`, not `Sat 09 Jan`), as in the date grid.
+  - `scripts/dev_gui.py` has two flights that land after midnight.
 - **Links to the airlines.** In the GUI, each flight number now opens the website of the airline
   that sells the ticket, not Google Flights. The link opens in a new tab, thus the results stay on
   the page. For Ryanair, Wizz Air, British Airways, KLM, Air France, Norwegian, Eurowings and
