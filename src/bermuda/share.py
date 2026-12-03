@@ -52,6 +52,11 @@ class Trip:
     currency: str
     adults: int = 1
     outbound_only: bool = False
+    passengers: str = ""  # For example "2 adults and 1 child". Empty: the number of adults.
+
+    @property
+    def travellers(self) -> str:
+        return self.passengers or _plural(self.adults, "adult")
 
     def directions(self) -> list[tuple[str, Option]]:
         return [("Out", self.out)] + ([("Back", self.back)] if self.back else [])
@@ -173,7 +178,7 @@ def trip_text(trip: Trip) -> str:
         lines = [f"Outbound trip: {route}", f"{day(out.travel_date)}. This text has no return trip."]
     else:
         lines = [f"One way: {route}", day(out.travel_date)]
-    lines.append(f"Total: {money(trip.price, trip.currency)} for {_plural(trip.adults, 'adult')} ({trip.currency})")
+    lines.append(f"Total: {money(trip.price, trip.currency)} for {trip.travellers} ({trip.currency})")
     for label, option in trip.directions():
         lines += ["", f"{label.upper()}: {money(option.price, trip.currency)}, {_plural(len(option.legs), 'ticket')}"]
         flights = _flights(option)
@@ -368,7 +373,7 @@ def _events(trip: Trip) -> list[_Event]:
                 price = f", {money(leg.price, trip.currency)}" if leg.price is not None else ""
                 text.append(f"Ticket {ticket + 1} of {len(option.legs)}{price}.")
             elif leg.price is not None:
-                text.append(f"One ticket: {money(leg.price, trip.currency)} for {_plural(trip.adults, 'adult')}.")
+                text.append(f"One ticket: {money(leg.price, trip.currency)} for {trip.travellers}.")
             if k > 0:
                 before, before_ticket = flights[k - 1]
                 text.append(_stop_note(before, seg, before_ticket != ticket, "Before"))

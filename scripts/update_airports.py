@@ -27,6 +27,11 @@ def _clean(text: str) -> str:
     return " ".join(text.replace("\t", " ").split())
 
 
+def _coordinate(text: str) -> str:
+    """Return a latitude or a longitude with 3 decimals (approximately 100 m). An empty text stays empty."""
+    return f"{float(text):.3f}" if text.strip() else ""
+
+
 def _read(name: str, from_dir: Path | None) -> list[dict[str, str]]:
     if from_dir is not None:
         text = (from_dir / name).read_text(encoding="utf-8")
@@ -56,6 +61,8 @@ def main() -> int:
                 _clean(row["municipality"]),
                 row["iso_country"].strip().upper(),
                 _clean(row["keywords"]),
+                _coordinate(row["latitude_deg"]),
+                _coordinate(row["longitude_deg"]),
             )
         )
     airports.sort()
@@ -66,7 +73,7 @@ def main() -> int:
     header = f"# Source: OurAirports ({SOURCE}), public domain. Made by scripts/update_airports.py on {date.today()}.\n"
     with (DATA / "airports.tsv").open("w", encoding="utf-8", newline="\n") as f:
         f.write(header)
-        f.write("# code\tsize (L, M, S or O)\tname\tcity\tcountry\tkeywords\n")
+        f.write("# code\tsize (L, M, S or O)\tname\tcity\tcountry\tkeywords\tlatitude\tlongitude\n")
         for row in airports:
             f.write("\t".join(row).rstrip("\t") + "\n")  # No empty fields at the end of a line.
     with (DATA / "countries.tsv").open("w", encoding="utf-8", newline="\n") as f:

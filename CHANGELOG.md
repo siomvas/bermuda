@@ -8,6 +8,25 @@ The version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Features from ITA Matrix:
+  - **Nights at the destination** (`--nights 7`, `--nights 5-9`; in the GUI, below the return dates; MCP:
+    `min_nights` and `max_nights`). Bermuda pairs only the dates with this number of nights, from the landing at the
+    destination to the date that the return leaves. A landing at 00:00–05:59 counts as the night before. The limit
+    sends no more requests, thus a search can use wide date ranges. The date grid, the trip at the top, the Hubs
+    view, the Direct view, the JSON file, the history and the price watch use it. The JSON file has `nights` in
+    `cheapest_round_trip`, and the price line of the GUI gives the nights.
+  - **Nearby airports**: `SKG+150` (km) or `SKG+90mi` in the route gives the airport and the large and medium
+    airports in that distance. `LON+60` works for a city code. The airport table has the latitude and the longitude
+    of each airport (from OurAirports).
+  - **Maximum connection on the same day** (`--max-connection 360`; GUI: **More options**; MCP:
+    `max_connection_minutes`): no longer wait at the hub on the same day. Stays with nights have no maximum.
+  - **Cabin class** (`--cabin economy|premium|business|first`) and **children and infants**
+    (`--children`, `--infants-seat`, `--infants-lap`; GUI: **More options**; MCP: `cabin`, `children`,
+    `infants_in_seat`, `infants_on_lap`). The prices are for all passengers. The text of the Share button and the
+    footer of the results give the passengers. The airline links fill in only the adults.
+  - The JSON query has `nights`, `max_connection`, `children`, `infants_in_seat`, `infants_on_lap`, `passengers`
+    and `cabin`. The key of a saved search changes only if the search uses a new setting.
+
 - GUI: **Share** button on the trip (Trip view and Calendar view). "Copy as text" puts the trip on the clipboard for
   a message or an email: each flight with its date, local times, airports, flight number, airline and price, the stay
   at the hub, the self-transfer note, the total for the adults, and the booking links. "Download a calendar file

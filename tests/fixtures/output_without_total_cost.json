@@ -42,6 +42,8 @@
     0,
     2
    ],
+   "nights": null,
+   "max_connection": null,
    "times": {
     "out_leave_after": null,
     "out_land_by": null,
@@ -54,6 +56,11 @@
    "one_ticket": true,
    "currency": "GBP",
    "adults": 1,
+   "children": 0,
+   "infants_in_seat": 0,
+   "infants_on_lap": 0,
+   "passengers": "1 adult",
+   "cabin": "economy",
    "cabin_bag": false,
    "fetched": "<today>"
   },
@@ -66,6 +73,7 @@
     "land_back_at": "LGW"
    },
    "open_jaw": true,
+   "nights": 20,
    "outbound": {
     "direction": "outbound",
     "from": "STN",
@@ -614,6 +622,8 @@
     0,
     2
    ],
+   "nights": null,
+   "max_connection": null,
    "times": {
     "out_leave_after": null,
     "out_land_by": null,
@@ -626,6 +636,11 @@
    "one_ticket": true,
    "currency": "GBP",
    "adults": 1,
+   "children": 0,
+   "infants_in_seat": 0,
+   "infants_on_lap": 0,
+   "passengers": "1 adult",
+   "cabin": "economy",
    "cabin_bag": false,
    "fetched": "<today>"
   },

@@ -88,15 +88,15 @@ def parse_range(text: str, today: date | None = None) -> tuple[date, date]:
     return first, last
 
 
-def parse_stay(text: str) -> tuple[int, int]:
-    """Parse a stay range: ``"0-2"`` -> (0, 2), ``"1"`` -> (1, 1)."""
+def parse_stay(text: str, name: str = "stay") -> tuple[int, int]:
+    """Parse a range of nights: ``"0-2"`` -> (0, 2), ``"1"`` -> (1, 1). ``name`` is for the error message."""
     m = re.fullmatch(r"\s*(\d+)\s*(?:(?:-|–|\.\.|to)\s*(\d+))?\s*", text)
     if not m:
-        raise DateRangeError(f"cannot read the stay {text!r}. Use a range such as '0-2'.")
+        raise DateRangeError(f"cannot read the {name} {text!r}. Use a range such as '0-2'.")
     lo = int(m.group(1))
     hi = int(m.group(2)) if m.group(2) else lo
     if hi < lo:
-        raise DateRangeError(f"the stay range {text!r} starts with the larger number")
+        raise DateRangeError(f"the {name} range {text!r} starts with the larger number")
     return lo, hi
 
 

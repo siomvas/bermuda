@@ -50,9 +50,9 @@ from .costs import CostError, CostSettings, default_costs_path, estimate, load_c
 from .dates import DateRangeError, parse_time
 from .direct import DirectFlights, write_direct_rows
 from .estimate import estimate_search
-from .google import Cancelled, ConsentRequired, RateLimited
+from .google import CABINS, Cancelled, ConsentRequired, RateLimited
 from .history import History, HistoryError
-from .models import Itinerary, Option
+from .models import Itinerary, Option, passengers_text
 from .report import json_document, write_csv
 from .searchlock import SearchBusy, SearchLock, current_owner, set_program
 from .service import (
@@ -363,6 +363,16 @@ def _text(value: Any, default: str = "") -> str:
     return text
 
 
+def _route(value: Any, default: str = "") -> str:
+    """Return the text of the From field or the To field. It can also have nearby codes, for example SKG+150."""
+    text = str(value or default).strip()
+    if not re.fullmatch(r"[A-Za-z0-9+, ]*", text):
+        raise InvalidSearch(
+            f"Use airport codes or country codes with commas between them (or SKG+150 for nearby airports), not {text!r}"
+        )
+    return text
+
+
 def _hub_picks(value: Any) -> str | None:
     """Return the hubs selected in the hub list of the GUI: a list of airport codes. An empty list means all hubs."""
     if value in (None, ""):
@@ -387,6 +397,23 @@ def _zone(d: dict[str, Any]) -> str:
     return value.lower()
 
 
+def _nights(d: dict[str, Any]) -> tuple[int, int] | None:
+    """Return the range of nights at the destination. Empty fields: no limit. One field alone is the minimum or the maximum."""
+    lo = _int(d.get("nights_min"), "Nights at the destination (minimum)", None, 0, 365)
+    hi = _int(d.get("nights_max"), "Nights at the destination (maximum)", None, 0, 365)
+    if lo is None and hi is None:
+        return None
+    return (lo or 0, 365 if hi is None else hi)
+
+
+def _cabin(value: Any) -> str:
+    if value in (None, ""):
+        return "economy"
+    if value not in CABINS:
+        raise InvalidSearch(f"Cabin: use {', '.join(CABINS)}")
+    return value
+
+
 def params_from_json(d: dict[str, Any]) -> SearchParams:
     depart = (_date(d.get("depart_from"), "Outbound from", True), _date(d.get("depart_to"), "Outbound to", True))
     ret = None
@@ -403,19 +430,21 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
     return SearchParams(
         depart=depart,  # type: ignore[arg-type]
         ret=ret,  # type: ignore[arg-type]
-        origin=_text(d.get("origin"), "LON") or "LON",
-        dest=_text(d.get("dest"), "SKG") or "SKG",
+        origin=_route(d.get("origin"), "LON") or "LON",
+        dest=_route(d.get("dest"), "SKG") or "SKG",
         same_dest_airport=bool(d.get("same_dest_airport", False)),
         same_home_airport=bool(d.get("same_home_airport", False)),
         stay=(
             _int(d.get("stay_min"), "Days at the hub (minimum)", 0, 0, 14),
             _int(d.get("stay_max"), "Days at the hub (maximum)", 2, 0, 14),
         ),  # type: ignore[arg-type]
+        nights=_nights(d) if ret else None,
         via=_hub_picks(d.get("hub_picks")) if hub_list else (_text(d.get("via")) or None),
         exclude=_text(d.get("exclude")),
         zone=zone,
         allow_dest_country=bool(d.get("allow_dest_country", False)),
         min_connection=_int(d.get("min_connection"), "Minimum connection", None, 0, 24 * 60),
+        max_connection=_int(d.get("max_connection"), "Maximum connection", None, 1, 24 * 60),
         airport_change=_int(d.get("airport_change"), "Airport change", 120, 0, 24 * 60) if allow_change else None,
         one_ticket=bool(d.get("one_ticket", True)),
         arrive_by=_date(d.get("arrive_by"), "Land at destination by"),
@@ -432,6 +461,10 @@ def params_from_json(d: dict[str, Any]) -> SearchParams:
         direct=bool(d.get("direct", False)),  # The page sends this value. The default of its form is True.
         currency=currency,
         adults=_int(d.get("adults"), "Adults", 1, 1, 9),  # type: ignore[arg-type]
+        children=_int(d.get("children"), "Children", 0, 0, 8),  # type: ignore[arg-type]
+        infants_in_seat=_int(d.get("infants_in_seat"), "Infants in a seat", 0, 0, 8),  # type: ignore[arg-type]
+        infants_on_lap=_int(d.get("infants_on_lap"), "Infants on a lap", 0, 0, 8),  # type: ignore[arg-type]
+        cabin=_cabin(d.get("cabin")),
         refresh=bool(d.get("refresh", False)),
     )
 
@@ -563,7 +596,9 @@ def trip_of(job: Job, query: dict[str, list[str]]) -> Trip:
     back = inbound[_position(query, "back", len(inbound))] if "back" in query and inbound is not None else None
     if "back" in query and back is None:
         raise InvalidSearch("back: this search has no return options")
-    return Trip(out, back, job.params.currency.upper(), job.params.adults, back is None and job.params.ret is not None)
+    p = job.params
+    passengers = passengers_text(p.adults, p.children, p.infants_in_seat, p.infants_on_lap)
+    return Trip(out, back, p.currency.upper(), p.adults, back is None and p.ret is not None, passengers)
 
 
 def airport_list(spec: str, name: str) -> dict[str, Any]:
@@ -572,7 +607,7 @@ def airport_list(spec: str, name: str) -> dict[str, Any]:
     ``name`` is "home" or "destination".
     """
     try:
-        airports = expand_airports(_text(spec))
+        airports = expand_airports(_route(spec))
     except ValueError as exc:
         raise InvalidSearch(str(exc)) from None
     countries = sorted({c for c in map(country_of, airports) if c})
@@ -607,12 +642,15 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "return_to": date(year + 1, 1, 15).isoformat(),
         "stay_min": 0,
         "stay_max": 2,
+        "nights_min": "",  # Empty: no limit.
+        "nights_max": "",
         "via": "",
         "exclude": "",
         "zone": DEFAULT_ZONE,
         "allow_dest_country": False,
         "hub_picks": [],
         "min_connection": "",  # Empty: the default of the zone.
+        "max_connection": "",  # Empty: no limit.
         "airport_change_allowed": True,
         "airport_change": 120,
         "one_ticket": True,
@@ -624,6 +662,10 @@ def default_form(today: date | None = None) -> dict[str, Any]:
         "direct": True,
         "currency": "GBP",
         "adults": 1,
+        "children": 0,
+        "infants_in_seat": 0,
+        "infants_on_lap": 0,
+        "cabin": "economy",
         "refresh": False,
     }
 

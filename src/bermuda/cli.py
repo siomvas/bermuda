@@ -17,7 +17,8 @@ from .cache import default_cache_path
 from .costs import DISCLAIMER, MAX_BAGS, CostError, CostSettings, default_costs_path, load_costs
 from .dates import DateRangeError, parse_range, parse_stay, parse_time
 from .estimate import estimate_search
-from .google import ConsentRequired, RateLimited
+from .google import CABIN_NAMES, CABINS, ConsentRequired, RateLimited
+from .models import passengers_text
 from .report import money, print_report, write_csv, write_json
 from .searchlock import SearchBusy, current_owner, set_program
 from .service import (
@@ -42,17 +43,23 @@ examples:
   bermuda --to BKK --depart "10-12 Feb" --stay 0-1 --zone gulf
   bermuda --to SKG,ATH --depart "15-22 Dec" --return "7-15 Jan" --same-home-airport
   bermuda --from GR --to LON --depart "2-5 Jan" --return "10-12 Jan"
+  bermuda --to SKG+150 --depart "1-31 Mar" --return "1-31 Mar" --nights 7
+  bermuda --to SKG --depart "15-22 Dec" --return "7-15 Jan" --adults 2 --children 1 --cabin premium
 
 Dates: --depart is the date range to leave the --from airports. --return is the date range to
 leave the --to airports. --stay is the number of calendar days at the hub between the two
 flights (0 = a connection on the same day). A landing at the hub between 00:00 and 05:59 counts
 as an arrival on the evening before. Example: land on Thursday at 01:40 and leave on Friday.
-This is 2 nights.
+This is 2 nights. --nights is the number of nights at the destination, with the same rule. With
+--nights 7, the date ranges can be wide (for example all of March): Bermuda pairs only the dates
+that give 7 nights. This sends no more requests.
 
 Airports: --from and --to accept airport codes, metropolitan-area codes (LON, MIL) and 2-letter
 country codes (GR = all airports in Greece that Bermuda knows; for other countries, the large
 airports in the airport table). A code with 2 letters is a country.
 A code with 3 letters is a metropolitan area if Bermuda knows it as one, else an airport.
+A code, "+" and a distance also adds the large and medium airports in that distance (a straight
+line): SKG+150 (km) or SKG+90mi.
 With more than one destination airport, the return can leave from a different airport (an
 open-jaw trip). With more than one home airport, the return can land at a different airport.
 --same-dest-airport and --same-home-airport stop this, one end at a time.
@@ -202,6 +209,10 @@ def build_parser() -> argparse.ArgumentParser:
         help='the date range to leave the destination, for example "7-15 Jan" (not for a one-way trip)',
     )
     trip.add_argument("--stay", default="0-2", help="the number of days at the hub, for example 0-2 (default: 0-2)")
+    trip.add_argument(
+        "--nights",
+        help="the number of nights at the destination for a round trip, for example 7 or 5-9 (default: no limit)",
+    )
     trip.add_argument("--arrive-by", help='the latest date to land at the destination, for example "23 Dec"')
     trip.add_argument("--back-by", help='the latest date to land at home, for example "15 Jan"')
     trip.add_argument(
@@ -258,6 +269,14 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: the value of the zone, 150 for schengen and 240 for gulf)",
     )
     hubs.add_argument(
+        "--max-connection",
+        type=int,
+        default=None,
+        metavar="MIN",
+        help="the maximum number of minutes between the two flights of a connection on the same day, for the two "
+        "types of trip (default: no limit). It does not apply to connections with nights at the hub",
+    )
+    hubs.add_argument(
         "--airport-change",
         type=int,
         default=120,
@@ -287,6 +306,19 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--currency", default="GBP")
     out.add_argument("--lang", default="en-GB", help="the language for Google Flights (default: en-GB)")
     out.add_argument("--adults", type=int, default=1)
+    out.add_argument("--children", type=int, default=0, help="the number of children (2 to 11 years)")
+    out.add_argument(
+        "--infants-seat", type=int, default=0, help="the number of infants (under 2 years) in their own seat"
+    )
+    out.add_argument(
+        "--infants-lap", type=int, default=0, help="the number of infants (under 2 years) on the lap of an adult"
+    )
+    out.add_argument(
+        "--cabin",
+        choices=list(CABINS),
+        default="economy",
+        help="the cabin class (default: economy). premium is premium economy",
+    )
     out.add_argument("--csv", type=Path, help="write all options to this CSV file")
     out.add_argument("--json", type=Path, help="write all options to this JSON file")
     out.add_argument("--list-hubs", action="store_true", help="show the hub airports for the search, then stop")
@@ -337,6 +369,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
+
+
+def _nights_text(nights: tuple[int, int]) -> str:
+    lo, hi = nights
+    return f"{lo} night{'' if lo == 1 else 's'}" if lo == hi else f"{lo}–{hi} nights"
 
 
 def _costs(args: argparse.Namespace) -> CostSettings | None:
@@ -394,12 +431,14 @@ def main(argv: list[str] | None = None) -> int:
             same_dest_airport=args.same_dest_airport,
             same_home_airport=args.same_home_airport,
             stay=parse_stay(args.stay),
+            nights=parse_stay(args.nights, "nights") if args.nights else None,
             via=args.via,
             exclude=args.exclude,
             exclude_airlines=",".join(args.exclude_airline),
             zone=args.zone,
             allow_dest_country=args.allow_dest_country,
             min_connection=args.min_connection,
+            max_connection=args.max_connection,
             airport_change=None if args.no_airport_change else args.airport_change,
             one_ticket=not args.no_one_ticket,
             arrive_by=parse_range(args.arrive_by, today=depart[0])[1] if args.arrive_by else None,
@@ -415,6 +454,10 @@ def main(argv: list[str] | None = None) -> int:
             currency=args.currency.upper(),
             language=args.lang,
             adults=args.adults,
+            children=args.children,
+            infants_in_seat=args.infants_seat,
+            infants_on_lap=args.infants_lap,
+            cabin=args.cabin,
             workers=args.workers,
             interval=args.interval,
             cache_hours=args.cache_hours,
@@ -445,7 +488,12 @@ def main(argv: list[str] | None = None) -> int:
         f"{plan.zone} ({'hubs allowed' if dest_allowed else 'no hubs'} in {', '.join(dest_countries) or '—'})\n"
         f"  out {dep_first:%a %d %b} – {dep_last:%a %d %b %Y}"
         + (f" · back {ret_range[0]:%a %d %b} – {ret_range[1]:%a %d %b %Y}" if ret_range else " · one way")
-        + f" · {stay_min}–{stay_max} days at hub · {params.adults} adult(s), {params.currency}"
+        + f" · {stay_min}–{stay_max} days at hub"
+        + (f" · {_nights_text(params.nights)} at the destination" if params.nights and ret_range else "")
+        + (f" · same-day connections of {params.max_connection} min or less" if params.max_connection else "")
+        + f" · {passengers_text(params.adults, params.children, params.infants_in_seat, params.infants_on_lap)}"
+        + (f", {CABIN_NAMES[params.cabin].lower()}" if params.cabin != "economy" else "")
+        + f", {params.currency}"
         + (f" · no {', '.join(airlines)}" if (airlines := airline_tokens(params.exclude_airlines)) else "")
         + (" · with cabin bag" if params.cabin_bag else "")
     )

@@ -103,6 +103,20 @@ def settings_of(params: SearchParams) -> dict[str, Any]:
         "cabin_bag": bool(params.cabin_bag),
         "currency": params.currency.upper(),
         "adults": params.adults,
+        # The settings of version 2.2 are in the result only if they are not the default. Thus the key of a
+        # search that does not use them is the same as before.
+        **{
+            name: value
+            for name, value in (
+                ("nights", list(params.nights) if params.nights else None),
+                ("max_connection", params.max_connection),
+                ("children", params.children),
+                ("infants_in_seat", params.infants_in_seat),
+                ("infants_on_lap", params.infants_on_lap),
+                ("cabin", None if params.cabin == "economy" else params.cabin),
+            )
+            if value
+        },
     }
 
 

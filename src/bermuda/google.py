@@ -61,6 +61,12 @@ def _int_field(field_no: int, value: int) -> bytes:
     return _key(field_no, 0) + _varint(value)
 
 
+CABINS = {"economy": 1, "premium": 2, "business": 3, "first": 4}
+"""The cabin classes, and their values in the query (the field "seat" of Google Flights)."""
+
+CABIN_NAMES = {"economy": "Economy", "premium": "Premium economy", "business": "Business", "first": "First"}
+
+
 def encode_query(
     day: date,
     origins: Sequence[str],
@@ -69,10 +75,16 @@ def encode_query(
     max_stops: int | None = 0,
     connecting: Iterable[str] = (),
     adults: int = 1,
+    children: int = 0,
+    infants_in_seat: int = 0,
+    infants_on_lap: int = 0,
+    cabin: str = "economy",
     carry_on_bags: int = 0,
 ) -> str:
-    """Return the base64 ``tfs`` value for a one-way search in economy class.
+    """Return the base64 ``tfs`` value for a one-way search.
 
+    The passengers are adults, children (2 to 11 years), infants in their own seat and infants on the lap of an
+    adult (under 2 years). Google gives the price for all passengers together. ``cabin`` is a key of ``CABINS``.
     ``carry_on_bags`` sets the "Bags" filter of Google. The prices then include this number of
     cabin bags for all passengers together, not for each passenger. The price includes the fee
     of the airline, or the lowest fare with a cabin bag.
@@ -87,8 +99,13 @@ def encode_query(
     for code in connecting:
         leg += _bytes_field(15, code.encode())
     info = _bytes_field(3, leg)
-    info += _bytes_field(8, _varint(1) * adults)  # Passenger.ADULT, packed and repeated.
-    info += _int_field(9, 1)  # Seat.ECONOMY
+    # The passengers: a packed list with one value for each passenger. 1 = adult, 2 = child, 3 = infant in a seat,
+    # 4 = infant on a lap.
+    passengers = (
+        _varint(1) * adults + _varint(2) * children + _varint(3) * infants_in_seat + _varint(4) * infants_on_lap
+    )
+    info += _bytes_field(8, passengers)
+    info += _int_field(9, CABINS[cabin])
     if carry_on_bags:
         # Bags filter: field 2 is the cabin bags, field 3 is the checked bags (always 0, see the module docstring).
         info += _bytes_field(13, _int_field(2, carry_on_bags) + _int_field(3, 0))
@@ -248,7 +265,12 @@ class GoogleFlights:
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
-    cabin_bag: bool = False  # Add one cabin bag for each passenger to the price. Remove the fares that Google cannot price with a bag.
+    children: int = 0  # 2 to 11 years.
+    infants_in_seat: int = 0  # Under 2 years, in their own seat.
+    infants_on_lap: int = 0  # Under 2 years, on the lap of an adult.
+    cabin: str = "economy"  # A key of CABINS.
+    # Add one cabin bag for each adult and each child to the price. Remove the fares that Google cannot price with a bag.
+    cabin_bag: bool = False
     min_interval: float = 0.7  # Seconds between the starts of two requests, for all threads.
     max_retries: int = 5
     timeout: float = 30.0
@@ -309,7 +331,7 @@ class GoogleFlights:
         max_stops: int | None,
         connecting: Iterable[str],
     ) -> str:
-        bags = self.adults if self.cabin_bag else 0  # Google counts the bags for the full booking.
+        bags = self.adults + self.children if self.cabin_bag else 0  # Google counts the bags for the full booking.
         return encode_query(
             day,
             origins,
@@ -317,6 +339,10 @@ class GoogleFlights:
             max_stops=max_stops,
             connecting=connecting,
             adults=self.adults,
+            children=self.children,
+            infants_in_seat=self.infants_in_seat,
+            infants_on_lap=self.infants_on_lap,
+            cabin=self.cabin,
             carry_on_bags=bags,
         )
 

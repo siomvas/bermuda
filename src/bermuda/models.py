@@ -24,6 +24,22 @@ def hub_day(arrive: datetime) -> date:
     return day - timedelta(days=1) if arrive.time() < NIGHT_ENDS else day
 
 
+def passengers_text(adults: int = 1, children: int = 0, infants_in_seat: int = 0, infants_on_lap: int = 0) -> str:
+    """Return the passengers as text, for example "2 adults", "2 adults and 1 child" or "1 adult, 1 child and 1 infant".
+
+    The infants in a seat and the infants on a lap are together in one number.
+    """
+    parts = []
+    for n, one, many in (
+        (adults, "adult", "adults"),
+        (children, "child", "children"),
+        (infants_in_seat + infants_on_lap, "infant", "infants"),
+    ):
+        if n:
+            parts.append(f"{n} {one if n == 1 else many}")
+    return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else (parts[0] if parts else "")
+
+
 def _evening_minutes(t: time) -> int:
     """Return the minutes after midnight. The times from 00:00 to 05:59 come after 23:59."""
     minutes = t.hour * 60 + t.minute

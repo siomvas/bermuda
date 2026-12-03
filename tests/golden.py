@@ -3,7 +3,8 @@
 ``tests/fixtures/output_without_total_cost.json`` keeps this output with total cost off. The file
 first came from Bermuda 1.2. It was written again for 2.0 (open-jaw trips and hub zones add fields)
 and for the airline links (the CSV columns ``leg1_airline_link`` and ``leg2_airline_link``, and
-``airline_link`` in each leg of the JSON file and the GUI result).
+``airline_link`` in each leg of the JSON file and the GUI result), and for 2.2 (the query has the nights at
+the destination, the maximum connection, the passengers and the cabin).
 The test ``test_total_cost.py::test_output_without_total_cost_is_unchanged`` compares the
 output of the current code with it.
 

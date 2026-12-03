@@ -15,8 +15,8 @@ from .cache import PageCache, default_cache_path, default_dump_dir
 from .combine import Rules, SameAirports, build_options
 from .costs import CostError, CostSettings, check_currency, cost_warnings, rank
 from .direct import DirectFlights, fetch_direct
-from .google import MAX_AIRPORTS_PER_SIDE, GoogleFlights, RateLimited
-from .models import Itinerary, Option, Segment, TimeLimits
+from .google import CABINS, MAX_AIRPORTS_PER_SIDE, GoogleFlights, RateLimited
+from .models import Itinerary, Option, Segment, TimeLimits, passengers_text
 from .search import LegFetcher, NullReporter, Reporter, SearchBackend, day_range, search_direction
 from .searchlock import SearchLock
 from .zones import DEFAULT_MIN_CONNECTION, DEFAULT_ZONE, ZoneError, get_zone
@@ -35,6 +35,7 @@ class SearchParams:
     same_dest_airport: bool = False  # The return leaves from the airport where the outbound trip landed.
     same_home_airport: bool = False  # The return lands at the airport where the outbound trip started.
     stay: tuple[int, int] = (0, 2)
+    nights: tuple[int, int] | None = None  # The nights at the destination for a round trip. None: no limit.
     via: str | None = None  # Hubs: airport codes and country codes. None: all hubs of the zone.
     exclude: str = ""
     exclude_airlines: str = ""  # IATA codes and names, with commas between them. For example: "FR, Wizz Air".
@@ -42,6 +43,7 @@ class SearchParams:
     any_hub: bool = False  # The old name for zone="any". It applies only if zone is the default zone.
     allow_dest_country: bool = False  # Use hubs in the country of the destination (for example, ATH for SKG).
     min_connection: int | None = None  # In minutes. None: the default of the zone.
+    max_connection: int | None = None  # In minutes, for a connection on the same day. None: no limit.
     airport_change: int | None = (
         120  # Extra minutes to go to a different airport in the city. None: do not change airports.
     )
@@ -61,6 +63,10 @@ class SearchParams:
     currency: str = "GBP"
     language: str = "en-GB"
     adults: int = 1
+    children: int = 0  # 2 to 11 years.
+    infants_in_seat: int = 0  # Under 2 years, in their own seat.
+    infants_on_lap: int = 0  # Under 2 years, on the lap of an adult.
+    cabin: str = "economy"  # economy, premium, business or first (see google.CABINS).
     workers: int = 3
     interval: float = 0.7
     cache_hours: float = 6
@@ -96,6 +102,12 @@ class SearchOutcome:
     direct: DirectFlights | None = None  # The nonstop flights (params.direct). None: the search did not read them.
 
     @property
+    def passengers(self) -> str:
+        """Return the passengers as text, for example "2 adults and 1 child"."""
+        p = self.params
+        return passengers_text(p.adults, p.children, p.infants_in_seat, p.infants_on_lap)
+
+    @property
     def costs(self) -> CostSettings | None:
         """Return the cost values if total_cost is on. Otherwise return None."""
         return (self.params.costs or CostSettings()) if self.params.total_cost else None
@@ -116,6 +128,8 @@ class SearchOutcome:
             "depart": [p.depart[0].isoformat(), p.depart[1].isoformat()],
             "return": [d.isoformat() for d in p.ret] if p.ret else None,
             "stay": list(p.stay),
+            "nights": list(p.nights) if p.nights else None,
+            "max_connection": p.max_connection,
             # The filters that change the prices in the date grid. None or False: not in use.
             "times": {
                 name: t.strftime("%H:%M") if (t := getattr(p, name)) else None
@@ -127,6 +141,11 @@ class SearchOutcome:
             "one_ticket": p.one_ticket,
             "currency": p.currency.upper(),
             "adults": p.adults,
+            "children": p.children,
+            "infants_in_seat": p.infants_in_seat,
+            "infants_on_lap": p.infants_on_lap,
+            "passengers": self.passengers,
+            "cabin": p.cabin,
             "cabin_bag": p.cabin_bag,
             "fetched": date.today().isoformat(),
             **({"total_cost": self.costs.summary()} if self.costs else {}),
@@ -191,6 +210,7 @@ def resolve(params: SearchParams) -> Plan:
         raise InvalidSearch("Days at the hub: the minimum must be 0 or more, and not more than the maximum")
     if hi > 14:
         raise InvalidSearch("Days at the hub: the maximum is 14")
+    check_trip_rules(params)
     if params.total_cost and params.costs:
         try:
             check_currency(params.costs, params.currency)
@@ -208,6 +228,11 @@ def resolve(params: SearchParams) -> Plan:
         zone = get_zone(zone_of(params))
     except ZoneError as exc:
         raise InvalidSearch(str(exc)) from None
+    min_connection = zone.min_connection if params.min_connection is None else params.min_connection
+    if params.max_connection is not None and params.max_connection < min_connection:
+        raise InvalidSearch(
+            f"Maximum connection: the value must not be less than the minimum connection ({min_connection} minutes)"
+        )
     ex_countries, ex_airports = _split_exclusions(params.exclude)
     if zone.no_dest_country and not params.allow_dest_country:
         ex_countries |= {c for c in (country_of(d) for d in dests) if c}
@@ -231,8 +256,35 @@ def resolve(params: SearchParams) -> Plan:
         return_days=day_range(*params.ret) if params.ret else [],
         notes=notes,
         zone=zone.name,
-        min_connection=zone.min_connection if params.min_connection is None else params.min_connection,
+        min_connection=min_connection,
     )
+
+
+MAX_PASSENGERS = 9
+"""Google Flights accepts a maximum of 9 passengers in one search."""
+
+
+def check_trip_rules(params: SearchParams) -> None:
+    """Raise InvalidSearch if the nights, the connection limits, the passengers or the cabin are not valid."""
+    if params.nights is not None:
+        lo, hi = params.nights
+        if lo < 0 or hi < lo:
+            raise InvalidSearch(
+                "Nights at the destination: the minimum must be 0 or more, and not more than the maximum"
+            )
+        if params.ret is None:
+            raise InvalidSearch("Nights at the destination: this limit is only for a return trip")
+    if params.max_connection is not None and params.max_connection <= 0:
+        raise InvalidSearch("Maximum connection: use a number of minutes that is more than 0")
+    counts = (params.adults, params.children, params.infants_in_seat, params.infants_on_lap)
+    if params.adults < 1 or min(counts) < 0:
+        raise InvalidSearch("Passengers: a search must have 1 adult or more, and no number can be less than 0")
+    if sum(counts) > MAX_PASSENGERS:
+        raise InvalidSearch(f"Passengers: Google Flights accepts a maximum of {MAX_PASSENGERS} passengers")
+    if params.infants_on_lap > params.adults:
+        raise InvalidSearch("Passengers: each infant on a lap must have one adult")
+    if params.cabin not in CABINS:
+        raise InvalidSearch(f"Cabin: use {', '.join(CABINS)}, not {params.cabin!r}")
 
 
 def airport_list_note(name: str, airports: Sequence[str]) -> str | None:
@@ -252,7 +304,7 @@ def airport_list_note(name: str, airports: Sequence[str]) -> str | None:
 
 def same_airports(params: SearchParams) -> SameAirports:
     """Return the ends of the round trip that must use the same airport in the two directions."""
-    return SameAirports(dest=params.same_dest_airport, home=params.same_home_airport)
+    return SameAirports(dest=params.same_dest_airport, home=params.same_home_airport, nights=params.nights)
 
 
 def time_limits(params: SearchParams) -> tuple[TimeLimits, TimeLimits]:
@@ -271,6 +323,7 @@ def search_rules(params: SearchParams, plan: Plan) -> Rules:
         min_connection=timedelta(minutes=plan.min_connection),
         airport_change_buffer=None if params.airport_change is None else timedelta(minutes=params.airport_change),
         max_price=params.max_price,
+        max_connection=None if params.max_connection is None else timedelta(minutes=params.max_connection),
     )
 
 
@@ -279,6 +332,10 @@ def make_backend(params: SearchParams) -> GoogleFlights:
         currency=params.currency.upper(),
         language=params.language,
         adults=params.adults,
+        children=params.children,
+        infants_in_seat=params.infants_in_seat,
+        infants_on_lap=params.infants_on_lap,
+        cabin=params.cabin,
         cabin_bag=params.cabin_bag,
         min_interval=params.interval,
         debug_dir=params.debug_dir or default_dump_dir(),

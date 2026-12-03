@@ -11,6 +11,8 @@ This module keeps the old names of the 1.2 tables (``SCHENGEN_AIRPORTS``, ``NON_
 
 from __future__ import annotations
 
+import re
+
 from .zones import DEFAULT_ZONE, Zone, ZoneError, builtin, get_zone, known_hubs, load
 
 # Codes that include more than one airport, for use with --from and --to.
@@ -223,6 +225,26 @@ def table_airports(country: str) -> list[str]:
     return []
 
 
+_NEARBY = re.compile(r"([A-Z]{3})\+(\d{1,4})(KM|MI)?")
+MAX_NEARBY_KM = 1000
+KM_PER_MILE = 1.609344
+
+
+def nearby_distance(token: str) -> tuple[str, float] | None:
+    """Return the airport and the distance in km of a nearby code such as ``SKG+150`` or ``SKG+90mi``.
+
+    Return None if the token is not a nearby code. Raises ValueError if the distance is 0 or too large.
+    """
+    match = _NEARBY.fullmatch(token.upper())
+    if match is None:
+        return None
+    code, number, unit = match.groups()
+    km = int(number) * (KM_PER_MILE if unit == "MI" else 1)
+    if not 0 < km <= MAX_NEARBY_KM:
+        raise ValueError(f"{token}: the distance must be more than 0 and not more than {MAX_NEARBY_KM} km")
+    return code, km
+
+
 def expand_airports(spec: str) -> list[str]:
     """Change the --from or --to text into a list of airports. Each airport is in the list one time.
 
@@ -232,13 +254,29 @@ def expand_airports(spec: str) -> list[str]:
       the airports in ``NON_HUB_AIRPORTS``. For a country with none of them (for example ``MA``),
       Bermuda uses the large airports of the airport table (see ``table_airports``).
     * 3 letters: a metropolitan-area code if it is in ``METRO_CODES`` (``LON``). Else, an airport code.
+    * An airport code or a metropolitan-area code, "+" and a distance: the airports of the code, and the large and
+      medium airports in that distance (see ``places.nearby``). The unit is km, or miles with ``mi``: ``SKG+150``
+      or ``SKG+90mi``.
 
     IATA airport codes always have 3 letters. Thus a code cannot be a country and an airport.
-    Raises ValueError for a country with no airports.
+    Raises ValueError for a country with no airports, and for a nearby code that is not correct.
     """
     out: list[str] = []
     for token in _tokens(spec):
-        if len(token) == 2:
+        if "+" in token:
+            near = nearby_distance(token)
+            if near is None:
+                raise ValueError(
+                    f"{token}: for the nearby airports, use an airport code, + and a distance, "
+                    "for example SKG+150 (km) or SKG+90mi"
+                )
+            from .places import nearby  # The module places imports this module.
+
+            center, km = near
+            codes = []
+            for code in METRO_CODES.get(center, (center,)):  # LON+50: the airports near each London airport.
+                codes += [c for c in nearby(code, km) if c not in codes]
+        elif len(token) == 2:
             codes = [c for c, (_, cc) in known_airports().items() if cc == token] or table_airports(token)
             if not codes:
                 raise ValueError(

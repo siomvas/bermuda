@@ -162,6 +162,12 @@ fields of **Route** accept the same codes. Put commas between the codes.
 - A 2-letter country code, for example `GR`. Bermuda then uses all the airports in that country
   that it knows. For Greece, this is 18 airports. For the United Kingdom (`GB`), this is
   25 airports. Bermuda never uses a UK airport as a hub.
+- **Nearby airports:** an airport code, `+` and a distance, for example `SKG+150`. Bermuda then uses
+  that airport and all the large and medium airports in 150 km of it, nearest first. For SKG, this
+  is SKG, KZI, VOL and KVA. Add `mi` for miles (`SKG+90mi`). A city code also works: `LON+60` uses
+  the airports near each London airport. The distance is a straight line, not the distance by road,
+  and the maximum is 1000 km. The list can cross a border: then Bermuda also uses no hubs in that
+  country. The airport positions come from OurAirports, in `src/bermuda/data/airports.tsv`.
 
 Bermuda uses the number of letters to find the type of each code:
 
@@ -322,10 +328,25 @@ script closes it first. The manual steps:
   - **Allow hubs in the destination's country** adds hubs such as Athens for SKG.
     Bermuda never uses the destination airport as a hub.
   - **Never use these hubs** applies in all zones.
+- **Nights at the destination** (below the return dates) limits a round trip to this number of nights,
+  for example 7 to 7 for one week, or 5 to 9. Empty fields: no limit. One field alone is the minimum or
+  the maximum. The nights count from the landing at the destination to the date that the return
+  leaves, with the rule of the hub: a landing at 00:00–05:59 counts as the night before. This limit
+  sends no more requests. Thus you can give wide date ranges (for example, leave home and leave the
+  destination between 1 and 31 March), and Bermuda pairs only the dates with these nights. The date
+  grid then shows only these pairs. The toolbar shows the limit next to the return dates.
 - **More options** contains these settings: the "land by" dates, the connection times, the maximum
-  price, **Cabin suitcase in the price**, the currency and the number of adults.
+  price, **Cabin suitcase in the price**, the currency, the cabin and the passengers.
   If the minimum connection is empty, Bermuda uses the value of the zone.
   The command line has the same settings.
+  - **Maximum connection on the same day** removes the options with a longer wait at the hub, for
+    example 360 for 6 hours. It applies to the two types of trip, but not to a stay with nights at
+    the hub (**Days at the hub** limits those). Empty: no limit.
+  - **Cabin**: Economy (the default), Premium economy, Business or First.
+  - **Passengers**: adults, children (2 to 11 years), infants in their own seat and infants on a lap
+    (under 2 years). Each infant on a lap must have one adult, and Google accepts a maximum of 9
+    passengers. The prices are for all passengers together. The airline links fill in only the adults:
+    add the children and the infants on the website of the airline.
 - The form has no flight times. The search gets the flights at all times of the day, and you
   select the times in the results with the [time filters](#the-results). The command line and the
   MCP server have time limits for the search.
@@ -363,7 +384,7 @@ script closes it first. The manual steps:
     The CSV and JSON downloads include the direct flights (in the CSV file, the hub is empty).
 - **The trip at the top** shows the lowest round trip as a timeline: the date of each flight, the
   times on the line, the airport codes below the times, the flight numbers, the stay at the hub and
-  the price of each direction.
+  the price of each direction. Above it, the price line also gives the nights at the destination.
   - One ticket has one line through the hub.
   - Two tickets have a dotted line at the hub. There, you collect your bags and check in again.
   - In a narrow window (and in the **Calendar** view), the route is a vertical timeline.
@@ -440,7 +461,7 @@ your filters and your selected dates. They also work for a one-way search.
 - **Copy as text**: the trip goes on the clipboard, for WhatsApp, Messages or an email. For each direction: each flight
   with its date, the local times, the airports, the flight number, the airline and the price; the stay at the hub
   ("1 night in Milan, 13h40 between the flights"); and for two tickets, the self-transfer note. Then the total for
-  the adults and the links to book each ticket (the airline website, else Google Flights).
+  all passengers and the links to book each ticket (the airline website, else Google Flights).
 - **Download a calendar file (.ics)**: one event for each flight ("FR 2289 STN → BGY", at the departure airport,
   with the booking link and the ticket note), and one event for each stay with nights at the hub. The stay does not
   block your calendar.
@@ -628,10 +649,14 @@ The JSON file also contains `date_grid`, with the same prices as the grid:
 | `--no-one-ticket` | Show only self-transfer options. |
 | `--exclude-airline FR,"Wizz Air"` | Remove all options with a flight on these airlines. Use IATA codes or names (full words, upper case or lower case). You can use this option more than one time. |
 | `--max-price 250` | Remove the options with a higher total price than this, for each direction. |
-| `--cabin-bag` | Show only fares with a cabin suitcase (a large cabin bag) in the price, one for each adult. See [Bags](#bags). |
+| `--cabin-bag` | Show only fares with a cabin suitcase (a large cabin bag) in the price, one for each adult and child. See [Bags](#bags). |
 | `--total-cost` | Show an estimated total for each option (the fare plus your costs), and sort by it. Off by default. See [Estimated total cost](#estimated-total-cost). |
 | `--costs FILE`, `--checked-bags 1` | The cost file for `--total-cost` (default: `~/.config/bermuda/costs.json`), and the number of checked bags for all passengers. `--checked-bags` replaces the value in the file. |
-| `--currency EUR`, `--adults 2` | The currency and the number of passengers. The prices are for all adults. |
+| `--nights 7`, `--nights 5-9` | The nights at the destination for a round trip (see [The search form](#the-search-form)). The default is no limit. It sends no more requests. |
+| `--max-connection 360` | The maximum minutes between the two flights of a connection on the same day, for the two types of trip. It does not apply to nights at the hub. The default is no limit. |
+| `--currency EUR`, `--adults 2` | The currency and the number of adults. |
+| `--children 1`, `--infants-seat 1`, `--infants-lap 1` | Children (2 to 11 years), infants in their own seat and infants on a lap (under 2 years). Each infant on a lap must have one adult. The maximum is 9 passengers in all. The prices are for all passengers. |
+| `--cabin business` | The cabin class: `economy` (the default), `premium` (premium economy), `business` or `first`. |
 | `--workers 3 --interval 0.7` | The rate of requests. If Google limits the requests, decrease `--workers` or increase `--interval`. |
 | `--cache-hours 6`, `--refresh` | The cache for the Google pages is in `~/.cache/bermuda/`. |
 | `--plan` | Show the estimate for the search (requests, pages in the cache and time), then stop. Bermuda sends no requests to Google. See [Plan a search](#plan-a-search). |
@@ -739,7 +764,11 @@ divides the query until each page is complete.
   cannot add the fees for checked bags. Look at the website of the airline for these fees.
 
 With `--cabin-bag`, the Google query is different. Thus it has its own pages in the cache and
-its own Google Flights links.
+its own Google Flights links. With children, Bermuda asks for one cabin bag for each adult and each
+child. An infant gets no cabin bag.
+
+The cabin class and the passengers also change the Google query. Thus each combination has its own
+pages in the cache. Economy and adults only give the same query as before.
 
 ## Links to the airlines
 

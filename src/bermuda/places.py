@@ -11,6 +11,7 @@ and all large airports. To make the tables again, use ``scripts/update_airports.
 from __future__ import annotations
 
 import difflib
+import math
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -50,6 +51,8 @@ class Airport:
     city: str  # The municipality from OurAirports, for example "London, Essex".
     country: str  # ISO 3166-1 alpha-2 code.
     keywords: str = ""
+    lat: float | None = None  # Degrees, + is north. None: not known.
+    lon: float | None = None  # Degrees, + is east.
 
 
 @dataclass(frozen=True)
@@ -85,9 +88,43 @@ def airports() -> dict[str, Airport]:
     """Return all airports in the table, by code."""
     table = {}
     for row in _rows("airports.tsv"):
-        row += [""] * (6 - len(row))
-        table[row[0]] = Airport(*row[:6])
+        row += [""] * (8 - len(row))
+        lat, lon = (float(x) if x else None for x in row[6:8])
+        table[row[0]] = Airport(*row[:6], lat=lat, lon=lon)
     return table
+
+
+EARTH_RADIUS_KM = 6371.0
+NEARBY_SIZES = ("L", "M")
+"""The nearby airports are the large and medium airports of the table. The small airports have few flights."""
+
+
+def distance_km(a: Airport, b: Airport) -> float:
+    """Return the distance between two airports on the surface of the earth (the great-circle distance), in km."""
+    if a.lat is None or a.lon is None or b.lat is None or b.lon is None:
+        raise ValueError(f"Bermuda does not know the position of {a.code if a.lat is None else b.code}")
+    p1, p2 = math.radians(a.lat), math.radians(b.lat)
+    dp, dl = p2 - p1, math.radians(b.lon - a.lon)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
+
+
+def nearby(code: str, km: float) -> list[str]:
+    """Return the airport and the large and medium airports in ``km`` of it, nearest first.
+
+    The distance is a straight line, not the distance by road. Raises ValueError for an airport that is not in the
+    table, or that has no position.
+    """
+    table = airports()
+    center = table.get(code.upper())
+    if center is None:
+        raise ValueError(f"{code}: Bermuda does not know this airport. Use an airport code for a nearby search.")
+    found = [
+        (distance_km(center, a), a.code)
+        for a in table.values()
+        if a.code != center.code and a.size in NEARBY_SIZES and a.lat is not None and a.lon is not None
+    ]
+    return [center.code] + [c for d, c in sorted(found) if d <= km]
 
 
 @cache

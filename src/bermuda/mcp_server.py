@@ -45,7 +45,7 @@ except ModuleNotFoundError as exc:  # The base install of Bermuda does not inclu
 
 from . import __version__
 from .airlines import ticket_link
-from .airports import CITY_GROUPS, city_name
+from .airports import CITY_GROUPS, city_name, nearby_distance
 from .combine import Pairing, cheapest_by, date_matrix, distinct
 from .costs import DISCLAIMER, CostError, CostSettings, cost_warnings, load_costs, rank
 from .costs import estimate as estimate_cost
@@ -121,6 +121,13 @@ Search settings (use them only if the user asks, or if the trip needs them):
   airport, set same_dest_airport (the destination end) or same_home_airport (the home end) to true.
 - Zones: the default zone is schengen (hubs in the Schengen area). For a long trip from Europe to Asia,
   Africa or Oceania, use the zone gulf. A different zone makes the search slower. Tell the user its caution.
+- Trip length: if the user wants a number of nights at the destination ("one week in March"), give wide
+  date ranges and set min_nights and max_nights (for example 7 and 7). This sends no more requests.
+- Nearby airports: "SKG+150" gives SKG and the large and medium airports in 150 km. Use it if the user can
+  fly to or from a different airport near the city.
+- Passengers and cabin: set children, infants_in_seat, infants_on_lap and cabin if the user gives them. The
+  prices are for all passengers. The airline links fill in only the adults: tell the user to add the others.
+- Long waits: max_connection_minutes removes the connections on the same day with a longer wait at the hub.
 - Total cost: if the user asks to include checked bags, nights at the hub or the value of time, set
   total_cost to true. Bermuda then uses the cost file of the user. The estimated totals are not prices.
   Tell the user the disclaimer, and give the Google price of each option too.
@@ -394,6 +401,12 @@ def airport_codes(text: str, field_name: str) -> str:
     known_countries = countries()
 
     def known(word: str) -> bool:
+        if "+" in word:  # A nearby code, for example SKG+150. service.resolve finds the airports.
+            try:
+                near = nearby_distance(word)
+            except ValueError:
+                return False
+            return near is not None and is_known(near[0])
         if len(word) == 2:
             return word in known_countries
         return len(word) == 3 and word.isalpha() and is_known(word)
@@ -1196,7 +1209,9 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         str,
         Field(
             description='The destination: airport codes, city codes or 2-letter country codes. For example "SKG", '
-            '"SKG,ATH" or "GR" (all Greek airports that Bermuda knows). A country code can give many airports.',
+            '"SKG,ATH" or "GR" (all Greek airports that Bermuda knows). A country code can give many airports. '
+            'An airport code, "+" and a distance gives the airport and the large and medium airports in that '
+            'distance: "SKG+150" (km) or "SKG+90mi". This also works for the origin.',
             min_length=2,
             max_length=100,
         ),
@@ -1245,6 +1260,46 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         ),
     ]
     AdultsInput = Annotated[int, Field(description="The number of adult passengers.", ge=1, le=9)]
+    ChildrenInput = Annotated[int, Field(description="The number of children (2 to 11 years).", ge=0, le=8)]
+    InfantsInSeatInput = Annotated[
+        int, Field(description="The number of infants (under 2 years) in their own seat.", ge=0, le=8)
+    ]
+    InfantsOnLapInput = Annotated[
+        int,
+        Field(
+            description="The number of infants (under 2 years) on the lap of an adult. Each infant on a lap must "
+            "have one adult. The maximum is 9 passengers in all.",
+            ge=0,
+            le=8,
+        ),
+    ]
+    CabinInput = Annotated[
+        Literal["economy", "premium", "business", "first"],
+        Field(description="The cabin class (default economy). premium is premium economy."),
+    ]
+    MinNightsInput = Annotated[
+        int | None,
+        Field(
+            description="Round trip: the minimum nights at the destination, from the outbound landing to the date "
+            "that the return leaves. For a trip of one week, use 7 and 7. Default: no limit. The limit sends no "
+            "more requests: give wide date ranges, and Bermuda pairs only the dates with this number of nights.",
+            ge=0,
+            le=365,
+        ),
+    ]
+    MaxNightsInput = Annotated[
+        int | None,
+        Field(description="Round trip: the maximum nights at the destination. Default: no limit.", ge=0, le=365),
+    ]
+    MaxConnectionMinutesInput = Annotated[
+        int | None,
+        Field(
+            description="The maximum time between the two flights of a connection on the same day (0 nights at "
+            "the hub), for example 360 for 6 hours. It does not apply to connections with nights. Default: no limit.",
+            ge=1,
+            le=1440,
+        ),
+    ]
     OneTicketInput = Annotated[
         bool, Field(description="Also find one-ticket connections through a hub (default true).")
     ]
@@ -1319,6 +1374,12 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         ),
     ]
 
+    def nights_range(low: int | None, high: int | None) -> tuple[int, int] | None:
+        """Return the range of nights at the destination. One value alone is the minimum or the maximum."""
+        if low is None and high is None:
+            return None
+        return (low or 0, high if high is not None else 365)
+
     def trip_params(
         origin: OriginInput,
         destination: DestinationInput,
@@ -1343,6 +1404,13 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
         total_cost: TotalCostInput = False,
+        children: ChildrenInput = 0,
+        infants_in_seat: InfantsInSeatInput = 0,
+        infants_on_lap: InfantsOnLapInput = 0,
+        cabin: CabinInput = "economy",
+        min_nights: MinNightsInput = None,
+        max_nights: MaxNightsInput = None,
+        max_connection_minutes: MaxConnectionMinutesInput = None,
     ) -> SearchParams:
         """Check the inputs, and return the search settings. Raise ToolProblem with the correction to make."""
         ret_from = return_from or return_to
@@ -1370,6 +1438,12 @@ def build_server(searches: Searches | None = None) -> MCPServer:
             total_cost=total_cost,
             currency=(currency or settings.currency).upper(),
             adults=adults,
+            children=children,
+            infants_in_seat=infants_in_seat,
+            infants_on_lap=infants_on_lap,
+            cabin=cabin,
+            nights=nights_range(min_nights, max_nights),
+            max_connection=max_connection_minutes,
         )
 
     @server.tool(title="Estimate a flight search", annotations=READS_LOCAL)
@@ -1397,6 +1471,13 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
         total_cost: TotalCostInput = False,
+        children: ChildrenInput = 0,
+        infants_in_seat: InfantsInSeatInput = 0,
+        infants_on_lap: InfantsOnLapInput = 0,
+        cabin: CabinInput = "economy",
+        min_nights: MinNightsInput = None,
+        max_nights: MaxNightsInput = None,
+        max_connection_minutes: MaxConnectionMinutesInput = None,
         max_requests: MaxRequestsInput = None,
     ) -> Annotated[CallToolResult, SearchEstimate]:
         """Estimate a search before you start it: the number of requests to Google and the time.
@@ -1430,6 +1511,13 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 allow_dest_country=allow_dest_country,
                 min_connection_minutes=min_connection_minutes,
                 total_cost=total_cost,
+                children=children,
+                infants_in_seat=infants_in_seat,
+                infants_on_lap=infants_on_lap,
+                cabin=cabin,
+                min_nights=min_nights,
+                max_nights=max_nights,
+                max_connection_minutes=max_connection_minutes,
             )
             plan, est = searches.estimate(params)
         except ToolProblem as problem:
@@ -1470,6 +1558,13 @@ def build_server(searches: Searches | None = None) -> MCPServer:
         allow_dest_country: AllowDestCountryInput = False,
         min_connection_minutes: MinConnectionMinutesInput = None,
         total_cost: TotalCostInput = False,
+        children: ChildrenInput = 0,
+        infants_in_seat: InfantsInSeatInput = 0,
+        infants_on_lap: InfantsOnLapInput = 0,
+        cabin: CabinInput = "economy",
+        min_nights: MinNightsInput = None,
+        max_nights: MaxNightsInput = None,
+        max_connection_minutes: MaxConnectionMinutesInput = None,
         max_requests: MaxRequestsInput = None,
     ) -> Annotated[CallToolResult, SearchStarted]:
         """Start a search for low-cost flights from the origin to the destination through a hub airport.
@@ -1506,6 +1601,13 @@ def build_server(searches: Searches | None = None) -> MCPServer:
                 allow_dest_country=allow_dest_country,
                 min_connection_minutes=min_connection_minutes,
                 total_cost=total_cost,
+                children=children,
+                infants_in_seat=infants_in_seat,
+                infants_on_lap=infants_on_lap,
+                cabin=cabin,
+                min_nights=min_nights,
+                max_nights=max_nights,
+                max_connection_minutes=max_connection_minutes,
             )
             job = searches.start(params, max_requests)
         except ToolProblem as problem:

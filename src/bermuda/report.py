@@ -163,7 +163,9 @@ def hub_table(
     best_out = cheapest_by(outbound, lambda o: o.hub_city)
     best_in = cheapest_by(inbound, lambda o: o.hub_city)
     both = {h: value(best_out[h]) + value(best_in[h]) for h in best_out if h in best_in}
-    if same:  # The two lowest values can use different airports. Pair only the options that obey the rule.
+    if same is not None and (same or same.nights is not None):
+        # The two lowest values can use different airports, or give a different number of nights at the destination.
+        # Pair only the options that obey the rule.
         for h in list(both):
             outs, ins = [o for o in outbound if o.hub_city == h], [i for i in inbound if i.hub_city == h]
             total = lowest_total(outs, ins, same, value)
@@ -612,6 +614,7 @@ def json_document(
                 "total": best.price,
                 "airports": best.airports,
                 "open_jaw": best.open_jaw,
+                "nights": best.nights,
                 "outbound": best.outbound.to_dict(currency, adults),
                 "return": best.inbound.to_dict(currency, adults),
             }
@@ -651,6 +654,7 @@ def _json_with_costs(
             "fare": best.price,
             "airports": best.airports,
             "open_jaw": best.open_jaw,
+            "nights": best.nights,
             "outbound": option(best.outbound),
             "return": option(best.inbound),
         }
@@ -661,6 +665,7 @@ def _json_with_costs(
                 "total": cheapest.price,
                 "airports": cheapest.airports,
                 "open_jaw": cheapest.open_jaw,
+                "nights": cheapest.nights,
                 "outbound": cheapest.outbound.to_dict(currency, adults),
                 "return": cheapest.inbound.to_dict(currency, adults),
             }

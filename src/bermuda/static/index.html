@@ -242,6 +242,8 @@ progress::-moz-progress-bar { background: var(--link); }
 .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .filters select, .filters input { width: auto; min-width: 96px; }
 .filters input[type=number] { width: 112px; }
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }  /* Two fields on each line. */
+.field.two label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .filters label.check { flex-direction: row; color: var(--ink); font-size: 14px; }
 .filters input[type=checkbox] { min-width: 0; width: 18px; }
 .filters .lbl, .dd-head > span:first-child { align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 2px; }
@@ -663,10 +665,10 @@ td.est b { color: var(--ink); }
       <legend>Route</legend>
       <div class="row">
         <input type="text" name="origin" spellcheck="false" aria-label="From" placeholder="for example LON" aria-describedby="route-info"
-          title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece)">
+          title="Home: airports, a metropolitan-area code (LON = the six London airports) or a 2-letter country code (GR = the airports in Greece). Add + and a distance for the nearby airports: BRS+100 (km) or BRS+60mi">
         <span class="sep">→</span>
         <input type="text" name="dest" spellcheck="false" aria-label="To" placeholder="for example ATH" aria-describedby="route-info"
-          title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece)">
+          title="Destination: airports, a metropolitan-area code (MIL) or a 2-letter country code (GR = the airports in Greece). Add + and a distance for the nearby airports: SKG+150 (km) or SKG+90mi">
       </div>
       <small class="sub" id="route-info" aria-live="polite"></small>
       <div class="notice" id="route-warn" role="status" hidden></div>
@@ -699,6 +701,15 @@ td.est b { color: var(--ink); }
         <span class="sep">–</span>
         <input type="date" name="return_to" aria-label="Return to">
       </div>
+    </fieldset>
+    <fieldset>
+      <legend>Nights at the destination</legend>
+      <div class="row">
+        <input type="number" name="nights_min" min="0" max="365" placeholder="any" aria-label="Minimum nights at the destination">
+        <span class="sep">to</span>
+        <input type="number" name="nights_max" min="0" max="365" placeholder="any" aria-label="Maximum nights at the destination">
+      </div>
+      <small class="sub">For a trip of one week, use 7 to 7 with wide dates. Bermuda pairs only the dates with these nights. This sends no more requests.</small>
     </fieldset>
     <fieldset>
       <legend>Days at the hub</legend>
@@ -746,6 +757,9 @@ td.est b { color: var(--ink); }
       </div>
       <label class="field"><span>Minimum connection for separate tickets (minutes)</span>
         <input type="number" name="min_connection" min="0" max="1440" step="15"></label>
+      <label class="field"><span>Maximum connection on the same day (minutes)</span>
+        <input type="number" name="max_connection" min="15" max="1440" step="15" placeholder="empty = no limit">
+        <small>For example 360: no wait of more than 6 hours at the hub. It does not apply to nights at the hub.</small></label>
       <label class="check"><input type="checkbox" name="airport_change_allowed"> Allow a change of airport in a city</label>
       <label class="field"><span>…extra minutes for the change</span>
         <input type="number" name="airport_change" min="0" max="1440" step="15">
@@ -772,10 +786,19 @@ td.est b { color: var(--ink); }
       <div class="row field">
         <label><span>Maximum price for each direction</span><input type="number" name="max_price" min="1" placeholder="any"></label>
       </div>
-      <div class="row field">
+      <div class="row field two">
         <label><span>Currency</span><input type="text" name="currency" spellcheck="false" maxlength="3"></label>
-        <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
+        <label><span>Cabin</span><select name="cabin">
+          <option value="economy">Economy</option><option value="premium">Premium economy</option>
+          <option value="business">Business</option><option value="first">First</option></select></label>
       </div>
+      <div class="row field two">
+        <label><span>Adults</span><input type="number" name="adults" min="1" max="9"></label>
+        <label><span>Children 2–11</span><input type="number" name="children" min="0" max="8"></label>
+        <label><span>Infants in a seat</span><input type="number" name="infants_in_seat" min="0" max="8"></label>
+        <label><span>Infants on a lap</span><input type="number" name="infants_on_lap" min="0" max="8"></label>
+      </div>
+      <small class="sub">The prices are for all passengers. The airline links fill in only the adults.</small>
       <label class="check"><input type="checkbox" name="refresh"> Read new prices from Google (ignore the cache)</label>
     </details>
     <details id="cost-box">
@@ -854,6 +877,7 @@ const PAGE = 50;
 const state = { job: null, timer: null, data: null, main: "trip", tab: "outbound", view: {}, picks: {}, pools: {}, facets: {} };
 
 // ------------------------------------------------------------------ helpers
+const CABIN_NAMES = { premium: "premium economy", business: "business", first: "first" };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function parts(iso) {
   const [d, t = "00:00"] = iso.split("T");
@@ -928,11 +952,18 @@ function dateSpan(a, b) {  // "15–22 Dec", "28 Dec–3 Jan" or "15 Dec".
   const x = parts(a), y = parts(b);
   return x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear() ? `${x.getDate()}–${shortDate(b)}` : `${shortDate(a)}–${shortDate(b)}`;
 }
+function nightsSpan(lo, hi) {  // "7 nights", "5–9 nights", "5+ nights" or "up to 9 nights".
+  const n = x => `${x} night${+x === 1 ? "" : "s"}`;
+  if (lo === "") return `up to ${n(hi)}`;
+  if (hi === "") return `${lo}+ nights`;
+  return +lo === +hi ? n(lo) : `${lo}–${hi} nights`;
+}
 function syncTokens() {
   const v = readForm(), lo = Math.max(0, +v.stay_min || 0), hi = Math.max(lo, +v.stay_max || 0);
   $("#tok-route").textContent = `${v.origin || "From"} → ${v.dest || "To"}`;
   $("#tok-out").textContent = dateSpan(v.depart_from, v.depart_to);
-  $("#tok-back").textContent = v.has_return ? dateSpan(v.return_from, v.return_to) : "One way";
+  const nights = v.has_return && (v.nights_min !== "" || v.nights_max !== "") ? ` · ${nightsSpan(v.nights_min, v.nights_max)}` : "";
+  $("#tok-back").textContent = v.has_return ? dateSpan(v.return_from, v.return_to) + nights : "One way";
   $("#tok-stay").textContent = hi === 0 ? "Same day" : `${lo === hi ? hi : `${lo}–${hi}`} night${hi === 1 ? "" : "s"}`;
   $("#tok-more").textContent = state.changed ? String(state.changed) : "";
 }
@@ -973,6 +1004,7 @@ function syncForm() {
   const hasReturn = form.elements.has_return.checked;
   form.elements.return_from.disabled = form.elements.return_to.disabled = form.elements.back_by.disabled = !hasReturn;
   form.elements.same_dest_airport.disabled = form.elements.same_home_airport.disabled = !hasReturn;
+  form.elements.nights_min.disabled = form.elements.nights_max.disabled = !hasReturn;
   form.elements.airport_change.disabled = !form.elements.airport_change_allowed.checked;
   syncHubs();
   syncChanged();
@@ -991,7 +1023,7 @@ form.elements.return_from.addEventListener("change", e => {
 
 function payloadOf(values) {
   const payload = { ...values };
-  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = ""; }
+  if (!values.has_return) { payload.return_from = payload.return_to = payload.back_by = payload.nights_min = payload.nights_max = ""; }
   return payload;
 }
 form.addEventListener("submit", async e => {
@@ -1166,7 +1198,7 @@ $("#hub-clear").addEventListener("click", () => { setHubPicks([]); syncHubs(); }
 // ------------------------------------------------------------------ route airports
 // The server changes the From text and the To text into airports. It uses the same rules as the search:
 // 2 letters = a country, 3 letters = a city code (LON, MIL) or an airport.
-const ROUTE_HINT = "Airports, a city code such as LON or MIL, or a country code such as GR.";
+const ROUTE_HINT = "Airports, a city code such as LON or MIL, or a country code such as GR. For the nearby airports, add + and a distance: SKG+150 (km) or SKG+90mi.";
 const places = { origin: { text: "", airports: null, countries: {} }, dest: { text: "", airports: null, countries: {} } };
 const placeInfo = { origin: { name: "home", line: "", warning: "" }, dest: { name: "destination", line: "", warning: "" } };
 const placeTimers = {};
@@ -1395,10 +1427,23 @@ const fromAirport = o => o.segs[0][0];  // Outbound: the home airport. Return: t
 const toAirport = o => o.segs[o.segs.length - 1][1];
 // By default, a round trip can use different airports (an open-jaw trip). The two "Return ... same ...
 // airport" boxes make one end, or the two ends, use the same airport in the two directions.
-const sameRule = () => ({ dest: !!state.data.query.same_dest_airport, home: !!state.data.query.same_home_airport });
-const allows = (rule, o, r) => (!rule.dest || fromAirport(r) === toAirport(o)) && (!rule.home || toAirport(r) === fromAirport(o));
+// The search can also limit the nights at the destination (query.nights: [minimum, maximum]).
+const sameRule = () => ({ dest: !!state.data.query.same_dest_airport, home: !!state.data.query.same_home_airport, nights: state.data.query.nights || null });
+// The nights at the destination: from the outbound landing to the date that the return leaves (d2). A landing at
+// 00:00–05:59 counts as the night before: the rule of the nights at a hub (bermuda.combine.nights_at_destination).
+const nightsAt = (o, d2) => daysLater(o.a, d2) + (o.a.slice(11, 13) < "06" ? 1 : 0);
+const nightsOk = (rule, o, d2) => !rule.nights || (nightsAt(o, d2) >= rule.nights[0] && nightsAt(o, d2) <= rule.nights[1]);
+const allows = (rule, o, r) => (!rule.dest || fromAirport(r) === toAirport(o)) && (!rule.home || toAirport(r) === fromAirport(o)) && nightsOk(rule, o, r.d);
 function lowestTotal(out, ret) {  // The lowest value ("v") of one outbound option and one return option. The dates are not examined.
   const rule = sameRule();
+  if (rule.nights) {  // The nights depend on the dates: pair the options by date, with the rules of the date grid.
+    let best = null;
+    for (const [d1, outs] of byDate(out)) for (const [d2, groups] of returnGroups(byDate(ret), rule)) {
+      const cell = cheapestPair(outs, groups, rule, d2);
+      if (cell && (best === null || cell.price < best)) best = cell.price;
+    }
+    return best;
+  }
   if (!rule.dest && !rule.home) return out.length && ret.length ? out[0].v + ret[0].v : null;
   const key = o => fromAirport(o) + "|" + toAirport(o);
   let best = null;
@@ -1456,11 +1501,19 @@ function bestAfter(deps, iso) {
 // The return options of one date are in groups: one group for each airport that the rule examines.
 const retGroup = (rule, r) => `${rule.dest ? fromAirport(r) : ""}|${rule.home ? toAirport(r) : ""}`;
 const groupFor = (rule, o) => `${rule.dest ? toAirport(o) : ""}|${rule.home ? fromAirport(o) : ""}`;
-function cheapestPair(outs, groups, rule) {  // "price" is the value of the pair: o.v + r.v.
+function returnGroups(retBy, rule) {  // [[date, groups]]: the return options of each date, in groups for the rule.
+  return [...retBy].map(([d2, list]) => {
+    const groups = new Map();
+    for (const r of list) { const k = retGroup(rule, r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    return [d2, new Map([...groups].map(([k, rs]) => [k, departures(rs)]))];
+  });
+}
+function cheapestPair(outs, groups, rule, d2) {  // "price" is the value of the pair: o.v + r.v. d2: the date of the return options.
   let best = null, lowest = Infinity;
   for (const g of groups.values()) lowest = Math.min(lowest, g.lowest);
   for (const o of outs) {
     if (best && o.v + lowest >= best.price) break;
+    if (!nightsOk(rule, o, d2)) continue;
     const deps = groups.get(groupFor(rule, o));
     const r = deps && bestAfter(deps, o.a);
     if (r && (!best || o.v + r.v < best.price)) best = { out: o, ret: r, price: o.v + r.v };
@@ -1485,14 +1538,9 @@ function dateGrid() {  // The grid stays in state.pools until the filters change
   if (oneWay) {
     for (const [d1, list] of outBy) add(d1, { out: list[0], ret: null, price: list[0].v });
   } else {
-    const rule = sameRule();
-    const deps = [...retBy].map(([d2, list]) => {
-      const groups = new Map();
-      for (const r of list) { const k = retGroup(rule, r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-      return [d2, new Map([...groups].map(([k, rs]) => [k, departures(rs)]))];
-    });
+    const rule = sameRule(), deps = returnGroups(retBy, rule);
     for (const [d1, outs] of outBy) for (const [d2, groups] of deps) {
-      const cell = cheapestPair(outs, groups, rule);
+      const cell = cheapestPair(outs, groups, rule, d2);
       if (cell) add(d1 + "|" + d2, cell);
     }
   }
@@ -1891,7 +1939,8 @@ function renderSummary() {
   const active = [...activePickers().map(f => f.label("").toLowerCase()), ...(activeTimes().length ? ["flight times"] : [])];
   const filters = active.length ? `<p class="filtered">Filtered by ${esc(active.join(", "))}.
     <a href="#" id="clear-picks">Clear the filters</a></p>` : "";
-  const hint = active.length ? "Clear the filters, and try again." : "Try more days at the hub, more hubs or wider dates.";
+  const hint = active.length ? "Clear the filters, and try again."
+    : `Try more days at the hub, more hubs or wider dates${d.query.nights ? ", or change the nights at the destination" : ""}.`;
   const what = d.tc ? "Lowest estimated total" : "Lowest price";
   const mark = (...os) => d.tc && os.some(o => o.q.length) ? "?" : "";
   const head = (amount, label) => `<div class="total"><span class="plate">${amount}</span><span class="what">${label}</span></div>${filters}`;
@@ -1909,7 +1958,8 @@ function renderSummary() {
     const grid = dateGrid(), sel = selected(grid);
     const pair = sel || grid.best;
     share = pair && { out: pair.out, ret: pair.ret };
-    const label = sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`;
+    const stay = pair ? ` · ${nightsAt(pair.out, pair.ret.d)} night${nightsAt(pair.out, pair.ret.d) === 1 ? "" : "s"} at the destination` : "";
+    const label = (sel ? `Selected dates. <a href="#" id="reset-pair">Show the ${what.toLowerCase()}</a>` : `${what} for a round trip`) + stay;
     el.innerHTML = pair
       ? head(money(pair.price) + mark(pair.out, pair.ret), label) + routeBlock("Out", pair.out) + routeBlock("Back", pair.ret) + local + airportNotes(pair)
       : `<p class="none-found">Bermuda found no round trip. ${hint}</p>${filters}${routeBlock("Out", out[0])}${routeBlock("Back", ret[0])}${out[0] || ret[0] ? local : ""}`;
@@ -2086,11 +2136,8 @@ function directGrid() {  // The lowest direct round trip for each pair of dates 
     for (const [d1, list] of outBy) add(d1, { out: list[0], ret: null, price: list[0].v });
   } else {
     const rule = sameRule();
-    for (const [d2, list] of retBy) {
-      const groups = new Map();
-      for (const r of list) { const k = retGroup(rule, r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-      const deps = new Map([...groups].map(([k, rs]) => [k, departures(rs)]));
-      for (const [d1, outs] of outBy) { const cell = cheapestPair(outs, deps, rule); if (cell) add(cellKey(d1, d2), cell); }
+    for (const [d2, deps] of returnGroups(retBy, rule)) {
+      for (const [d1, outs] of outBy) { const cell = cheapestPair(outs, deps, rule, d2); if (cell) add(cellKey(d1, d2), cell); }
     }
   }
   return (state.pools.directGrid = grid);
@@ -2444,7 +2491,7 @@ function renderFoot() {
     ${d.query.to.length > 1 ? `${d.query.to.length} destination airports. ` : ""}${d.query.hubs.length} possible hubs
     in the zone ${esc(d.query.zone)} (none in ${esc(d.query.excluded_countries.join(", ") || "—")}).
     Minimum connection: ${d.query.min_connection} minutes.</p>
-    <p>The prices are Google Flights fares for ${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult; checked bags cost more" : "usually without checked bags on low-cost airlines"}.
+    <p>The prices are Google Flights fares for ${esc(d.query.passengers || `${d.query.adults} adult${d.query.adults > 1 ? "s" : ""}`)}${d.query.cabin && d.query.cabin !== "economy" ? `, ${esc(CABIN_NAMES[d.query.cabin] || d.query.cabin)} class` : ""}, ${d.query.cabin_bag ? "with one cabin suitcase (a large cabin bag) for each adult and child; checked bags cost more" : "usually without checked bags on low-cost airlines"}.${d.query.max_connection ? ` Connections on the same day: ${d.query.max_connection} minutes or less.` : ""}
     ${LOCAL_TIMES} <b>+1</b> after a time = the flight lands on the next day.
     <b>2 tickets</b> = self-transfer: if you miss the connection, the airline does not help you. <b>1 ticket</b> = one Google result: make sure that the booking page shows a protected connection.
     Each flight number opens the website of the airline that sells the ticket, in a new tab. For some airlines, Bermuda cannot fill in the search: the link opens the booking page of the airline.
